@@ -29,7 +29,7 @@ use crate::core::remote::replica::{failed, no_space, Replica, SPARE_SPACE};
 use crate::core::remote::service::{OPENED, SOON};
 use crate::core::remote::snapshot::THUMBS_AT_ONCE;
 use crate::core::said::Said;
-use crate::core::system::{filesystem, logging, net};
+use crate::core::system::{filesystem, logging, net, rest};
 use crate::core::thumbs;
 
 type R<T> = Result<T, String>;
@@ -311,11 +311,17 @@ fn follow(place: &Place, stop: &AtomicBool) {
                 (AGAIN * 2u32.saturating_pow(unfound - 1)).min(AGAIN_MOST)
             }
         };
-        let since = Instant::now();
+        let (since, network) = (Instant::now(), net::networks());
         while !stop.load(Ordering::Relaxed) && asked(place) == copy.asked && waits() == copy.waits {
-            // a window may open on the library, or leave it, meanwhile
-            let every = if is_shown(place) { OPEN.max(Duration::from_secs(copy.replica.state().map_or(0, |s| s.bytes) / PACE)) } else { CLOSED };
-            if since.elapsed() >= wait.min(every) {
+            let due = if rest::out_of_sight() {
+                // nobody looks: what is left goes on, and a computer that is away is looked for on another network
+                if unfound > 0 { net::networks() != network } else { since.elapsed() >= wait }
+            } else {
+                // a window may open on the library, or leave it, meanwhile
+                let every = if is_shown(place) { OPEN.max(Duration::from_secs(copy.replica.state().map_or(0, |s| s.bytes) / PACE)) } else { CLOSED };
+                since.elapsed() >= wait.min(every)
+            };
+            if due {
                 break;
             }
             std::thread::sleep(Duration::from_secs(1).min(wait));

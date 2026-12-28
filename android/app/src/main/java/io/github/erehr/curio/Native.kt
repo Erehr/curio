@@ -20,6 +20,9 @@ object Native {
     /** Whether Android lets the app on the local network now. */
     @JvmStatic external fun localNetwork(allowed: Boolean)
 
+    /** The phone is on another network. */
+    @JvmStatic external fun network()
+
     /** Whether what is loaded now may cost the person something. */
     @JvmStatic external fun metered(metered: Boolean)
 

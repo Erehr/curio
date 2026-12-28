@@ -1,4 +1,4 @@
-//! Whether the app may work now. On a phone it works while it is on show and no longer: out of sight, what is under way ends its step and waits until the app is back, which `src/android/native.rs` tells. The API there keeps it at work, but for what asks other computers by itself. A program on a computer never rests.
+//! Whether the app may work now. On a phone it works while it is on show and no longer: out of sight, what is under way ends its step and waits until the app is back, which `src/android/native.rs` tells. The API there keeps it at work, but it asks no other computer now and then whether something changed (`out_of_sight`). A program on a computer never rests.
 
 use std::time::{Duration, Instant};
 
@@ -63,17 +63,9 @@ pub fn on_show() -> bool {
     NOW.lock().rests_from.is_none()
 }
 
-/// Whether the app wasn't on show for a while, when it asks other computers nothing by itself.
+/// Whether the app wasn't on show for a while, when it asks other computers nothing by the clock: what is under way goes on, and what failed waits for another network.
 pub fn out_of_sight() -> bool {
     NOW.lock().out_of_sight()
-}
-
-/// Stands still until the app is on show, unless `over` says that the work isn't wanted any more.
-pub fn wait_for_sight(over: impl Fn() -> bool) {
-    let mut now = NOW.lock();
-    while now.out_of_sight() && !over() {
-        CHANGED.wait(&mut now);
-    }
 }
 
 /// Held while files the person shared are sent, the one thing that goes on out of sight.

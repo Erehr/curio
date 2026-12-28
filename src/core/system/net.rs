@@ -2,7 +2,7 @@
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
@@ -80,10 +80,21 @@ pub fn may_be_kept_off(host: &str) -> bool {
 }
 
 static METERED: AtomicBool = AtomicBool::new(false);
+static NETWORKS: AtomicU64 = AtomicU64::new(0);
 
 /// Whether what is loaded now may cost the person something, as over a phone's mobile data; the shell tells where the system knows.
 pub fn on_metered(metered: bool) {
     METERED.store(metered, Ordering::Relaxed);
+}
+
+/// The phone is on another network than before.
+pub fn on_network() {
+    NETWORKS.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Counts the networks a phone was on, so what couldn't be reached is tried again on the next one. A computer isn't told of them.
+pub fn networks() -> u64 {
+    NETWORKS.load(Ordering::Relaxed)
 }
 
 pub fn metered() -> bool {

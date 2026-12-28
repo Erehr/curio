@@ -23,7 +23,7 @@ use crate::core::remote::keeper;
 use crate::core::remote::network::{self, Place};
 use crate::core::remote::pushing::Stop;
 use crate::core::remote::transfers::{self, Found, Rule, Wanted};
-use crate::core::system::{app_dirs, filesystem, logging, rest};
+use crate::core::system::{app_dirs, filesystem, logging, net, rest};
 
 type R<T> = Result<T, String>;
 
@@ -377,6 +377,8 @@ struct Live {
     shown: u64,
     /// When to look again whatever happens.
     again: Option<Instant>,
+    /// `net::networks` when a library couldn't be reached, until one could.
+    unreached: Option<u64>,
     /// `Found::stamp` of what `new` and `goes` were found in.
     stamp: Option<String>,
     new: Vec<String>,
@@ -442,7 +444,7 @@ pub(crate) fn go_on() {
         *engine = lock.map(|lock| Engine { _lock: lock, live: HashMap::new(), unread: None });
     }
     let Some(engine) = engine.as_mut() else { return };
-    if rest::out_of_sight() {
+    if rest::resting() {
         return;
     }
     let entries = match load() {
@@ -520,15 +522,18 @@ async fn step(entry: &Entry, live: &mut Live, status: &mut Status) {
     let mark = std::fs::read(sources().join(entry.from.library.to_ascii_lowercase())).unwrap_or_default();
     // another computer says nothing by itself, and is asked as often as for a copy of its library
     let every = entry.from.computer.as_ref().map(|c| if keeper::is_shown(&Place::new(c, &entry.from.library)) { keeper::OPEN } else { keeper::CLOSED });
-    let due = match (live.looked, live.again) {
-        (None, _) => true,
-        (_, Some(at)) if at <= Instant::now() => true,
-        (Some(t), _) => every.map_or(mark != live.mark, |every| t.elapsed() >= every),
+    // out of sight no computer is asked by the clock
+    let quiet = rest::out_of_sight();
+    let due = match (live.looked, live.again, live.unreached) {
+        (None, ..) => true,
+        (_, _, Some(on)) if quiet => on != net::networks() || mark != live.mark,
+        (_, Some(at), _) if at <= Instant::now() => true,
+        (Some(t), ..) => every.map_or(mark != live.mark, |every| !quiet && t.elapsed() >= every),
     };
     if !due {
         return;
     }
-    (live.mark, live.looked, live.again) = (mark, Some(Instant::now()), None);
+    (live.mark, live.looked, live.again, live.unreached) = (mark, Some(Instant::now()), None, None);
     let (why, passes) = match look(entry, live, status).await {
         Ok(()) | Err(Stop::Dropped) => return,
         Err(Stop::Again(e)) => (e, true),
@@ -538,6 +543,7 @@ async fn step(entry: &Entry, live: &mut Live, status: &mut Status) {
         logging::info(&format!("an Auto-Transfer waits: {}", why.message));
     }
     (status.why, status.passes) = (Some(why), passes);
+    live.unreached = live.again.is_none().then(net::networks);
     live.again = live.again.or(soon(match passes {
         true if status.waiting > 0 || status.why.as_ref().is_some_and(|e| e.code == "metered") => AWAY,
         true => NOTHING_WAITS,

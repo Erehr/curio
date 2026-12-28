@@ -698,24 +698,22 @@ impl Run {
         (self.told.lock().ends.len(), self.order.items.len(), self.now.lock().waiting.as_ref().map(|w| w.0.clone()))
     }
 
-    /// Whether one that began by itself may go on: the app is on show, and it doesn't cost the person anything they didn't allow. One begun by hand they wanted now.
+    /// Whether one that began by itself may go on: the app isn't at rest, and it doesn't cost the person anything they didn't allow. One begun by hand they wanted now.
     fn may(&self) -> Result<(), ApiError> {
         if self.order.by_itself.is_none() {
             return Ok(());
         }
-        if rest::out_of_sight() {
+        if rest::resting() {
             return Err(ApiError::new("resting", "It goes on once the app is on show"));
         }
         if costs(&self.order.from, &self.order.to) { Err(metered()) } else { Ok(()) }
     }
 
-    /// Stands still while the app rests, one that began by itself also while something else keeps the app at work out of sight.
+    /// Stands still while the app rests.
     async fn rests(&self) {
-        let by_itself = self.order.by_itself.is_some();
-        if if by_itself { rest::out_of_sight() } else { rest::resting() } {
+        if rest::resting() {
             let stop = self.stop.clone();
-            let over = move || stop.is_cancelled();
-            let _ = tokio::task::spawn_blocking(move || if by_itself { rest::wait_for_sight(over) } else { rest::wait(over) }).await;
+            let _ = tokio::task::spawn_blocking(move || rest::wait(|| stop.is_cancelled())).await;
         }
     }
 

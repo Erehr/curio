@@ -126,7 +126,7 @@ Without the computer the app opens the library from its copy, also right after i
 
 On the phone:
 
-- **Copies are fetched and kept up to date, and changes made offline are sent, only while the app is open.** For a large copy, leave the app open until it is done.
+- **Copies are fetched and kept up to date, and changes made offline are sent, only while the app is open.** For a large copy, leave the app open until it is done, or turn on [the API](#in-the-background).
 - **Mobile data isn't used for copies** unless **Settings › Sharing › Use mobile data for offline copies and Auto-Transfer** is on. A Wi-Fi network marked as metered in Android counts as mobile data. Changes made offline and transfers started by hand always use it.
 - Copies are in the app's own storage, which Android doesn't clear by itself and doesn't back up. Uninstalling the app or clearing its storage deletes them. Clearing only its cache doesn't.
 - Copying stops while the phone has less than 256 MB of free space.
@@ -141,7 +141,7 @@ A move removes the original once the transfer is verified. With **Full** access 
 
 ### Transfer new photos automatically
 
-**Settings › Auto-Transfer** sends new photos to a library on a computer while the app is open. See [Photos from the phone](auto-transfer.md#photos-from-the-phone).
+**Settings › Auto-Transfer** sends new photos to a library on a computer while the app is open or [kept running](#in-the-background). See [Photos from the phone](auto-transfer.md#photos-from-the-phone).
 
 ## Send files from other apps
 
@@ -184,7 +184,9 @@ Android stops an app soon after it leaves the screen. What Curio was doing then 
 |---|---|---|
 | Files shared from other apps | Added or sent, also after the app was closed | The same |
 | Imports into libraries on the phone, downloads, scans, thumbnails, Auto-Import, and copies or moves started by hand | Go on when the app is opened | Go on |
-| Auto-Transfer, offline copies and sending changes made offline | Go on when the app is opened | Go on when the app is opened |
+| Auto-Transfer, offline copies and sending changes made offline | Go on when the app is opened | Go on until they are done |
+
+With the API on, new photos in a library on the phone are also sent at once. What is new on a computer is only looked for while the app is open. If a computer can't be reached, Curio tries again when the phone joins another network or the app is opened.
 
 ## Notifications
 

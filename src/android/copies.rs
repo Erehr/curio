@@ -1,4 +1,4 @@
-//! Copies of libraries on this phone (`core::remote::copies`). They are kept up to date while the window is on show and never in the background (`core::system::rest`).
+//! Copies of libraries on this phone (`core::remote::copies`). They are kept up to date while the window is on show. Out of sight only what is under way is gone on with, and that only while the app is kept running (`core::system::rest`).
 
 use std::path::PathBuf;
 use std::sync::LazyLock;
@@ -23,9 +23,9 @@ static KEEPER: LazyLock<Keeper> = LazyLock::new(Keeper::default);
 pub(super) fn follow(app: &tauri::AppHandle) {
     let app = app.clone();
     let _ = std::thread::Builder::new().name("copies".into()).spawn(move || loop {
-        if rest::out_of_sight() {
+        if rest::resting() {
             KEEPER.rest();
-            rest::wait_for_sight(|| false);
+            rest::wait(|| false);
         }
         KEEPER.keep();
         if KEEPER.got_further() {

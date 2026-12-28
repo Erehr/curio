@@ -73,6 +73,11 @@ extern "system" fn Java_io_github_erehr_curio_Native_localNetwork(_: JNIEnv, _: 
     }
 }
 
+#[no_mangle]
+extern "system" fn Java_io_github_erehr_curio_Native_network(_: JNIEnv, _: JClass) {
+    net::on_network();
+}
+
 /// Whether what is loaded now may cost the person something.
 #[no_mangle]
 extern "system" fn Java_io_github_erehr_curio_Native_metered(_: JNIEnv, _: JClass, metered: jboolean) {

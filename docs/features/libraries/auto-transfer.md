@@ -33,7 +33,7 @@ Tags, folders, ratings, notes and fields are transferred too, [as with a manual 
 <figcaption>The Camera folder added as a location, and an Auto-Transfer that moves its new photos to a folder on the computer and tags them.</figcaption>
 </figure>
 
-New photos are transferred while the app is open, not in the background. Mobile data isn't used, not even to look for new assets, unless **Settings › Sharing › Use mobile data for offline copies and Auto-Transfer** is on.
+New photos are transferred while the app is open, or in the background while [the API keeps it running](android.md#in-the-background). Mobile data isn't used, not even to look for new assets, unless **Settings › Sharing › Use mobile data for offline copies and Auto-Transfer** is on.
 
 ## When it runs
 
