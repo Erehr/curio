@@ -9,7 +9,7 @@ Open **Settings › Plugins** to manage built-in format families, add external p
 
 ## Plugin types
 
-**Settings › Plugins** groups entries into five tabs: **Formats**, **Widgets**, **Windows**, **Downloaders** and **Tools**:
+**Settings › Plugins** groups entries into six tabs: **Formats**, **Widgets**, **Windows**, **Views**, **Downloaders** and **Tools**. Plugins that only add actions are under **Windows**:
 
 - **Built-in format plugins** (badged **core**): Ship inside Curio for images, RAW, video, audio, fonts, documents, code, design projects, books, PDFs, comics, 3D models, links and archives. They stay active automatically.
 - **Optional Curio plugins** ([**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins)): **Book Metadata** (`curio.book-metadata`, online details and covers for EPUB files), **AI Generation** (`curio.ai-generated`, prompts, LoRAs and model weights) and **Downloader** (`curio.downloader`, `yt-dlp` and `gallery-dl`).

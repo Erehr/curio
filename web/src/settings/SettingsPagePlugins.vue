@@ -27,7 +27,7 @@ async function reloadPlugins() {
   // the main window's widgets follow
   saveUi()
 }
-const PLUGIN_TABS = [['format', 'file-code'], ['widget', 'layout-sidebar-right'], ['window', 'app-window'], ['downloader', 'world-download']]
+const PLUGIN_TABS = [['format', 'file-code'], ['widget', 'layout-sidebar-right'], ['window', 'app-window'], ['view', 'layout-grid'], ['downloader', 'world-download']]
 // a phone runs no programs for plugins
 const tabs = computed(() => [...PLUGIN_TABS.map(([value, icon]) => ({ value, label: t(`settings.plugins.tabs.${value}`), icon, count: pluginsOf(value).length })), ...(S.can.files ? [{ value: 'tools', label: t('settings.plugins.tabs.tools'), icon: 'tool' }] : [])])
 const pluginTab = ref('format')

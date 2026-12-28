@@ -889,6 +889,7 @@
         "format": "格式",
         "widget": "部件",
         "window": "窗口",
+        "view": "视图",
         "downloader": "下载器",
         "tools": "工具"
       },
@@ -3402,8 +3403,7 @@
         "window": "窗口",
         "view": "视图",
         "widget": "部件",
-        "format": "格式",
-        "action": "操作"
+        "format": "格式"
       },
       "kinds": {
         "window": "窗口",

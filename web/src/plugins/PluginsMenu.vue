@@ -23,7 +23,7 @@ const addMenu = ref()
 const q = ref('')
 const kind = ref('all')
 const list = ref([])
-const KINDS = [['all', 'apps'], ['window', 'app-window'], ['view', 'layout-grid'], ['widget', 'layout-sidebar-right'], ['format', 'file-code'], ['action', 'bolt']].filter(([k]) => S.can.manage || k !== 'format')
+const KINDS = [['all', 'apps'], ['window', 'app-window'], ['view', 'layout-grid'], ['widget', 'layout-sidebar-right'], ['format', 'file-code']].filter(([k]) => S.can.manage || k !== 'format')
 const RECENT = 5
 
 const kindsOf = (p) => {
@@ -32,7 +32,8 @@ const kindsOf = (p) => {
   if (p.views?.length) k.push('view')
   if (p.widgets) k.push('widget')
   if (p.formats?.length) k.push('format')
-  if (p.actions || p.urls?.length) k.push('action')
+  // actions often only open what the plugin has, so they are named where there is nothing else
+  if (!k.length && (p.actions || p.urls?.length)) k.push('action')
   return k
 }
 const pins = computed(() => S.ui.pluginPins || [])

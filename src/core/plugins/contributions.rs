@@ -181,8 +181,11 @@ pub fn plugin_types(m: &Manifest) -> Vec<&'static str> {
     if !m.widgets.is_empty() {
         t.push("widget");
     }
-    if !m.panels.is_empty() || !m.actions.is_empty() || !m.windows.is_empty() || !m.views.is_empty() {
+    if !m.panels.is_empty() || !m.windows.is_empty() {
         t.push("window");
+    }
+    if !m.views.is_empty() {
+        t.push("view");
     }
     if !m.formats.is_empty() || !m.extractors.is_empty() {
         t.push("format");
@@ -190,8 +193,9 @@ pub fn plugin_types(m: &Manifest) -> Vec<&'static str> {
     if !m.downloaders.is_empty() {
         t.push("downloader");
     }
+    // actions are no kind of their own, as most open what the plugin has
     if t.is_empty() {
-        t.push(if m.fields.is_empty() { "widget" } else { "format" });
+        t.push(if !m.actions.is_empty() { "window" } else if m.fields.is_empty() { "widget" } else { "format" });
     }
     t
 }

@@ -892,6 +892,7 @@
         "format": "Formats",
         "widget": "Widgets",
         "window": "Windows",
+        "view": "Views",
         "downloader": "Downloaders",
         "tools": "Tools"
       },
@@ -3574,8 +3575,7 @@
         "window": "Windows",
         "view": "Views",
         "widget": "Widgets",
-        "format": "Formats",
-        "action": "Actions"
+        "format": "Formats"
       },
       "kinds": {
         "window": "window",

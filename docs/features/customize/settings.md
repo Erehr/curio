@@ -24,7 +24,7 @@ Open **Settings** with ++ctrl+comma++ or from the **Main menu**. Settings opens 
 | **Auto-Transfer** | Application | Rules that copy or move new assets [from one library to another](../libraries/auto-transfer.md) by themselves, **Run now** and assets that need a decision. |
 | **Grouped files** | Per library | **RAW + JPEG** display mode, built-in and plugin companion grouping rules, **Check**, **Group existing** and **Split all**. |
 | **Fields** | Per library | User-defined **Custom** fields, built-in and plugin metadata fields, indexing toggles, filter kinds, failure inspection, rescans and **Clean up**. |
-| **Plugins** | Per library *(tools: App)* | Built-in and external plugins across **Formats**, **Widgets** and **Windows**, permissions, rescans and external CLI tool paths under **Tools**. |
+| **Plugins** | Per library *(tools: App)* | Built-in and external plugins across **Formats**, **Widgets**, **Windows**, **Views** and **Downloaders**, permissions, rescans and external CLI tool paths under **Tools**. |
 | **Sharing** | Application | [Which libraries other devices may open](../libraries/sharing.md) and how they reach this computer, signed-in devices, **Network libraries** of other computers and their offline copies. |
 | **API** | Application | Local loopback API toggle, endpoint URL, port (default `41733`), **Open from the browser** handler and scoped API tokens. |
 | **MCP** | Application | Built-in Streamable HTTP MCP server (`POST /mcp`), endpoint URL and per-family toggles for exposed MCP tools. |
