@@ -48,6 +48,8 @@
 .opt { display: inline-flex; align-items: center; gap: calc(0.42rem * var(--g)); line-height: round(1.4rem, 1px); cursor: pointer; }
 .token-row { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); min-width: 0; min-height: round(2.24rem, 1px); }
 .token-row :deep(.p-colorpicker-preview) { width: round(1.82rem, 1px); height: round(1.68rem, 1px); border: 1px solid var(--input-border); border-radius: calc(5px * var(--r)); }
+.pickbox { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: calc(0.35rem * var(--g)); min-height: var(--control-h); padding: 0.14rem calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); background: var(--input); border: 1px solid var(--input-border); cursor: pointer; }
+.pickbox:focus { border-color: var(--accent); outline: 0; }
 .gap { gap: calc(0.56rem * var(--g)); }
 .wrap { flex-wrap: wrap; }
 .small { font-size: 0.85rem; }

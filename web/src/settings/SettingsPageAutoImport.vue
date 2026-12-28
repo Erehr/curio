@@ -18,6 +18,7 @@ import { folderName } from '../library/phoneStorage.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppChip from '../shared/AppChip.vue'
 import SettingsPageAutoImportRuleDialog from './SettingsPageAutoImportRuleDialog.vue'
+import SettingsPageAutoOptions from './SettingsPageAutoOptions.vue'
 import { t } from '../shared/i18n.js'
 
 // Each watched folder expands to its core fields, an options repeater for non-default overrides, and a flat list of rules edited in a modal dialog.
@@ -120,25 +121,6 @@ function resetOpt(w, k) {
   else if (k === 'interval') w.interval = 'live'
   else if (k === 'delay') w.delay = 'off'
 }
-const unusedOpts = (w) => OPT_KEYS.filter((k) => !optsFor(w).includes(k))
-const availableOpts = (w, cur) => OPT_KEYS.filter((k) => k === cur || !optsFor(w).includes(k)).map((v) => ({ v, l: optLabel(v) }))
-function addOpt(w, afterIdx = null) {
-  const next = unusedOpts(w)[0]
-  if (!next) return
-  if (afterIdx == null) optsFor(w).push(next)
-  else optsFor(w).splice(afterIdx + 1, 0, next)
-}
-function removeOpt(w, idx) {
-  const [k] = optsFor(w).splice(idx, 1)
-  resetOpt(w, k)
-}
-function changeOpt(w, idx, nextKey) {
-  const prev = optsFor(w)[idx]
-  if (prev === nextKey) return
-  resetOpt(w, prev)
-  optsFor(w)[idx] = nextKey
-}
-
 const watched = () => cfg.value.watches.map((w) => w.path)
 async function addWatch() {
   for (const path of await pickSources(watched())) {
@@ -296,35 +278,23 @@ const allOn = computed({ get: () => !!cfg.value?.enabled, set: (v) => (cfg.value
               </div>
             </div>
 
-            <div class="ai-sub">
-              <div class="ai-sub-head">
-                <span class="ai-sub-title">{{ $t('settings.autoImport.optionsTitle') }} <Tag v-if="optsFor(w).length" severity="secondary" :value="String(optsFor(w).length)" /></span>
-                <Button :label="$t('settings.autoImport.addOption')" severity="secondary" size="small" :disabled="!unusedOpts(w).length" @click="addOpt(w)"><template #icon><AppIcon name="plus" :size="14" /></template></Button>
-              </div>
-              <div v-if="!optsFor(w).length" class="s-desc">{{ $t('settings.autoImport.optionsDefault') }}</div>
-              <div v-else class="opt-rows">
-                <div v-for="(ok, idx) in optsFor(w)" :key="ok" class="opt-row">
-                  <Select :modelValue="ok" :options="availableOpts(w, ok)" optionLabel="l" optionValue="v" class="opt-sel" @update:modelValue="(v) => changeOpt(w, idx, v)" />
-                  <div class="grow opt-val">
-                    <div v-if="ok === 'folder'" class="pickbox" tabindex="0" role="button" @click="chooseFolder($event, w)" @keydown.enter.space.prevent="chooseFolder($event, w)">
-                      <AppChip v-if="w.folder" :label="folderLabel(w.folder)" v-tooltip="folderPathTip(w.folder)" removable @remove="w.folder = null" />
-                      <span v-else class="faint">{{ $t('settings.autoImport.watch.chooseFolder') }}</span>
-                    </div>
-                    <div v-else-if="ok === 'tags'" class="pickbox" tabindex="0" role="button" @click="chooseTags($event, w)" @keydown.enter.space.prevent="chooseTags($event, w)">
-                      <AppChip v-for="tag in w.tags" :key="tag" :label="tag" :style="tagTint(tag)" removable @remove="w.tags.splice(w.tags.indexOf(tag), 1)" />
-                      <span v-if="!w.tags?.length" class="faint">{{ $t('actions.dialog.chooseTags') }}</span>
-                    </div>
-                    <Select v-else-if="ok === 'subfolders'" v-model="w.subfolders" :options="SUB" :optionLabel="subName" :optionValue="(o) => o[0]" class="full" />
-                    <InputText v-else-if="ok === 'extensions'" v-model="w.extensions" :placeholder="$t('settings.autoImport.watch.allTypes')" class="full" />
-                    <InputText v-else-if="ok === 'ignore'" v-model="w.ignore" :placeholder="IGNORE_EXAMPLE" class="full" />
-                    <Select v-else-if="ok === 'interval'" v-model="w.interval" :options="INTERVAL" :optionLabel="intervalName" :optionValue="(o) => o[0]" class="full" />
-                    <Select v-else-if="ok === 'delay'" v-model="w.delay" :options="DELAY" :optionLabel="delayName" :optionValue="(o) => o[0]" class="full" />
-                  </div>
-                  <Button severity="secondary" size="small" class="step-btn" :aria-label="$t('settings.autoImport.removeOption')" @click="removeOpt(w, idx)"><template #icon><AppIcon name="minus" :size="15" /></template></Button>
-                  <Button severity="secondary" size="small" class="step-btn" :disabled="!unusedOpts(w).length" :aria-label="$t('settings.autoImport.addOption')" @click="addOpt(w, idx)"><template #icon><AppIcon name="plus" :size="15" /></template></Button>
+            <SettingsPageAutoOptions :modelValue="optsFor(w)" :keys="OPT_KEYS" :label="optLabel" :defaults="$t('settings.autoImport.optionsDefault')" @update:modelValue="(rows) => (watchOpts[w.id] = rows)" @reset="(k) => resetOpt(w, k)">
+              <template #default="{ option: ok }">
+                <div v-if="ok === 'folder'" class="pickbox" tabindex="0" role="button" @click="chooseFolder($event, w)" @keydown.enter.space.prevent="chooseFolder($event, w)">
+                  <AppChip v-if="w.folder" :label="folderLabel(w.folder)" v-tooltip="folderPathTip(w.folder)" removable @remove="w.folder = null" />
+                  <span v-else class="faint">{{ $t('settings.autoImport.watch.chooseFolder') }}</span>
                 </div>
-              </div>
-            </div>
+                <div v-else-if="ok === 'tags'" class="pickbox" tabindex="0" role="button" @click="chooseTags($event, w)" @keydown.enter.space.prevent="chooseTags($event, w)">
+                  <AppChip v-for="tag in w.tags" :key="tag" :label="tag" :style="tagTint(tag)" removable @remove="w.tags.splice(w.tags.indexOf(tag), 1)" />
+                  <span v-if="!w.tags?.length" class="faint">{{ $t('actions.dialog.chooseTags') }}</span>
+                </div>
+                <Select v-else-if="ok === 'subfolders'" v-model="w.subfolders" :options="SUB" :optionLabel="subName" :optionValue="(o) => o[0]" class="full" />
+                <InputText v-else-if="ok === 'extensions'" v-model="w.extensions" :placeholder="$t('settings.autoImport.watch.allTypes')" class="full" />
+                <InputText v-else-if="ok === 'ignore'" v-model="w.ignore" :placeholder="IGNORE_EXAMPLE" class="full" />
+                <Select v-else-if="ok === 'interval'" v-model="w.interval" :options="INTERVAL" :optionLabel="intervalName" :optionValue="(o) => o[0]" class="full" />
+                <Select v-else-if="ok === 'delay'" v-model="w.delay" :options="DELAY" :optionLabel="delayName" :optionValue="(o) => o[0]" class="full" />
+              </template>
+            </SettingsPageAutoOptions>
 
             <div class="ai-sub">
               <div class="ai-sub-head">
@@ -370,15 +340,8 @@ const allOn = computed({ get: () => !!cfg.value?.enabled, set: (v) => (cfg.value
 .ai-sub { display: flex; flex-direction: column; gap: calc(0.49rem * var(--g)); padding-top: calc(0.42rem * var(--g)); }
 .ai-sub-head { display: flex; align-items: center; justify-content: space-between; gap: calc(0.56rem * var(--g)); }
 .ai-sub-title { font-size: 0.88rem; font-weight: 500; display: inline-flex; align-items: center; gap: calc(0.42rem * var(--g)); }
-.opt-rows { display: flex; flex-direction: column; gap: calc(0.42rem * var(--g)); }
-.opt-row { display: flex; align-items: center; gap: calc(0.42rem * var(--g)); }
-.opt-sel { width: round(11.2rem, 1px); flex: none; }
-.opt-val { display: flex; align-items: center; gap: calc(0.42rem * var(--g)); min-width: 0; }
 .full { width: 100%; }
 .field-span { grid-column: 1 / -1; }
-.pickbox { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: calc(0.35rem * var(--g)); min-height: var(--control-h); padding: 0.14rem calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); background: var(--input); border: 1px solid var(--input-border); cursor: pointer; }
-.pickbox:focus { border-color: var(--accent); outline: 0; }
-.step-btn { width: var(--control-h); min-width: var(--control-h); height: var(--control-h); padding: 0; flex: none; }
 .rule-list { display: flex; flex-direction: column; border-radius: calc(7px * var(--r)); background: var(--surface-2); overflow: hidden; }
 .rule-row { display: flex; align-items: center; gap: calc(0.7rem * var(--g)); padding: calc(0.56rem * var(--g)) calc(0.77rem * var(--g)); cursor: pointer; }
 .rule-row:hover { background: var(--hover); }
