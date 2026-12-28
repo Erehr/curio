@@ -42,7 +42,7 @@ export const webLink = async (id) => (['url', 'webloc'].includes(S.items.get(id)
 /** Says what the window waits for when the files of another computer take a while. */
 export async function whileFetching(work) {
   let notice = null
-  const slow = setTimeout(() => (notice = toast(t('library.share.getting'), 'info', WAITING_MS, null, 'none')), SLOW_MS)
+  const slow = setTimeout(() => (notice = toast(t('library.share.getting'), 'doing', WAITING_MS, null, 'none')), SLOW_MS)
   try {
     return await work
   } finally {
@@ -243,7 +243,7 @@ export async function openLibrary(path) {
   const mine = ++chosen
   const computer = S.libraries.find((l) => l.path === path)?.computer?.name
   let notice = null
-  const slow = computer && setTimeout(() => (notice = toast(t('library.network.waiting', { computer }), 'info', WAITING_MS, null, 'none')), SLOW_MS)
+  const slow = computer && setTimeout(() => (notice = toast(t('library.network.waiting', { computer }), 'doing', WAITING_MS, null, 'none')), SLOW_MS)
   try {
     await flushUi()
     // on another computer's library the window has another page

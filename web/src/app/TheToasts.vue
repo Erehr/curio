@@ -384,7 +384,8 @@ function undo(message) {
         <Button class="toast-button" :label="$t('library.network.access.allow')" severity="secondary" size="small" @click="S.dialogs.phoneFolders = { access: true }" />
       </template>
       <template v-else>
-        <AppIcon :name="message.severity === 'error' ? 'alert-circle-filled' : message.severity === 'warn' ? 'alert-triangle-filled' : 'circle-check-filled'" :size="18" class="toast-state" />
+        <AppIcon v-if="ours(message)?.kind === 'doing'" name="loader-2" :size="18" class="toast-state spinning" />
+        <AppIcon v-else :name="message.severity === 'error' ? 'alert-circle-filled' : message.severity === 'warn' ? 'alert-triangle-filled' : 'circle-check-filled'" :size="18" class="toast-state" />
         <span class="text">{{ ours(message)?.text }}</span>
         <button v-if="ours(message)?.undo" class="toast-action" v-tooltip.top="$t('app.toasts.undo')" :aria-label="$t('app.toasts.undo')" @click="undo(message)"><AppIcon name="arrow-back-up" :size="15" /></button>
       </template>

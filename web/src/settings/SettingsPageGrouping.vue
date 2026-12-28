@@ -54,7 +54,7 @@ async function surveyGrouping() {
 async function applyGrouping() {
   const r = await run('library.grouping.apply', {}).catch(() => null)
   if (!r) return
-  toast(r.queued ? t('settings.grouping.groupingLater') : r.count ? t('settings.grouping.grouped', { count: r.count }, r.count) : t('settings.grouping.nothing'))
+  toast(r.queued ? t('settings.grouping.groupingLater') : r.count ? t('settings.grouping.grouped', { count: r.count }, r.count) : t('settings.grouping.nothing'), r.queued ? 'doing' : 'info')
   wouldGroup.value = null
   loadGrouping()
 }
@@ -65,7 +65,7 @@ function splitRule(g) {
     okLabel: t('settings.grouping.split.ok'),
     ok: async () => {
       const r = await run('library.grouping.split', { rule: g.id }).catch(() => null)
-      if (r) toast(r.queued ? t('settings.grouping.splittingLater') : t('settings.grouping.splitDone', { count: r.count }, r.count))
+      if (r) toast(r.queued ? t('settings.grouping.splittingLater') : t('settings.grouping.splitDone', { count: r.count }, r.count), r.queued ? 'doing' : 'info')
       loadGrouping()
     },
   }

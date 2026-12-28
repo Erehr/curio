@@ -17,7 +17,7 @@ import { carry, isCarried, transferDone } from './transfers.js'
 /** Reads these items' files again, with every reader or those filling `keys`; what was set by hand stays. */
 export async function readMetadataAgain(ids, keys) {
   const r = await run('field.rescan', { items: ids, mode: 'all', ...(keys ? { keys } : {}) }).catch(() => null)
-  if (r) toast(r.files ? t('library.rescanning', { count: r.files }) : t('library.nothingToRescan'))
+  if (r) toast(r.files ? t('library.rescanning', { count: r.files }) : t('library.nothingToRescan'), r.files ? 'doing' : 'info')
 }
 
 // ------------------------------------------------------------------ edits

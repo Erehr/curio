@@ -30,7 +30,7 @@ export function copyFiles() {
   call('copy_files', { ids: ids() }).then((n) => toast(t('library.filesCopied', { count: n }))).catch((e) => toast(errorText(e), 'error'))
 }
 export function duplicate() {
-  toast(t('library.duplicating'))
+  toast(t('library.duplicating'), 'doing')
   run('item.duplicate', { ids: ids() })
 }
 export function exportFiles() {
