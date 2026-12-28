@@ -235,6 +235,29 @@ fn latin1(b: &[u8]) -> String {
     b.iter().map(|&c| c as char).collect()
 }
 
+/// Where a PNG's last piece of picture begins, with `f` past the header of the first one, `len` long. Programs cut a picture into equal pieces, and going from one to the next has a hard disk search for each. None when they differ or are few; `f` is anywhere then.
+fn last_png_piece(f: &mut std::fs::File, first: u64, len: usize) -> Option<u64> {
+    use std::io::{Read, Seek, SeekFrom};
+    let piece = len as u64 + 12;
+    let most = f.metadata().ok()?.len().saturating_sub(first) / piece;
+    if most < 4 {
+        return None;
+    }
+    // the last piece is shorter and what follows it is small, so it is one of the last few that fit
+    (most - 2..=most).rev().map(|n| first + n * piece).find(|at| {
+        let mut hdr = [0u8; 8];
+        f.seek(SeekFrom::Start(*at)).and_then(|_| f.read_exact(&mut hdr)).is_ok() && &hdr[4..] == b"IDAT" && u32::from_be_bytes([hdr[0], hdr[1], hdr[2], hdr[3]]) as usize <= len
+    })
+}
+
+/// Goes past a piece of a PNG's picture whose header was just read, past all but the last when it is the first.
+fn skip_png_picture(f: &mut std::fs::File, len: usize, first: bool) -> std::io::Result<u64> {
+    use std::io::{Seek, SeekFrom};
+    let at = f.stream_position()? - 8;
+    let last = if first { last_png_piece(f, at, len) } else { None };
+    f.seek(SeekFrom::Start(last.unwrap_or(at + 12 + len as u64)))
+}
+
 pub fn png_text_chunks(path: &Path) -> Result<HashMap<String, String>, String> {
     use std::io::{Read, Seek, SeekFrom};
     let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
@@ -257,7 +280,13 @@ pub fn png_text_chunks(path: &Path) -> Result<HashMap<String, String>, String> {
             break;
         }
         // some programs write their texts behind the picture; the ones in front count more
-        after_picture |= kind == b"IDAT";
+        if kind == b"IDAT" {
+            if skip_png_picture(&mut f, len, !after_picture).is_err() {
+                break;
+            }
+            after_picture = true;
+            continue;
+        }
         if matches!(kind, b"tEXt" | b"zTXt" | b"iTXt") && len <= MAX_PNG_TEXT_BYTES && total < MAX_PNG_TEXT_TOTAL {
             let mut body = vec![0u8; len];
             f.read_exact(&mut body).map_err(|e| e.to_string())?;
@@ -559,6 +588,7 @@ fn read_exif(path: &Path) -> Option<exif::Exif> {
 
 fn png_exif_from(f: &mut std::fs::File) -> Option<Vec<u8>> {
     use std::io::{Read, Seek, SeekFrom};
+    let mut in_picture = false;
     for _ in 0..EXIF_MAX_CHUNKS {
         let mut hdr = [0u8; 8];
         if f.read_exact(&mut hdr).is_err() {
@@ -575,6 +605,10 @@ fn png_exif_from(f: &mut std::fs::File) -> Option<Vec<u8>> {
                 return Some(buf);
             }
             b"IEND" => return None,
+            b"IDAT" => {
+                skip_png_picture(f, len, !in_picture).ok()?;
+                in_picture = true;
+            }
             _ => {
                 let skip = (len as i64).checked_add(4)?;
                 f.seek(SeekFrom::Current(skip)).ok()?;
