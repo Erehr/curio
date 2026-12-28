@@ -14,6 +14,8 @@ Curio includes five layouts for browsing results:
 | **List** | Virtualized table rows with sortable, resizable and reorderable columns, including custom fields and font previews. | Comparing dimensions, file sizes, dates, extensions and metadata. |
 | **Spectrum** | 2D radial color map arranging assets by dominant hue and lightness. | Color exploration. See [Explore colors with Spectrum](spectrum.md). |
 
+The optional **Map** plugin from [**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins) adds a view that shows photos on a world map.
+
 Drag the **Size** slider in the **Display** popover, or hold ++ctrl++ and scroll the mouse wheel over the grid, to resize thumbnail cards and subfolder tiles.
 
 ## Captions & cards

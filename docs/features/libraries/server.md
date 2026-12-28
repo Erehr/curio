@@ -224,7 +224,7 @@ A newer version upgrades the library's database when it first opens it and keeps
     docker compose up -d
     ```
 
-    To stay on a version, name it in `compose.yaml` in place of `latest`, such as `ghcr.io/erehr/curio-server:1.5.0`.
+    To stay on a version, name it in `compose.yaml` in place of `latest`, such as `ghcr.io/erehr/curio-server:1.6.0`.
 - **Service**: replace the program and run `sudo systemctl restart curio-server`.
 
 Stopping the server saves what is under way. A device that was sending a file goes on with it after the start.
@@ -232,7 +232,7 @@ Stopping the server saves what is under way. A device that was sending a file go
 ## What needs a desktop
 
 - Thumbnails that only a plugin's page can draw. They wait, and are made once the library is open in Curio on a computer.
-- Plugins whose page downloads or reads files with parts of a browser that a server doesn't have. The official ones don't.
+- Plugins whose page downloads or reads files with parts of a browser that a server doesn't have. Of the official ones this is AI search, whose model needs Curio on a computer.
 - [Auto-Transfer](auto-transfer.md). Set it up in Curio on a computer or phone, with the server's library as its source or destination.
 - Changing the settings of plugins and actions. What was set on a computer keeps working.
 - Curio's API and MCP for other programs. On the server itself use `call`.

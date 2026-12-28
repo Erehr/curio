@@ -44,10 +44,10 @@ Curio runs on a native Rust and SQLite engine with a Tauri 2 desktop window. Ori
 
 ### Other Devices & Server
 - **Sharing**: Open a library in a browser on a phone, tablet or another computer, or in Curio on another computer, over the home network or a VPN, with a sign-in for each device. Off by default.
-- **Android app**: Keep libraries on the phone with its photos where they are, open those of other computers, import from folders and other apps' share sheet, and save from a browser with the **Send to Curio** extension.
+- **Android app**: Keep libraries on the phone with its photos where they are, open those of other computers, import from folders and other apps' share sheet, add plugins, and save from a browser with the **Send to Curio** extension.
 - **Offline copies**: Keep chosen assets, the catalog or a whole library on another computer or phone, and browse, read and edit it without a connection. Edits are sent later, and conflicts are listed instead of overwritten.
-- **Transfers and Auto-Transfer**: Copy or move assets between devices with tags, folders and fields, each file checked on arrival, or send new photos from the phone to a library on a computer automatically.
-- **Server**: Keep libraries on a home server or NAS without a desktop, as a Docker container or a systemd service, with watched folders and daily database backups.
+- **Transfers and Auto-Transfer**: Copy or move assets between devices with tags, folders and fields, each file checked on arrival, or send new photos from the phone to a library on a computer automatically, right away, after a delay or on a schedule.
+- **Server**: Keep libraries on a home server or NAS without a desktop, as a Docker container or a systemd service, with watched folders, downloads, plugins and daily database backups.
 
 ### Browse, Views & Color
 - **Five layouts**: Switch between **Grid**, **Masonry**, **Justified**, **List** (resizable, reorderable custom field columns and a live **Font sample** column) and **Spectrum**.
@@ -64,15 +64,15 @@ Curio runs on a native Rust and SQLite engine with a Tauri 2 desktop window. Ori
 - **Folders, Tags and Inspector**: Organize with nested folders (icons, colors and auto-tagging), tags and color-inheriting tag groups, star ratings, Favorites, Explicit thumbnail blur and single or bulk Inspector editing.
 - **Custom fields and metadata readers**: Define typed fields (text, whole and decimal numbers, yes/no, dates, single and multi-select, URLs, JSON and file references) alongside built-in EXIF/GPS, audio/video and font readers. Toggle indexing per field; manual edits survive rescans.
 - **Grouped files**: Keep related files together as one asset, including Apple Live Photos, RAW + JPEG pairs, XMP sidecars, 3D materials and buffers, AI model previews or manual multi-file groups.
-- **Auto-Import and Actions**: Watch folders for new files with subfolder policies and ordered condition/action rules. Build reusable multi-step **Actions** with keyboard shortcuts, and capture media, pages and screenshots from the browser with the [**Send to Curio**](https://github.com/Erehr/curio-extension) extension.
+- **Auto-Import and Actions**: Watch folders for new files with subfolder policies and ordered condition/action rules. Build reusable multi-step **Actions** with keyboard shortcuts, and capture media, pages and screenshots from the browser with the [**Send to Curio**](https://github.com/Erehr/curio-extension) extension, also into libraries of other computers.
 
 ### Built-in Viewers & Tools
 - **Images**: Logarithmic 10%–1000% zoom, smooth or pixelated scaling, transparency checkerboard, mirror and rotate (view only or write to file), animated image playback, Live Photo motion and RAW + JPEG switching.
-- **Video and audio**: Native playback with FFmpeg transcoding and cached playable copies, hover preview, speed and resume controls, subtitle tracks, waveforms and embedded covers.
+- **Video and audio**: Direct playback of H.264, H.265, VP9, AV1 and MKV where the device supports it, and of other videos while FFmpeg converts them. Hover preview, speed and resume controls, subtitle tracks, waveforms and embedded covers.
 - **Text, code, links and fonts**: Line numbers, line wrap, formatted JSON, Markdown source/rendered/side-by-side views, live web link previews and font specimens with glyph and script coverage.
 - **Books, PDFs and comics**: EPUB, FB2, MOBI/AZW3, PDF and CBZ/CB7 reader with RTL manga spreads, typography controls, search, progress and bookmarks.
 - **3D models**: glTF/GLB, OBJ, STL, 3MF and PLY orbit viewer with shading modes, rendered thumbnails and mesh stats.
-- **Optional official plugins**: Available in [**curio-plugins**](https://github.com/Erehr/curio-plugins): **Book Metadata** (details and covers for EPUB files from online sources), **AI Generation** (ComfyUI/A1111 prompt extraction, paired LoRA weights and `.safetensors` companions) and **Downloader** (`yt-dlp` and `gallery-dl`).
+- **Optional official plugins**: Available in [**curio-plugins**](https://github.com/Erehr/curio-plugins) as ZIP files that Curio adds directly: **AI search** (by what pictures show, with a local model), **Map** (photos on an offline world map), **Editor** (light, color, crop, masks and presets), **Converter** (JPG, PNG, WebP and AVIF), **Upscaler** (local models), **AI generation** (prompts, LoRAs and model files of ComfyUI, A1111 and others), **Book Metadata** (details and covers for EPUB files) and **Downloader** (`yt-dlp` and `gallery-dl`).
 - **Built-in tools**: **Batch rename** (ordered operations, metadata tokens, counters, presets and undo), **Find duplicates** (exact BLAKE3 hash, perceptual image/video/audio similarity and archive contents) and **Compare** (side-by-side, slider, overlay and difference).
 
 ### Customizable Workspace
@@ -99,7 +99,7 @@ Curio runs on a native Rust and SQLite engine with a Tauri 2 desktop window. Ori
 
 ## API, MCP and Plugins
 
-- **Local HTTP API**: 177 operations and 24 Server-Sent Events on a single loopback port (`127.0.0.1:41733`), protected by scoped bearer tokens with permission presets, library allowlists and origin pinning, plus a zero-dependency JavaScript/TypeScript client served by the app (`curio.js` / `curio.d.ts`).
+- **Local HTTP API**: 196 operations and 24 Server-Sent Events on a single loopback port (`127.0.0.1:41733`), protected by scoped bearer tokens with permission presets, library allowlists and origin pinning, plus a zero-dependency JavaScript/TypeScript client served by the app (`curio.js` / `curio.d.ts`).
 - **Built-in MCP server**: Connect AI assistants over Streamable HTTP (`POST /mcp`) with per-tool allowlists and token scoping.
 - **Sandboxed plugin system**: Extend Curio with `plugin.json` manifests, sandboxed HTML/JS pages (widgets, views, windows, custom viewers, settings pages, thumbnailers and extractors) and native CLI programs for actions, URL handlers and background jobs.
 
@@ -140,7 +140,7 @@ Browse the full documentation site at **[erehr.github.io/curio](https://erehr.gi
 |---|---|---|
 | **Start** | [Install](https://erehr.github.io/curio/start/install/) · [First library](https://erehr.github.io/curio/start/first-library/) · [Window](https://erehr.github.io/curio/start/window/) | Setup, first library walkthrough, workspace overview and terminology. |
 | **Features** | [Features guide](https://erehr.github.io/curio/features/) | Libraries, storage, other devices, Android app, server, import/export, organization, views, Spectrum, search, smart folders, viewers, tools, customization and recovery. |
-| **API & MCP** | [API overview](https://erehr.github.io/curio/api/) · [Query syntax](https://erehr.github.io/curio/api/query/syntax/) · [MCP](https://erehr.github.io/curio/api/connect/mcp/) | HTTP endpoints, tokens, JS/TS client, SSE events, MCP setup, types and all 177 operations. |
+| **API & MCP** | [API overview](https://erehr.github.io/curio/api/) · [Query syntax](https://erehr.github.io/curio/api/query/syntax/) · [MCP](https://erehr.github.io/curio/api/connect/mcp/) | HTTP endpoints, tokens, JS/TS client, SSE events, MCP setup, types and all 196 operations. |
 | **Plugins** | [Plugins overview](https://erehr.github.io/curio/plugins/) · [First plugin](https://erehr.github.io/curio/plugins/start/first-plugin/) · [Manifest](https://erehr.github.io/curio/plugins/manifest/) | Extension points, page runtime, UI kit, native programs, page hooks and `plugin.json` reference. |
 
 To preview the documentation locally, install Zensical (`pip install zensical`) and run `zensical serve` in this folder.
@@ -149,7 +149,7 @@ To preview the documentation locally, install Zensical (`pip install zensical`) 
 
 | Repository | Description |
 |---|---|
-| [**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins) | Optional official plugins: **Book Metadata** (online book details and covers), **AI Generation** (prompts, LoRAs and `.safetensors` models) and **Downloader** (`yt-dlp` and `gallery-dl`). |
+| [**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins) | Eight optional official plugins: **AI search**, **Map**, **Editor**, **Converter**, **Upscaler**, **AI generation**, **Book Metadata** and **Downloader**. |
 | [**Erehr/curio-extension**](https://github.com/Erehr/curio-extension) | **Send to Curio** browser extension for Chrome, Edge, Chromium and Firefox (drag card, Alt+Click, side panel/sidebar, screenshots, site rules and offline queue). |
 
 ---

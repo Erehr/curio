@@ -98,5 +98,5 @@ Pages also run on the phones, tablets and other computers that open the library,
 ## Examples
 
 - **Starter templates**: Open **Settings › Plugins › New example plugin** to generate any of seven templates (**Window**, **View**, **Widget**, **Format viewer**, **Program**, **URL handler**, **Downloader**). See [Create and load a plugin](start/first-plugin.md) and [Starter templates](examples/starters.md).
-- **Curio's optional plugins**: Study how **Book Metadata**, **AI Generation** and **Downloader** implement plugin windows, network access, companion rules, paired field queries and downloaders in [Curio's optional plugins](examples/curio.md).
+- **Curio's optional plugins**: Study how the official plugins implement views with their own search or display, windows, network access, companion rules, paired field queries and downloaders in [Curio's optional plugins](examples/curio.md).
 - **Manifest reference**: Look up every key in [`plugin.json` manifest reference](manifest/index.md).

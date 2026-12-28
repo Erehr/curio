@@ -50,7 +50,7 @@ Three separate features use the word *group* in Curio:
 
 ## Plugins & actions
 
-- **Plugin**: A folder containing `plugin.json` that adds formats, fields, metadata readers, filters, sorts, columns, widgets, views, windows, viewers, actions or URL handlers. Curio ships built-in format families, offers three optional official plugins (**Book Metadata**, **AI Generation** and **Downloader**) and loads third-party plugins added in **Settings › Plugins**.
+- **Plugin**: A folder containing `plugin.json` that adds formats, fields, metadata readers, filters, sorts, columns, widgets, views, windows, viewers, actions or URL handlers. Curio ships built-in format families, offers eight optional [official plugins](https://github.com/Erehr/curio-plugins) and loads third-party plugins added in **Settings › Plugins**.
 - **Page**: An HTML/CSS/JavaScript document inside a plugin served in a sandboxed iframe (`plugin://` on Linux and macOS, `http://plugin.<id>.localhost/` on Windows) for a widget, view, window, viewer, settings page, popover or hidden thumbnail/extractor worker.
 - **View (Plugin view)**: A full main-area page contributed by a plugin (`views[]` in `plugin.json`), mounted in the center workspace beside the item grid and Tag Manager. Distinct from **Display layouts** (Grid, Masonry, Justified, List, Spectrum) and **Viewers** (single-asset viewers).
 - **Program**: A native executable or script launched by Curio for a plugin action, URL handler, metadata extractor, thumbnailer or `process.run` job, authenticated back to Curio's API via a short-lived scoped run token (`CURIO_API_TOKEN`).

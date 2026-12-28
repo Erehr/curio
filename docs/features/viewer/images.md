@@ -7,6 +7,8 @@ Curio's image viewer displays still pictures, pixel art, transparent assets, ani
 <figcaption>Curio's image viewer showing asset index, zoom controls, viewer toolbar controls and Inspector metadata.</figcaption>
 </figure>
 
+To change pictures, add the optional **Editor**, **Converter** or **Upscaler** plugin from [**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins). Viewing doesn't need them.
+
 ## Zoom & pan
 
 Zooming runs from **10%** to **1000%**. The wheel and zoom drags are logarithmic, so every notch and pixel scales the perceived size by the same proportion.

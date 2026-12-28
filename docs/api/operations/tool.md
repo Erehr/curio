@@ -78,7 +78,7 @@ Return the status, detected version and homepage for every external CLI program 
   <span class="curio-badge curio-badge--muted">MCP: none</span>
 </div>
 
-Download the plugin's own copy of a program, or its newest version, from the address in its manifest's [`tool_downloads`](../../plugins/manifest/index.md#tool_downloads). The file goes to `tools` in the plugin's [data folder](../../plugins/pages/state.md#plugin-data), and the plugin's [`process.run`](process.md#process-run) uses it before the computer's own. A path chosen in **Settings › Plugins › Tools** still comes first. Curio never downloads or updates a program by itself, so call this only when the user asks for it.
+Download the plugin's own copy of a program, or its newest version, from the address in its manifest's [`tool_downloads`](../../plugins/manifest/index.md#tool_downloads). The file goes to `tools` in the plugin's [data folder](../../plugins/pages/state.md#plugindata), and the plugin's [`process.run`](process.md#process-run) uses it before the computer's own. A path chosen in **Settings › Plugins › Tools** still comes first. Curio never downloads or updates a program by itself, so call this only when the user asks for it.
 
 A copy that already has the listed checksum isn't downloaded again. A new one replaces it once its checksum matches and a tool Curio knows has started.
 

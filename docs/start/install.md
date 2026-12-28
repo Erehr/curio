@@ -82,7 +82,7 @@ Download installers and archives from [**GitHub Releases**](https://github.com/E
 - Android app `Curio-<version>-android-arm64.apk`
 - macOS `.dmg` for Apple Silicon (`Curio_<version>_aarch64.dmg`) and Intel (`Curio_<version>_x64.dmg`), ad-hoc signed, not notarized
 - Source of the bundled FFmpeg (`Curio-<version>-ffmpeg-source.tar`)
-- Companion repositories: the [**Send to Curio**](https://github.com/Erehr/curio-extension) browser extension and optional official plugins ([**curio-plugins**](https://github.com/Erehr/curio-plugins): Book Metadata, AI Generation and Downloader)
+- Companion repositories: the [**Send to Curio**](https://github.com/Erehr/curio-extension) browser extension and optional official plugins ([**curio-plugins**](https://github.com/Erehr/curio-plugins): AI search, Map, Editor, Converter, Upscaler, AI generation, Book Metadata and Downloader)
 
 ### Launch flags
 

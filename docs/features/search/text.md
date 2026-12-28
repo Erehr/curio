@@ -2,6 +2,8 @@
 
 The toolbar search box (++ctrl+f++) combines prefix text search with a live editor for Curio's [Query language](../../api/query/syntax.md).
 
+To find assets by what they show or by meaning, such as `blue car` for a picture named `IMG_1234`, add the optional **AI search** plugin from [**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins). It has a view of its own and runs on the computer.
+
 ## Text search
 
 Type plain words into the search box to narrow results while typing:

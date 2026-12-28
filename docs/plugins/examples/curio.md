@@ -1,6 +1,31 @@
 # Curio plugins
 
-The companion [**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins) repository provides three optional plugins built exclusively on the public plugin API. Their manifests and pages serve as reference implementations for plugin windows, network access, downloaders and companion grouping.
+The companion [**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins) repository provides eight optional plugins built exclusively on the public plugin API. Their manifests and pages serve as reference implementations for views, plugin windows, network access, downloaders and companion grouping.
+
+## AI search (`curio.ai-search`)
+
+AI search is a view that uses the toolbar's search box and lists its results in Curio's own grid.
+
+- **View with its own search**: `views[].search` puts the toolbar's search box in its hands, `plugin.search` brings what is typed, and `view.showItems` lists assets in the order it gives, named by `views[].order`.
+- **Large files**: Keeps the model in `plugin.data`, for every library, and the index in `plugin.cache`, which can be made again.
+- **Changes**: Listens to `items.changed` and compares `thumbnailVersion` to index only what is new.
+
+## Map (`curio.map`)
+
+Map shows what the search and the Filter bar find on a map instead of in the grid.
+
+- **View with its own display**: `views[].query` limits it to assets with a position. `item.values` reads the positions of all results at once, `view.cards` tells what cards show, and `view.setDisplay` changes their size.
+- **Curio's own menu**: `selection.menu` opens it for the selected pins.
+- **Parts of large files**: Reads map tiles from `plugin.data.fileUrl` with Range requests.
+
+## Editor, Converter and Upscaler
+
+`curio.editor`, `curio.converter` and `curio.upscaler` open a window for the selected pictures and write files.
+
+- **Results as files**: `item.writeUrl` replaces the asset's file, also with one of another type, adds one beside it or puts it into the asset's group (`mode: 'member'`), where `item.setMain` can make it the main one.
+- **Work in workers**: Encoders and models run as WebAssembly or WebGPU in the page's own workers, without a program to install.
+- **Values for each asset**: Editor keeps the sliders of every version with `plugin.itemState`.
+- **Files added by hand**: Upscaler opens its folder with `plugin.data.reveal` and lists the models found there.
 
 ## Book Metadata (`curio.book-metadata`)
 
@@ -13,9 +38,9 @@ Book Metadata finds details and large covers for EPUB files in online sources, s
 
 ## AI generation (`curio.ai-generated`)
 
-AI generation extracts prompt and model metadata from generated images and model weight bundles without custom UI pages. It pairs multi-value LoRA tags with numeric strengths and turns double-clicking a model file into a filtered search.
+AI generation extracts prompt and model metadata from generated pictures, videos and model files. It pairs multi-value LoRA tags with numeric strengths and turns double-clicking a model file into a filtered search.
 
-- **Minimal permissions**: Requires only `["files.read"]`.
+- **Readers as pages**: Three `extractors[]` share one hidden page. Pictures are read with `item.pngText` and `item.exif`, videos and models by Range requests to their `fileUrl`.
 - **Paired fields**: Declares `lora` (`multi_select`) paired with `lora_strength` (`float`, `"pair": "lora"`), enabling per-LoRA strength filters in the Filter bar and `lora = X WITH lora_strength >= 0.7` queries.
 - **Model bundles**: Registers `.safetensors`, `.sft`, `.ckpt` and `.gguf` under custom `"type": "Models"` with two companion rules (`preview` with `"cover": true` and `metadata` for `.metadata.json`, `.civitai.info`, `.json` and `.txt`).
 - **Open-as-filter**: Declares `"open": { "show_with": ["lora", "model"] }` so double-clicking a model item switches Curio to **All** filtered to every picture generated with that checkpoint or LoRA.

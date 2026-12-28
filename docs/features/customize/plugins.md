@@ -12,7 +12,15 @@ Open **Settings › Plugins** to manage built-in format families, add external p
 **Settings › Plugins** groups entries into six tabs: **Formats**, **Widgets**, **Windows**, **Views**, **Downloaders** and **Tools**. Plugins that only add actions are under **Windows**:
 
 - **Built-in format plugins** (badged **core**): Ship inside Curio for images, RAW, video, audio, fonts, documents, code, design projects, books, PDFs, comics, 3D models, links and archives. They stay active automatically.
-- **Optional Curio plugins** ([**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins)): **Book Metadata** (`curio.book-metadata`, online details and covers for EPUB files), **AI Generation** (`curio.ai-generated`, prompts, LoRAs and model weights) and **Downloader** (`curio.downloader`, `yt-dlp` and `gallery-dl`).
+- **Optional Curio plugins** ([**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins)):
+    - **AI search** (`curio.ai-search`): finds assets by what they show and by the meaning of their texts, with a local model.
+    - **Map** (`curio.map`): shows photos on a world map, also without internet.
+    - **Editor** (`curio.editor`): light, color, crop, masks and presets for a picture.
+    - **Converter** (`curio.converter`): JPG, PNG, WebP and AVIF, or smaller files in the same format.
+    - **Upscaler** (`curio.upscaler`): enlarges pictures with local models.
+    - **AI generation** (`curio.ai-generated`): prompts, LoRAs and model files. See [AI metadata](../viewer/ai.md).
+    - **Book Metadata** (`curio.book-metadata`): online details and covers for EPUB files.
+    - **Downloader** (`curio.downloader`): videos and galleries with `yt-dlp` and `gallery-dl`.
 - **Third-party & custom plugins**: Any folder containing a valid `plugin.json` manifest, including starter templates created with **New example plugin**.
 
 ## Add plugins

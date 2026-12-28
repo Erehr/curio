@@ -87,7 +87,7 @@ The copy is brought up to date every 20 seconds while a window shows the library
 While the other computer can't be reached, the window shows the copy. A notice says so for a few seconds, and an icon beside the library's name stays until that computer is back. The window then returns to it by itself. When the copy was last updated is shown in **Settings › Sharing**. Browsing, searching, viewing, [reading](#read-offline) and [editing details](#edit-offline) work. Everything else has to wait until that computer is back.
 
 <figure class="curio-shot" markdown>
-![A network library opened from its copy, with a notice saying when the copy was made and that edits are sent later](../../assets/screenshots/offline-copy.png)
+![A network library opened from its copy, with an icon beside its name and a notice that edits are sent later](../../assets/screenshots/offline-copy.png)
 <figcaption>A network library opened from its copy while the other computer is off.</figcaption>
 </figure>
 
