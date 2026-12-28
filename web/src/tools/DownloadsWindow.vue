@@ -532,7 +532,7 @@ function openExternal(url) {
               <p v-if="foundToolsSummary(d)" class="hint">{{ foundToolsSummary(d) }}</p>
             </template>
 
-            <div v-else-if="d.settings" class="dl-plugin-frame" :style="{ height: (settingsHeight[d.key] ?? 48) + 'px' }">
+            <div v-else-if="d.settings" class="dl-plugin-frame" :style="{ height: (settingsHeight[d.key] || 48) + 'px' }">
               <PluginFrame :plugin="d.plugin" :page="d.settings" role="settings" @height="(h) => (settingsHeight[d.key] = h)" />
             </div>
 

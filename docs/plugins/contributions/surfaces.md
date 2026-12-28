@@ -82,6 +82,7 @@ Windows and views launch in three ways:
 Set top-level `"settings": "settings.html"` in `plugin.json`:
 
 - Curio embeds `settings.html` inside the plugin's expanded card in **Settings › Plugins** and resizes its iframe height to fit its content.
+- Start with `<body hidden>` and set `document.body.hidden = false` once the controls show their values. The card then unfolds in one step at its final height. It waits up to 400 ms, so show something sooner when a value takes longer.
 - Read and write persistent computer-wide preferences with [`plugin.settings.get`](../../api/operations/plugin.md#plugin-settings-get) and [`plugin.settings.set`](../../api/operations/plugin.md#plugin-settings-set) without extra permissions. Other open pages of the plugin receive [`plugin.settingsChanged`](../hooks/lifecycle.md#plugin-settingschanged).
 
 ## Context & close

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import Button from 'openvue/button'
 import Checkbox from 'openvue/checkbox'
 import ToggleSwitch from 'openvue/toggleswitch'
@@ -33,7 +33,23 @@ const tabs = computed(() => [...PLUGIN_TABS.map(([value, icon]) => ({ value, lab
 const pluginTab = ref('format')
 const pluginOpen = ref(null)
 // a plugin's settings page is as tall as it says it is
-const settingsHeight = ref({})
+// what unfolds with it waits until then, to show all at once, but not long for a slow page
+const settingsHeight = ref(0)
+const unfolding = ref(false)
+let unfoldTimer = null
+const hasPage = (p) => !!p?.settings && p.enabled && !p.problem
+watch([pluginOpen, pluginTab], () => {
+  clearTimeout(unfoldTimer)
+  settingsHeight.value = 0
+  unfolding.value = hasPage(plugins.value.find((p) => p.id === pluginOpen.value))
+  if (unfolding.value) unfoldTimer = setTimeout(() => (unfolding.value = false), 400)
+})
+onBeforeUnmount(() => clearTimeout(unfoldTimer))
+function pageSized(height) {
+  settingsHeight.value = height
+  // the frame itself shows a moment after its first height (PluginFrame)
+  if (height) requestAnimationFrame(() => (unfolding.value = false))
+}
 const codecs = (which) => playerCodecs()[which].map(([, shown]) => shown).join(', ')
 const pluginsOf = (type) => plugins.value.filter((p) => (p.types || []).includes(type))
 // programs plugins use, found by Curio; the list is read when the tab opens, as finding versions runs each program
@@ -74,7 +90,9 @@ async function add(from) {
   pluginTab.value = p.types.find((type) => type !== 'format') || 'format'
   pluginOpen.value = p.id
   await nextTick()
-  document.querySelector('.s-exp-item.open')?.scrollIntoView({ block: 'nearest' })
+  const show = () => document.querySelector('.s-exp-item.open')?.scrollIntoView({ block: 'nearest' })
+  if (unfolding.value) watch(unfolding, show, { once: true, flush: 'post' })
+  else show()
 }
 function readAllAgain(p) {
   S.dialogs.confirm = { title: t('settings.plugins.rescan.title', { name: p.name }), body: t('settings.plugins.rescan.body'), okLabel: t('settings.plugins.rescan.ok'), ok: () => pluginOp('read-again', { id: p.id, kind: 'all' }) }
@@ -150,7 +168,7 @@ const refused = (p) => (p.enabled && !p.blocked && !p.waitingApproval ? PERMS.fi
               <Tag v-if="p.problem" severity="warn" :value="$t('settings.plugins.issueTag')" v-tooltip.bottom="p.problem" />
               <Tag v-if="refused(p).length" severity="secondary" :value="$t('settings.plugins.refusedTag', { count: refused(p).length }, refused(p).length)" />
             </span>
-            <span class="s-desc" :class="{ ellipsis: pluginOpen !== p.id }">{{ p.description }}</span>
+            <span class="s-desc" :class="{ ellipsis: pluginOpen !== p.id || unfolding }">{{ p.description }}</span>
           </div>
           <div class="s-ctrl" @click.stop>
             <Button v-if="p.removable" severity="secondary" text size="small" v-tooltip.bottom="p.unpacked ? $t('plugins.menu.remove') : $t('settings.plugins.remove')" :aria-label="p.unpacked ? $t('plugins.menu.remove') : $t('settings.plugins.remove')" @click="askRemove(p, () => pluginOp('remove', { id: p.id, dir: p.dir }))"><template #icon><AppIcon :name="p.unpacked ? 'trash' : 'unlink'" :size="16" /></template></Button>
@@ -159,7 +177,7 @@ const refused = (p) => (p.enabled && !p.blocked && !p.waitingApproval ? PERMS.fi
           </div>
         </div>
 
-        <div v-if="pluginOpen === p.id" class="s-exp-body">
+        <div v-if="pluginOpen === p.id" class="s-exp-body" :class="{ unfolding }">
           <div v-if="p.detail" class="s-desc">{{ p.detail }}</div>
           <template v-if="p.id === 'builtin.format.video' || p.id === 'builtin.format.audio'">
             <div class="s-desc">{{ $t('settings.plugins.more.plays', { codecs: codecs('plays') }) }}</div>
@@ -185,7 +203,7 @@ const refused = (p) => (p.enabled && !p.blocked && !p.waitingApproval ? PERMS.fi
             <Button :label="$t('settings.plugins.more.rescanAll')" severity="secondary" text size="small" :disabled="!p.enabled || !!p.problem" @click="readAllAgain(p)" />
           </div>
           <!-- the plugin's own settings page -->
-          <div v-if="p.settings && p.enabled && !p.problem" class="plug-settings" :class="{ ready: settingsHeight[p.id] > 0 }" :style="{ height: (settingsHeight[p.id] ?? 1) + 'px' }" @click.stop><PluginFrame :plugin="p.id" :page="p.settings" role="settings" @height="(h) => (settingsHeight[p.id] = h)" /></div>
+          <div v-if="hasPage(p)" class="plug-settings" :class="{ ready: settingsHeight > 0 }" :style="{ height: (settingsHeight || 1) + 'px' }" @click.stop><PluginFrame :plugin="p.id" :page="p.settings" role="settings" @height="pageSized" /></div>
           <div class="s-desc">{{ countsText(p) }}</div>
           <div v-if="p.requested.length" class="perm-box">
             <span class="s-field-label">{{ $t('settings.plugins.more.permissions') }}</span>
@@ -210,5 +228,10 @@ const refused = (p) => (p.enabled && !p.blocked && !p.waitingApproval ? PERMS.fi
 .s-exp-item.open .plug-icon { background: var(--surface-2); }
 .plug-settings { border-radius: calc(8px * var(--r)); overflow: hidden; background: var(--surface); }
 .plug-settings:not(.ready) { background: transparent; }
+/* room enough to lay itself out without a scrollbar, whose width would wrap its text and make it taller */
+.plug-settings:not(.ready) > .plugin-frame { height: 40rem; }
+.s-exp-item { position: relative; }
+/* see-through rather than hidden, as a web view may stop drawing a hidden frame */
+.s-exp-body.unfolding { position: absolute; inset: 0 0 auto; opacity: 0; pointer-events: none; }
 .perm-box { display: flex; flex-direction: column; gap: calc(0.42rem * var(--g)); padding-top: calc(0.28rem * var(--g)); }
 </style>
