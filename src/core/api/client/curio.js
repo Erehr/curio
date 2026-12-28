@@ -162,9 +162,11 @@ var Curio = (function () {
     return typeof window === 'object' && window.parent && window.parent !== window && typeof location === 'object' && /^(http:\/\/plugin\.[a-z0-9-]+\.localhost\/|plugin:\/\/|https?:\/\/[^/]+\/curio\/page\/)/.test(location.href)
   }
 
-  // the theme's tokens become the page's CSS variables, as in the app itself; root font scaling, .curio-kit and overlay scrollbars apply only when the page opts into curio.css
+  // the theme's tokens become the page's CSS variables, as in the app itself; root font scaling, .curio-kit, overlay scrollbars and tooltips apply only when the page opts into curio.css
   var overlayLoading = null
   var OVERLAY_SCROLL = '/curio/ui/overlay-scroll.js'
+  var tooltipsLoading = null
+  var TOOLTIPS = '/curio/ui/tooltips.js'
   function hasCurioStyle() {
     return !!document.querySelector('link[href$="/curio/ui/curio.css"], link[href$="curio/ui/curio.css"]')
   }
@@ -189,6 +191,8 @@ var Curio = (function () {
     if ('rememberZoom' in m) root.toggleAttribute('data-curio-remember-zoom', !!m.rememberZoom)
     // Curio's own scrollbars, which take no room and show while scrolling
     if (styled && m.overlayScroll && !overlayLoading) overlayLoading = import(/* @vite-ignore */ OVERLAY_SCROLL).then(function (o) { o.installOverlayScroll() }).catch(function () {})
+    // what `title` says is shown as Curio's own tooltips are
+    if (styled && !tooltipsLoading) tooltipsLoading = import(/* @vite-ignore */ TOOLTIPS).then(function (o) { o.installTooltips() }).catch(function () {})
     if (typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent('curio-theme', { detail: m.theme }))
     // the language the window shows, which a page can read from document.documentElement.lang or follow with curio-language
     if (m.lang && m.lang !== root.lang) {

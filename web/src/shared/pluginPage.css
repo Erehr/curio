@@ -14,6 +14,10 @@
 .progress > span.indet { width: 35% !important; animation: progress-slide 1.1s infinite ease-in-out; }
 @keyframes progress-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(320%); } }
 
+/* what `title` says, shown by tooltips.js as Curio's own tooltips look */
+@keyframes curio-tip-in { from { opacity: 0; } to { opacity: 1; } }
+.curio-tip { position: fixed; inset: auto; z-index: 4000; width: max-content; max-width: 12.5rem; margin: 0; padding: calc(0.35rem * var(--g)) calc(0.56rem * var(--g)); border: 1px solid var(--float-border); border-radius: calc(8px * var(--r)); background: var(--surface); color: var(--text); font-family: var(--ui-font), sans-serif; font-size: 0.85rem; line-height: normal; white-space: pre-line; overflow-wrap: break-word; pointer-events: none; animation: curio-tip-in var(--anim) ease-out; }
+
 /* select trigger button paired with curio.ui.choose */
 .select-btn {
   display: inline-flex; align-items: center; justify-content: space-between; gap: calc(0.56rem * var(--g));

@@ -1,6 +1,6 @@
 # Appearance
 
-Curio injects live theme tokens into every plugin page and provides an optional stylesheet (`/curio/ui/curio.css`) and overlay scrollbar helper (`/curio/ui/overlay-scroll.js`) so plain HTML matches Curio's native UI and active theme.
+Curio injects live theme tokens into every plugin page and provides an optional stylesheet (`/curio/ui/curio.css`), overlay scrollbar helper (`/curio/ui/overlay-scroll.js`) and tooltips (`/curio/ui/tooltips.js`) so plain HTML matches Curio's native UI and active theme.
 
 ## /curio/ui/curio.js
 
@@ -32,7 +32,7 @@ Key CSS custom properties injected on `:root`:
 
 ## /curio/ui/curio.css
 
-Link `/curio/ui/curio.css` to opt into Curio's base styles, root `rem` font scaling (`--font-size`), the `.curio-kit` class and overlay scrollbars:
+Link `/curio/ui/curio.css` to opt into Curio's base styles, root `rem` font scaling (`--font-size`), the `.curio-kit` class, overlay scrollbars and tooltips:
 
 ```html
 <link rel="stylesheet" href="/curio/ui/curio.css">
@@ -71,6 +71,7 @@ Additional classes match Curio's Inspector widgets:
 ## Theme tokens
 
 - **Overlay scrollbars**: When `curio.css` is linked and the user has **Overlay scrollbars** enabled, `curio.js` loads `/curio/ui/overlay-scroll.js` and adds `.overlay-scroll` so scrollable areas use Curio's zero-width fade-in scrollbars.
+- **Tooltips**: When `curio.css` is linked, `curio.js` loads `/curio/ui/tooltips.js`, which shows the `title` of an element as Curio's own tooltips look, below it. While the pointer is over the element its `title` is taken away, so set `aria-label` on a button with only an icon. A page too low for a tooltip, such as a widget of one row, keeps the web view's.
 - **Translucent materials**: Use `var(--panel)`, `var(--surface)`, `var(--surface-2)` and `var(--surface-3)` instead of hardcoded hex colors so `.fx-see-through` and `.fx-inactive` apply as expected.
 - **Corner radius**: Multiply base radii by `var(--r)` (for example `calc(6px * var(--r))`, where `--r` scales to `0`, `0.5` or `1`) and use `var(--round)` for pills and dots (`0px` when the user chooses square corners).
 

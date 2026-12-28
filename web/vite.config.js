@@ -14,10 +14,11 @@ const assets = {
   generateBundle() {
     if (PSEUDO) this.emitFile({ type: 'asset', fileName: 'pseudo.txt', source: 'This window was built for debugging, with the pseudo-language; a release never is.\n' })
     this.emitFile({ type: 'asset', fileName: 'tabler.json', source: readFileSync(require.resolve('@iconify-json/tabler/icons.json')) })
-    // opt-in base stylesheet and overlay scrollbars served to plugin pages under /curio/ui/
+    // opt-in base stylesheet, overlay scrollbars and tooltips served to plugin pages under /curio/ui/
     const css = readFileSync(new URL('src/shared/curio.css', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('src/shared/pluginPage.css', import.meta.url), 'utf8')
     this.emitFile({ type: 'asset', fileName: 'plugin/curio.css', source: css })
     this.emitFile({ type: 'asset', fileName: 'plugin/overlay-scroll.js', source: readFileSync(new URL('src/shared/overlayScroll.js', import.meta.url)) })
+    this.emitFile({ type: 'asset', fileName: 'plugin/tooltips.js', source: readFileSync(new URL('src/shared/tooltips.js', import.meta.url)) })
   },
 }
 
