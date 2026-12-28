@@ -159,7 +159,7 @@ impl Db {
         self.conn.query_row("SELECT 1 FROM meta_queue WHERE asset_id = ? AND reader = ?", params![id, reader], |_| Ok(())).is_ok()
     }
 
-    /// Curio's own readers whose version went up since this library was last read queue their files; the first time, the versions are only recorded. Answers how many files.
+    /// Readers whose version went up since this library was last read queue their files, as do Curio's own new ones and those a plugin gained; the first time, the versions are only recorded. Answers how many files.
     pub fn requeue_changed_readers(&self, readers: &[crate::core::metadata::readers::Reader]) -> DbResult<usize> {
         let stored = self.meta_get("reader_versions");
         let seen: std::collections::BTreeMap<String, u32> = stored.as_deref().and_then(|s| serde_json::from_str(s).ok()).unwrap_or_default();
@@ -179,8 +179,11 @@ impl Db {
         if current == seen {
             return Ok(0);
         }
-        // a plugin's reader new to the library is read by switching its plugin on, not here
-        let changed: Vec<crate::core::metadata::readers::ReaderInfo> = readers.iter().filter(|r| seen.get(&r.id).map_or(matches!(r.source, crate::core::metadata::readers::Source::Builtin(_)), |v| r.version > *v)).map(|r| r.info(true)).collect();
+        // readers of a plugin new to the library are run by switching it on, not here; one that a plugin gained in an update is run
+        let plugin_of = |id: &str| id.rsplit_once('/').map(|(plugin, _)| plugin.to_string());
+        let known: HashSet<String> = seen.keys().filter_map(|id| plugin_of(id)).collect();
+        let is_new = |r: &crate::core::metadata::readers::Reader| matches!(r.source, crate::core::metadata::readers::Source::Builtin(_)) || plugin_of(&r.id).is_some_and(|p| known.contains(&p));
+        let changed: Vec<crate::core::metadata::readers::ReaderInfo> = readers.iter().filter(|r| seen.get(&r.id).map_or_else(|| is_new(r), |v| r.version > *v)).map(|r| r.info(true)).collect();
         let n = if changed.is_empty() { 0 } else { self.queue_readers(&changed, None, crate::core::metadata::readers::Mode::All)? };
         self.meta_set("reader_versions", &json)?;
         Ok(n)
