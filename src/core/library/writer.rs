@@ -49,11 +49,17 @@ pub(super) fn writer_loop(mut db: Db, rx: Receiver<WriterJob>, ctx: Arc<Ctx>) {
             match job {
                 WriterJob::Run(f) => {
                     flush_guarded(&mut db, &mut results, &ctx, &mut pending_ready);
-                    let _ = run_edit(&mut db, &ctx, f);
+                    if let Err(e) = run_edit(&mut db, &ctx, f) {
+                        ctx.send(LibEvent::Error(e.into()));
+                    }
                 }
                 WriterJob::RunThen(f, done) => {
                     flush_guarded(&mut db, &mut results, &ctx, &mut pending_ready);
-                    done(run_edit(&mut db, &ctx, f));
+                    let made = run_edit(&mut db, &ctx, f);
+                    let failed = made.as_ref().err().cloned();
+                    if let (false, Some(e)) = (done(made), failed) {
+                        ctx.send(LibEvent::Error(e.into()));
+                    }
                 }
                 WriterJob::Shutdown(done) => {
                     flush_guarded(&mut db, &mut results, &ctx, &mut pending_ready);
@@ -123,14 +129,11 @@ fn run_edit(db: &mut Db, ctx: &Ctx, f: WriteFn) -> DbResult<()> {
         }
         Some(Err(e)) => {
             logging::error(&e);
-            ctx.send(LibEvent::Error(e.clone().into()));
             Err(e)
         }
         None => {
             db.rollback_open();
-            let e = "An edit failed unexpectedly. Details are in curio.log.".to_string();
-            ctx.send(LibEvent::Error(e.clone().into()));
-            Err(e)
+            Err("An edit failed unexpectedly. Details are in curio.log.".to_string())
         }
     }
 }

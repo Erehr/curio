@@ -8,6 +8,7 @@ import DatePicker from 'openvue/datepicker'
 import AppIcon from '../shared/AppIcon.vue'
 import AppMenu from '../shared/AppMenu.vue'
 import { S } from '../app/state.js'
+import { run } from '../app/notify.js'
 import { call } from '../platform/ipc.js'
 import { asset, fieldValues } from '../library/itemSelectors.js'
 import { addDate, dateFieldValue, parseDates, today } from './readstate.js'
@@ -74,7 +75,7 @@ async function forgetPlace(id) {
   const now = await call('reader_state_get', { id }).catch(() => null)
   if (!now || !hasPlace(now)) return
   const rest = withoutPlace(now)
-  await call('reader_state_set', { id, value: rest }).catch(() => {})
+  await run('reader_state_set', { id, value: rest }).catch(() => {})
   if (id === keptOf) kept.value = rest
 }
 
@@ -88,7 +89,7 @@ async function setState(next) {
     fields.read_progress = 100
     fields.read_date = dateFieldValue(addDate(dates.value, today()))
   }
-  await call('item.update', { ids: [id], fields }).catch(() => {})
+  await run('item.update', { ids: [id], fields }).catch(() => {})
 }
 
 async function saveDates(next) {
@@ -96,7 +97,7 @@ async function saveDates(next) {
   if (!id) return
   editing.value = null
   draftDate.value = null
-  await call('item.update', { ids: [id], fields: { read_date: dateFieldValue(parseDates(next)) } }).catch(() => {})
+  await run('item.update', { ids: [id], fields: { read_date: dateFieldValue(parseDates(next)) } }).catch(() => {})
 }
 
 function startAddDate() {

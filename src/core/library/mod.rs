@@ -88,7 +88,8 @@ pub enum LibEvent {
 }
 
 type WriteFn = Box<dyn FnOnce(&mut Db, &Ctx) -> DbResult<Changed> + Send>;
-type DoneFn = Box<dyn FnOnce(DbResult<()>) + Send>;
+/// Whether the outcome was heard: a failed edit nobody hears of becomes a notice.
+type DoneFn = Box<dyn FnOnce(DbResult<()>) -> bool + Send>;
 
 enum WriterJob {
     Run(WriteFn),
@@ -636,7 +637,7 @@ impl Library {
             Ok(ch)
         });
         let done: DoneFn = Box::new(move |r| {
-            let _ = tx.send(r.and_then(|_| slot.lock().take().ok_or_else(|| "The edit gave no result".to_string())));
+            tx.send(r.and_then(|_| slot.lock().take().ok_or_else(|| "The edit gave no result".to_string()))).is_ok()
         });
         let _ = self.writer.send(WriterJob::RunThen(run, done));
         rx
@@ -806,6 +807,7 @@ impl Library {
                     thumbq.cv.notify_all();
                 }
             }
+            false
         });
         let _ = self.writer.send(WriterJob::RunThen(run, done));
     }

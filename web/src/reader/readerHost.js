@@ -27,7 +27,7 @@ export function createReaderHost({ showMenu, setTools }) {
     item: {
       fileUrl: ({ id }) => Promise.resolve({ url: originalUrl(id, verOf(id)) }),
       get: ({ id }) => call('item.get', { id }),
-      update: ({ ids, fields }) => call('item.update', { ids, fields }),
+      update: ({ ids, fields }) => call('item.update', { ids, fields }).catch(late),
       setThumbnail: ({ ids, data }) => call('item.setThumbnail', { ids, data }),
       add: {
         fromBytes: (args) => call('item.add.fromBytes', args),
