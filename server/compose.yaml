@@ -1,7 +1,7 @@
 # Curio's server. Change the marked lines, then run: docker compose up -d
 services:
   curio:
-    # the newest release; name a version instead of latest to stay on it, such as 1.5.0
+    # the newest release; name a version instead of latest to stay on it, such as 1.6.0
     image: ghcr.io/erehr/curio-server:latest
     container_name: curio
     # the user and group that own the folders below
