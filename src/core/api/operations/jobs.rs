@@ -349,6 +349,7 @@ pub(super) fn process_run(c: &Ctx, p: ProcessRun) -> ApiResult {
         let mut env = token.env.clone();
         env.push(("CURIO_JOB".into(), job2.clone()));
         env.push(("CURIO_RUN_FOLDER".into(), folder2.to_string_lossy().to_string()));
+        env.extend(crate::core::plugins::tools::path_with_own().map(|p| ("PATH".into(), p)));
         let mut held: [(Vec<String>, std::time::Instant); 2] = [(Vec::new(), std::time::Instant::now()), (Vec::new(), std::time::Instant::now())];
         let flush = |k: usize, lines: Vec<String>| crate::core::api::jobs::output(&job2, if k == 0 { "stdout" } else { "stderr" }, lines);
         let mut each = |pipe: crate::core::system::process::Pipe, line: &str| {

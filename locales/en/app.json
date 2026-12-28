@@ -4632,8 +4632,6 @@
     "missingTools": "{tools} not found",
     "noSettings": "This downloader has no settings.",
     "moreOptions": "More options are available on the computer with this library.",
-    "needsWindow": "Starts when this library is open in Curio's window on the computer.",
-    "needsDesktop": "This plugin downloads through a Curio window, which a server doesn't have.",
     "storedPlain": "Kept unencrypted on this computer.",
     "concurrent": "Max concurrent",
     "startOne": "Start download",

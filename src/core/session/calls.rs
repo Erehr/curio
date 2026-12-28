@@ -6,7 +6,7 @@ use std::ops::Deref;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use crate::core::api;
 use crate::core::import::downloads::Queue;
@@ -187,10 +187,7 @@ calls! {
     // `brief`: what runs, for a window that doesn't show the list; `have`, the number of each cover the window holds already
     downloads_list(f, brief: bool, have: Option<HashMap<String, u32>>) Beside => {
         let queue = f.downloads()?;
-        let mut list = if brief { queue.brief() } else { queue.list(&have.unwrap_or_default()) };
-        // plugins' pages run in the library's window, so their downloads wait for one, which a server never has
-        list["windowless"] = if f.host.windows() { json!(f.host.me().background) } else { json!("server") };
-        json(list)
+        json(if brief { queue.brief() } else { queue.list(&have.unwrap_or_default()) })
     };
     downloads_log(f, id: String) Beside => json(f.downloads()?.log_of(&id));
     downloads_cancel(f, ids: Option<Vec<String>>, all: Option<bool>) Waiting => json(f.downloads()?.cancel(&ids.unwrap_or_default(), all.unwrap_or(false)));

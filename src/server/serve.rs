@@ -13,6 +13,7 @@ use crate::core::model::set_installation_id;
 use crate::core::remote::router::Sharer;
 use crate::core::remote::sharing::{self, clean_address};
 use crate::core::remote::tls;
+use crate::core::session::page_work::PageWork;
 use crate::core::system::{logging, net};
 use crate::server::host::{is_served, Server};
 use crate::server::{Given, R};
@@ -188,6 +189,9 @@ pub(super) fn hold(library: &Path) -> R<i32> {
     let token = server.me.lock().token.clone();
     let port = control::start(server.clone(), token).ok_or("No port on this computer can be used")?;
     server.me.lock().port = port;
+    let pages = Arc::new(PageWork::start(server.clone()));
+    let hears = pages.clone();
+    let _ = server.held.hears.set(Box::new(move |ev| hears.hear(ev)));
     if let Err(e) = server.held.open(library, false, |id| super::enlist(library, id, false)) {
         logging::error(&format!("couldn't be opened: {e}"));
         return Ok(1);
@@ -195,6 +199,7 @@ pub(super) fn hold(library: &Path) -> R<i32> {
     if let Err(e) = api::programs::start(server.clone()) {
         logging::warn(&format!("plugin programs get no API address: {e}"));
     }
+    pages.look();
     logging::info("open");
     let mut lost = false;
     while !server.told_to_end(CHECK) {

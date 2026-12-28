@@ -11,11 +11,10 @@ use std::sync::Arc;
 use std::time::Duration;
 use tauri::{Emitter, Manager};
 use crate::core::api;
-use crate::core::model::*;
 use crate::core::plugins;
 use crate::desktop::protocol::APP_ORIGIN;
 use crate::core::session::media::MediaError;
-use crate::core::session::pages::{self, Ended, Following, PageHost, PageWindow, FILE_POLICY, UNUSED_TTL};
+use crate::core::session::pages::{self, Ended, Following, PageHost, PageWindow, ReadAnswer, FILE_POLICY, UNUSED_TTL};
 use crate::core::session::routes::Found;
 use crate::desktop::protocol::serve_file_for;
 use crate::core::library::control::new_token;
@@ -339,38 +338,15 @@ pub(super) fn serve_plugin(app: &tauri::AppHandle, host: &str, path: &str, range
     page_response(200, mime, body, csp)
 }
 
-/// The largest answer a page extractor may give for one file, as JSON.
-const MAX_PAGE_ANSWER: usize = 4 << 20;
-
 /// Files waiting for a plugin page that reads them, while a window is open (web/src/plugins/pageJobs.js).
 #[tauri::command]
 pub(super) async fn page_reads(state: tauri::State<'_, AppState>, limit: usize, skip: Option<Vec<(i64, String)>>) -> R<Vec<serde_json::Value>> {
-    let readers: Vec<crate::core::metadata::readers::Reader> = state.with_lib(|l| Ok(l.contributions().readers))?.into_iter().filter(|r| r.page().is_some()).collect();
-    let ids: Vec<String> = readers.iter().map(|r| r.id.clone()).collect();
-    let skip = skip.unwrap_or_default();
-    state.read(|db| {
-        let mut out = Vec::new();
-        for (id, reader, mode) in db.pending_queue(&ids, limit, &skip)? {
-            let (Some(a), Some(r)) = (db.asset(id)?, readers.iter().find(|r| r.id == reader)) else { continue };
-            let parts: Vec<serde_json::Value> = if a.parts > 0 { db.members_of(id)?.into_iter().filter(|p| p.status == Availability::Ok).map(|p| serde_json::json!({ "role": p.role, "name": p.name, "uid": p.uid, "size": p.size })).collect() } else { vec![] };
-            out.push(serde_json::json!({ "id": id, "uid": a.uid, "reader": reader, "mode": mode as i64, "plugin": r.owner, "page": r.page(), "ext": a.ext, "name": a.name, "size": a.size, "parts": parts }));
-        }
-        Ok(out)
-    })
+    pages::reads(&state, limit, &skip.unwrap_or_default(), &Default::default())
 }
 
 /// What a plugin page read from a file, or why it couldn't.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn page_read_done(state: tauri::State<'_, AppState>, id: i64, uid: String, reader: String, mode: i64, values: Option<serde_json::Map<String, serde_json::Value>>, error: Option<String>, timed_out: bool) -> R<()> {
-    use crate::core::metadata::readers::{Mode, Outcome};
-    let outcome = match (values, error) {
-        _ if timed_out => Outcome::Failed("The page didn't answer within a minute".into()),
-        (_, Some(e)) => Outcome::Failed(e.chars().take(1000).collect()),
-        (Some(v), None) if serde_json::to_vec(&v).map_or(0, |b| b.len()) > MAX_PAGE_ANSWER => Outcome::Failed("The page answered more than 4 MB".into()),
-        (v, None) => Outcome::Read(v.unwrap_or_default().iter().map(|(k, j)| (k.clone(), crate::core::plugins::run::json_to_raw(j))).collect()),
-    };
-    state.with_lib(|l| {
-        l.page_answered(crate::core::library::metadata::PageAnswer { id, uid, reader, mode: Mode::from_db(mode), outcome });
-        Ok(())
-    })
+    pages::read_done(&state, ReadAnswer { id, uid, reader, mode, values, error, timed_out })
 }

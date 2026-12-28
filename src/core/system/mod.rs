@@ -9,3 +9,5 @@ pub mod net;
 pub mod phone;
 pub mod process;
 pub mod rest;
+#[cfg(any(feature = "desktop", feature = "server"))]
+pub mod scripting;

@@ -13,8 +13,6 @@ export const DL = reactive({
   summary: { active: 0, waiting: 0, failed: 0, progress: null },
   maxConcurrent: 3,
   items: new Map(),
-  // whether the library is open without a window, where plugins' pages have nowhere to run
-  windowless: false,
   // download id -> { number, url } of its cover (Downloads itself only)
   previews: new Map(),
   loaded: false,
@@ -189,7 +187,6 @@ export function refreshDownloads() {
       DL.records = res.records || []
       DL.summary = res.summary || { active: 0, waiting: 0, failed: 0, progress: null }
       if (res.maxConcurrent) DL.maxConcurrent = res.maxConcurrent
-      DL.windowless = res.windowless
       S.status = { ...S.status, downloads: DL.summary }
       DL.loaded = true
       const openIds = new Set(DL.records.filter((r) => r.state === 'running' || r.state === 'waiting' || r.state === 'importing').map((r) => r.id))

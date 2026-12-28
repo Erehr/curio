@@ -2092,9 +2092,9 @@ impl Queue {
         n
     }
 
-    /// Downloads waiting or running that can run without a window (excludes `Page` downloaders, which wait until the library opens in a window).
+    /// Downloads waiting or running.
     pub fn busy(&self) -> bool {
-        self.inner.lock().records.iter().any(|r| r.open() && r.downloader.as_ref().is_none_or(|d| d.kind != RunnerKind::Page))
+        self.inner.lock().records.iter().any(Record::open)
     }
 
     /// Stops the transfers for the library's closing; they go on when it opens again.

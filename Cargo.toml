@@ -24,10 +24,10 @@ path = "src/lib.rs"
 [features]
 default = ["desktop"]
 # the window and what reaches the desktop around it; the engine alone builds without
-desktop = ["dep:tauri", "tauri/tray-icon", "tauri/unstable", "dep:tauri-build", "dep:tauri-plugin-notification", "dep:tauri-plugin-window-state", "dep:drag", "dep:rfd", "dep:arboard", "dep:opener", "dep:webview2-com", "dep:webkit2gtk", "dep:gtk"]
+desktop = ["dep:tauri", "tauri/tray-icon", "tauri/unstable", "dep:tauri-build", "dep:tauri-plugin-notification", "dep:tauri-plugin-window-state", "dep:drag", "dep:rfd", "dep:arboard", "dep:opener", "dep:webview2-com", "dep:webkit2gtk", "dep:gtk", "dep:rquickjs"]
 
 # libraries kept for other devices on a computer without a desktop, the window's files inside the program
-server = ["tokio/signal"]
+server = ["tokio/signal", "dep:rquickjs"]
 
 # the app for Android, a window on libraries of other computers alone; app/android/ builds it
 # `custom-protocol`: without it Tauri asks a development server for the page on a phone
@@ -99,6 +99,8 @@ fastrand = "2"
 uuid = { version = "1", features = ["v4", "v7"] }
 # parameter schemas of the API operations
 schemars = "0.8"
+# plugins' pages without a window (src/core/system/scripting/)
+rquickjs = { version = "0.15", default-features = false, features = ["loader", "std"], optional = true }
 # PDF covers and page counts / metadata (src/core/thumbs/books.rs, src/core/metadata/books.rs)
 hayro = "0.10"
 hayro-syntax = "0.10"

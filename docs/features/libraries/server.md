@@ -164,6 +164,37 @@ Set `--address` to the proxy's address, so links lead there. When the proxy runs
 
 Copy a plugin's folder into `plugins` in the data folder and restart the server. It is then on in every library, with the permissions it asks for. Its settings are in `plugin-settings`, which can be copied from the computer where they were set.
 
+Plugins stay with the library: their windows, views and Inspector widgets open on [every device](sharing.md#plugins-on-a-device) that opens a library of the server, phones included.
+
+### Programs for plugins
+
+The [Downloader](https://github.com/Erehr/curio-plugins/tree/main/curio-downloader) plugin needs yt-dlp and gallery-dl, which don't come with Curio or its image. Put them in `tools` in the data folder. This is for x64, in the folder of `compose.yaml`:
+
+```bash
+mkdir -p data/tools && cd data/tools
+curl -L -o yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux
+curl -L -o gallery-dl https://codeberg.org/mikf/gallery-dl/releases/download/v1.32.23/gallery-dl.bin
+curl -L -o deno.zip https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip
+unzip deno.zip && rm deno.zip
+chmod +x yt-dlp gallery-dl deno
+```
+
+- yt-dlp needs [Deno](https://github.com/yt-dlp/yt-dlp/wiki/EJS) for YouTube only.
+- Sites change often. When downloads fail, get the newest versions the same way, or run `docker exec curio /data/tools/yt-dlp -U`.
+- On arm64 take `yt-dlp_linux_aarch64` and `deno-aarch64-unknown-linux-gnu.zip`. There is no single file of gallery-dl for it.
+- Other programs, or gallery-dl on arm64, go into an image of its own. In `compose.yaml` replace the `image` line, then run `docker compose up -d --build`:
+
+    ```yaml
+    build:
+      dockerfile_inline: |
+        FROM ghcr.io/erehr/curio-server:latest
+        USER root
+        RUN apt-get update && apt-get install -y gallery-dl
+        USER curio
+    ```
+
+- On a server without Docker, programs installed with its package manager work too. One in `tools` is used first.
+
 ## What to back up
 
 The server backs up each library's database daily when it has changed, and keeps 10 backups in the library's folder. These hold tags, folders and notes, [not the files](backup.md#originals-plugins). Back up with a separate tool:
@@ -200,7 +231,8 @@ Stopping the server saves what is under way. A device that was sending a file go
 
 ## What needs a desktop
 
-- Downloader plugins that work through a window, thumbnails and metadata that only a plugin's page can make. They wait, and are made once the library is open in Curio on a computer.
+- Thumbnails that only a plugin's page can draw. They wait, and are made once the library is open in Curio on a computer.
+- Plugins whose page downloads or reads files with parts of a browser that a server doesn't have. The official ones don't.
 - [Auto-Transfer](auto-transfer.md). Set it up in Curio on a computer or phone, with the server's library as its source or destination.
 - Changing the settings of plugins and actions. What was set on a computer keeps working.
 - Curio's API and MCP for other programs. On the server itself use `call`.

@@ -194,7 +194,7 @@ While Curio isn't on the screen, Android shows what was added or couldn't be: fi
 
 - Settings of a computer's library, its locations and backups are changed on the computer.
 - A library on the phone can't be shared with other devices. [Copy or move](#copy-and-move-to-another-library) its assets to a computer's library instead.
-- Plugins, export, **Replace file**, importing from Eagle, MCP, following a theme file and separate windows are only in Curio on a computer. Downloads save web pages as links and direct files as files.
+- [Plugins](sharing.md#plugins-on-a-device) work in libraries of a computer or server, not in those on the phone. Export, **Replace file**, importing from Eagle, MCP, following a theme file and separate windows are only in Curio on a computer. Downloads save web pages as links and direct files as files.
 - The layout of a phone's screen can't be edited, while a tablet's can.
 - A computer's library that isn't [kept on the phone](#use-a-library-offline) can't be opened without a connection to it.
 - Videos in formats the phone can't play aren't converted, as they are on a computer.

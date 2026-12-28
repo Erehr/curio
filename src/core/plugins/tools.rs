@@ -83,21 +83,32 @@ pub(crate) fn usual_dirs() -> Vec<PathBuf> {
     v
 }
 
+/// Where a server's programs can be put that its container or package manager doesn't have.
+fn own_dir() -> PathBuf {
+    crate::core::system::app_dirs::data_dir().join("tools")
+}
+
+/// The PATH for a program that looks for others itself, such as yt-dlp for a JavaScript runtime, when some are in the data folder.
+pub fn path_with_own() -> Option<String> {
+    let own = own_dir();
+    let all = std::iter::once(own.clone()).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect::<Vec<_>>());
+    own.is_dir().then(|| std::env::join_paths(all).ok()?.into_string().ok()).flatten()
+}
+
 fn find_with(t: &'static Tool, ov: &HashMap<String, PathBuf>) -> Option<PathBuf> {
     if let Some(p) = ov.get(t.name).filter(|p| p.is_file()) {
         return Some(p.clone());
     }
+    let exe = if cfg!(windows) { format!("{}.exe", t.exe) } else { t.exe.to_string() };
     let found = match t.name {
         "ffmpeg" | "ffprobe" => crate::core::media::ffmpeg::find(t.exe),
-        _ => crate::core::system::filesystem::which(t.exe),
+        // before the computer's own, which may be older
+        _ => Some(own_dir().join(&exe)).filter(|p| p.is_file()).or_else(|| crate::core::system::filesystem::which(t.exe)),
     };
-    found.or_else(|| {
-        let exe = if cfg!(windows) { format!("{}.exe", t.exe) } else { t.exe.to_string() };
-        usual_dirs().into_iter().map(|d| d.join(&exe)).find(|p| p.is_file())
-    })
+    found.or_else(|| usual_dirs().into_iter().map(|d| d.join(&exe)).find(|p| p.is_file()))
 }
 
-/// Where a tool is: the path chosen in Settings, the PATH, then the usual install folders; FFmpeg's two programs as Curio finds its own. Looked up each time, so a program put in place is seen without restarting.
+/// Where a tool is: the path chosen in Settings, `tools` in the data folder, the PATH, then the usual install folders; FFmpeg's two programs as Curio finds its own. Looked up each time, so a program put in place is seen without restarting.
 pub fn find(name: &str) -> Option<PathBuf> {
     find_with(tool(name)?, &overrides())
 }

@@ -1,7 +1,7 @@
 //! The hold of a process on one library that others ask for: a process of the server, or the app for Android. A window on the desktop switches libraries and waits for drives in its own way (`desktop::libraries`).
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use parking_lot::Mutex;
@@ -27,6 +27,8 @@ pub(crate) struct Holding {
     pub(crate) activity: Activity,
     pub(crate) events: Arc<Events>,
     pub(crate) feed: Feed,
+    /// Hears the library's events beside the windows, where a process has something to do with them.
+    pub(crate) hears: OnceLock<Box<dyn Fn(&LibEvent) + Send + Sync>>,
 }
 
 impl Holding {
@@ -38,6 +40,7 @@ impl Holding {
             activity: Activity::default(),
             events: Default::default(),
             feed: Feed::default(),
+            hears: OnceLock::new(),
         })
     }
 
@@ -76,6 +79,9 @@ impl Holding {
             .spawn(move || {
                 api::events::relay(rx, events, id, move |ids| names.session.read(|db| db.uids(ids)).unwrap_or_default(), |ev| {
                     to_window.hear(ev, |_| None);
+                    if let (Some(ev), Some(hears)) = (ev, told.hears.get()) {
+                        hears(ev);
+                    }
                     if let (Some(LibEvent::Changed(c)), true) = (ev, notices::heard()) {
                         if let Ok(Some(n)) = told.session.read(|db| Ok(notices::of_added(db, &root, c))) {
                             notices::post(n);

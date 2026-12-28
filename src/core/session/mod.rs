@@ -9,6 +9,8 @@ pub(crate) mod events;
 pub(crate) mod holding;
 pub(crate) mod media;
 pub(crate) mod owner;
+#[cfg(any(feature = "desktop", feature = "server"))]
+pub(crate) mod page_work;
 pub(crate) mod pages;
 pub(crate) mod reads;
 pub(crate) mod routes;

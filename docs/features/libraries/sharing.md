@@ -197,7 +197,6 @@ A notice shows the progress and can stop it. After a lost connection, a restart 
 
 - Downloader plugins switched on in Curio on the computer work from every device. Their choices, such as quality or format, can be changed from a device and apply to the computer's next downloads too.
 - Options that are typed, such as API keys and extra program flags, switching a downloader on or off and **Max concurrent** stay on the computer.
-- Most downloader plugins need the library open in a window of Curio on the computer. The window may be hidden in the tray. Until then such a download waits, and its row says so.
 - The device's own sign-ins aren't used. A site that asks for one works only as far as the computer can open it.
 
 ## Plugins on a device

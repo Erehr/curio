@@ -12,10 +12,13 @@ use serde_json::{json, Value};
 
 use crate::core::api::{self, events, ApiError, ApiResult, Caller, Host, PageWrite, Perm};
 use crate::core::db::Db;
+use crate::core::library::metadata::PageAnswer;
 use crate::core::library::{changes::Parts, instance, Library};
-use crate::core::model::{now_ms, AssetId};
+use crate::core::metadata::readers::{Mode, Outcome, Reader};
+use crate::core::model::{now_ms, AssetId, Availability};
 use crate::core::plugins::manifest::{Plugin, Source};
 use crate::core::plugins::pages::{page_mime, percent_decode};
+use crate::core::plugins::run::json_to_raw;
 use crate::core::session::media::{self, MediaError};
 use crate::core::session::routes::Found;
 use crate::core::session::Session;
@@ -334,6 +337,51 @@ pub(crate) fn unfinished(to: &Path) -> std::io::Result<PathBuf> {
         }
     }
     Ok(dir.join(format!(".curio-{}.part", uuid::Uuid::new_v4().simple())))
+}
+
+/// The largest answer a page may give for one file it read, as JSON.
+const MAX_READ: usize = 4 << 20;
+
+/// Files waiting for a plugin's page that reads them, but for those in `skip` and those of the readers in `left`.
+pub(crate) fn reads(s: &Session, limit: usize, skip: &[(AssetId, String)], left: &HashSet<String>) -> R<Vec<Value>> {
+    let readers: Vec<Reader> = s.with_lib(|l| Ok(l.contributions().readers))?.into_iter().filter(|r| r.page().is_some() && !left.contains(&r.id)).collect();
+    let ids: Vec<String> = readers.iter().map(|r| r.id.clone()).collect();
+    if ids.is_empty() {
+        return Ok(vec![]);
+    }
+    s.read(|db| {
+        let mut out = Vec::new();
+        for (id, reader, mode) in db.pending_queue(&ids, limit, skip)? {
+            let (Some(a), Some(r)) = (db.asset(id)?, readers.iter().find(|r| r.id == reader)) else { continue };
+            let parts: Vec<Value> = if a.parts > 0 { db.members_of(id)?.into_iter().filter(|p| p.status == Availability::Ok).map(|p| json!({"role": p.role, "name": p.name, "uid": p.uid, "size": p.size})).collect() } else { vec![] };
+            out.push(json!({"id": id, "uid": a.uid, "reader": reader, "mode": mode as i64, "plugin": r.owner, "page": r.page(), "ext": a.ext, "name": a.name, "size": a.size, "parts": parts}));
+        }
+        Ok(out)
+    })
+}
+
+/// What a page read from a file of `reads`, or why it couldn't.
+pub(crate) struct ReadAnswer {
+    pub(crate) id: AssetId,
+    pub(crate) uid: String,
+    pub(crate) reader: String,
+    pub(crate) mode: i64,
+    pub(crate) values: Option<serde_json::Map<String, Value>>,
+    pub(crate) error: Option<String>,
+    pub(crate) timed_out: bool,
+}
+
+pub(crate) fn read_done(s: &Session, a: ReadAnswer) -> R<()> {
+    let outcome = match (a.values, a.error) {
+        _ if a.timed_out => Outcome::Failed("The page didn't answer within a minute".into()),
+        (_, Some(e)) => Outcome::Failed(e.chars().take(1000).collect()),
+        (Some(v), None) if serde_json::to_vec(&v).map_or(0, |b| b.len()) > MAX_READ => Outcome::Failed("The page answered more than 4 MB".into()),
+        (v, None) => Outcome::Read(v.unwrap_or_default().iter().map(|(k, j)| (k.clone(), json_to_raw(j))).collect()),
+    };
+    s.with_lib(|l| {
+        l.page_answered(PageAnswer { id: a.id, uid: a.uid, reader: a.reader, mode: Mode::from_db(a.mode), outcome });
+        Ok(())
+    })
 }
 
 /// The events a page follows, from now on or from the last one it had (`after`).

@@ -46,7 +46,7 @@ Each downloader declares either **`page`** or **`run`** (mutually exclusive):
 
 ### Page runner (`page`)
 
-A page runner is a hidden HTML/JS page hosted by Curio's main window (the same mechanism as `thumbnail_page` and `extractors[].page`). It needs no compiled binaries or scripting runtimes and works identically on Windows, macOS and Linux by invoking system tools through [`process.run`](../../api/operations/process.md#process-run).
+A page runner is a hidden HTML/JS page hosted by Curio's main window (the same mechanism as `thumbnail_page` and `extractors[].page`), or [run without one](#without-a-window). It needs no compiled binaries or scripting runtimes and works identically on Windows, macOS and Linux by invoking system tools through [`process.run`](../../api/operations/process.md#process-run).
 
 1. Curio sends a queued `plugin.download` event to the hidden page with `{ id, handler, url, referer, name, place }`.
 2. The page runs a declared tool (for example `curio.process.run({ tool: 'yt-dlp', args, wait: false })`) or fetches data, and reports live updates via `download.progress`:
@@ -88,11 +88,22 @@ curio.on('plugin.downloadCancel', ({ data }) => {
 - **Playlist and multi-item expansion**: Call `download.expand({ id, entries, ready? })` to replace a running playlist, channel or multi-image post row with separate queue rows (1–5000 entries) inheriting destination metadata, handler and in-memory cookies. Expanded child records receive `expanded: true` in `plugin.download`.
 - **Fetch / preview mode (`probe`)**: When the user clicks **Fetch** in the **Downloads** window, `plugin.download` receives `probe: true`. Fetch only titles, thumbnails and sizes (without downloading full media), then call `download.finish({ id, ready: true })` (or `download.expand({ id, entries, ready: true })`) to park each item paused on the list until the user starts it.
 - **Direct HTTP without `exec`**: Pure-JS downloaders with `network` permission can call `download.request` (small UTF-8/JSON GET up to 2 MB, enforcing `network[]` on every hop) and `download.fetch` (streaming download to disk with live progress, cancellation, headers other than `Accept` and `Accept-Language` and cookies sent to the first host only, and optional grouped `companions[]` such as cover previews and `.metadata.json` sidecars).
-- **Window requirement**: Page runners execute while a main Curio window is open for the library. Queued items resume automatically the next time a window opens, and a download whose window was reloaded starts again. A page silent for 15 minutes, with no `process.run` job of its own running, fails its download.
+- **Interruptions**: Queued items resume when the library opens again, and a download whose window was reloaded starts again. A page silent for 15 minutes, with no `process.run` job of its own running, fails its download.
+
+#### Without a window {#without-a-window}
+
+`curio-server` and libraries open in the background have no window. There Curio runs the scripts of `downloaders[].page` and [`extractors[].page`](../manifest/extractors.md) in a JavaScript engine of its own (QuickJS), so the same page serves both. It has:
+
+- `/curio/ui/curio.js`, classic scripts, ES modules and `import()` of the plugin's own files.
+- Timers, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `atob`, `btoa`, `crypto.randomUUID`, `crypto.getRandomValues`, `structuredClone`, `AbortController`, `console` and window events.
+- `fetch` for the plugin's own files and for the addresses of [`item.fileUrl`](../../api/operations/item-files.md#item-fileurl), also with `Range`. One answer is at most 96 MB. Other sites answer through [`net.request`](../../api/operations/net.md#net-request), `download.request` and `download.fetch`.
+- `document.documentElement.lang`. Of `Intl` only plain versions of `PluralRules`, `Collator` and `NumberFormat`, the same for most languages.
+
+There is no DOM to build or measure, no canvas, storage or `Blob`. `ui.*`, `dialog.*` and operations that answer with a file fail with `not_available`. A page whose scripts fail while loading, or that doesn't subscribe to its event within 20 seconds, can't be used there: its downloads fail and say that they need a window, and files it reads wait for one. What it writes to `console` is in Curio's log.
 
 ### Program runner (`run`)
 
-A program runner is an external executable or script spawned directly by Curio's download queue (requires `exec`). Because it runs in Rust, it works even when a library is open only in a background holder.
+A program runner is an external executable or script spawned directly by Curio's download queue (requires `exec`). It works the same with and without a window.
 
 Executable paths support `{os}` (`windows`, `linux`, `macos`), `{arch}` (`x86_64`, `aarch64`) and `{exe}` (`.exe` on Windows, empty elsewhere), resolved relative to the plugin folder.
 

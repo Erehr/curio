@@ -4,6 +4,7 @@ use crate::core::config::AppConfig;
 use crate::desktop::R;
 use crate::desktop::AppState;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 use tauri::{Emitter, Manager};
 use crate::core::api;
@@ -15,8 +16,10 @@ use crate::core::model::*;
 use crate::core::remote::network::{self, Place};
 use crate::core::said::Said;
 use crate::core::session::events::ToWindow;
+use crate::core::session::page_work::PageWork;
 use crate::core::system::app_dirs::{config_dir, data_dir};
 use crate::core::system::logging;
+use crate::desktop::api_host::AppHost;
 use crate::desktop::protocol::MEDIA_BASE;
 use crate::core::config::plugin_dirs;
 use crate::core::config::load_config_pruned;
@@ -266,6 +269,10 @@ fn open_locked(app: &tauri::AppHandle, state: &AppState, path: PathBuf, create: 
     let hub = state.hub.clone();
     let db_path = state.db_path.read().clone();
     // read only while this library is the one open, so a switch can't name items from the next one
+    let pages = background.then(|| PageWork::start(Arc::new(AppHost::new(app.clone()))));
+    if let Some(p) = &pages {
+        p.look();
+    }
     let names = move |ids: &[AssetId]| app3.state::<AppState>().read(|db| if Some(&db.path) == db_path.as_ref() { db.uids(ids) } else { Ok(vec![]) }).unwrap_or_default();
     std::thread::Builder::new()
         .name("event-forward".into())
@@ -278,6 +285,9 @@ fn open_locked(app: &tauri::AppHandle, state: &AppState, path: PathBuf, create: 
                 }
                 if let Some(LibEvent::Changed(c)) = ev {
                     tell_added(&app2, &root, c);
+                }
+                if let (Some(ev), Some(p)) = (ev, &pages) {
+                    p.hear(ev);
                 }
                 windows.hear(ev, |m| {
                     let prefs_notice = m.0.first().and_then(|p| p.id.as_deref()).is_some_and(|id| matches!(id.split('.').nth(1), Some("backup" | "maintenance" | "orphans")));
