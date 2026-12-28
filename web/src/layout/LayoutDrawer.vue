@@ -17,6 +17,8 @@ const close = () => (S.drawer = null)
 const chosen = onChosen(() => S.drawer === 'library' && close())
 // an item the Inspector was opened for may be gone from the screen, but stepping to the next keeps it
 watch(() => !!S.viewer, (on) => !on && S.drawer === 'inspector' && close())
+// one selected in the grid goes from the list with an edit made here, as when it is rated in a list of the unrated; opened with nothing selected, it is about the folder and stays
+watch(() => S.selected.length, (n) => !n && S.drawer === 'inspector' && close())
 
 const wide = () => window.innerWidth > window.innerHeight
 const back = (dx, dy) => (S.drawer === 'library' ? [Math.min(0, dx), 0] : wide() ? [Math.max(0, dx), 0] : [0, Math.max(0, dy)])
