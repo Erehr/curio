@@ -159,7 +159,7 @@ A shared link needs a connection to the library's computer, which then saves it:
 
 Libraries of a computer or server bring [their own plugins](sharing.md#plugins-on-a-device). Those on the phone use the ones added in the app:
 
-1. Download a plugin as a ZIP file. For the [official plugins](https://github.com/Erehr/curio-plugins) choose **Code › Download ZIP** on their page, which has all of them.
+1. Download a plugin as a ZIP file. The [official plugins](https://github.com/Erehr/curio-plugins/releases/latest) have one each.
 2. Open a library on the phone and tap **Add from ZIP file** in **Settings › Plugins**.
 3. If the file has several plugins, choose which ones to add.
 
