@@ -68,6 +68,8 @@ crc32fast = "1"
 ruzstd = "0.8"
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 blake3 = "1"
+# the checksums published with programs plugins download
+sha2 = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 crossbeam-channel = "0.5"

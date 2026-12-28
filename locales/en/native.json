@@ -40,5 +40,8 @@
   },
   "autostart": {
     "comment": "Keeps libraries up to date from the tray"
+  },
+  "tool": {
+    "downloading": "Downloading {name}"
   }
 }

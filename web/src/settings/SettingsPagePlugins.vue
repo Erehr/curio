@@ -39,10 +39,17 @@ const pluginsOf = (type) => plugins.value.filter((p) => (p.types || []).includes
 // programs plugins use, found by Curio; the list is read when the tab opens, as finding versions runs each program
 const tools = ref([])
 async function toolOp(op = 'list', extra = {}) {
-  tools.value = await run('tool_op', { op, name: null, path: null, ...extra }).catch(() => tools.value)
+  tools.value = await run('tool_op', { op, name: null, path: null, plugin: null, ...extra }).catch(() => tools.value)
 }
 // Rust describes each program in English for the API; the window names Curio's own from the catalog
 const toolAbout = (tool) => (hasText(`settings.plugins.tools.about.${tool.name}`) ? t(`settings.plugins.tools.about.${tool.name}`) : tool.about)
+const hasTool = (tool) => tool.found || tool.copies.length > 0
+// a copy a plugin downloaded for itself is what it uses, whatever the computer has, unless a program was chosen here
+function toolUse(tool) {
+  const about = toolAbout(tool)
+  if (tool.copies.length && !tool.chosen) return t('settings.plugins.tools.copies', { about, plugins: tool.copies.map((c) => (c.version ? `${c.name} (${c.version})` : c.name)).join(', ') })
+  return tool.usedBy.length ? t('settings.plugins.tools.usedBy', { about, plugins: tool.usedBy.join(', ') }) : about
+}
 async function chooseTool(tool) {
   const [path] = (await call('pick', { kind: 'file', title: t('settings.plugins.tools.locate', { name: tool.title }) })) || []
   if (path) toolOp('set', { name: tool.name, path })
@@ -110,17 +117,17 @@ const refused = (p) => (p.enabled && !p.blocked && !p.waitingApproval ? PERMS.fi
   <section v-if="pluginTab === 'tools'" class="s-section">
     <div class="s-card">
       <div v-for="tool in tools" :key="tool.name" class="s-row" :data-tool="tool.name">
-        <span class="plug-icon"><AppIcon :name="tool.found ? 'circle-check' : 'circle-dashed'" :size="18" :class="{ ok: tool.found }" /></span>
+        <span class="plug-icon"><AppIcon :name="hasTool(tool) ? 'circle-check' : 'circle-dashed'" :size="18" :class="{ ok: hasTool(tool) }" /></span>
         <div class="s-meta">
           <span class="s-label">
             <span>{{ tool.title }}</span>
             <Tag v-if="tool.version" severity="secondary" :value="tool.version" />
-            <Tag v-if="!tool.found" severity="warn" :value="$t('settings.plugins.tools.notFound')" />
+            <Tag v-if="!hasTool(tool)" severity="warn" :value="$t('settings.plugins.tools.notFound')" />
           </span>
-          <span class="s-desc ellipsis" v-tooltip.bottom="tool.path || ''">{{ tool.usedBy.length ? $t('settings.plugins.tools.usedBy', { about: toolAbout(tool), plugins: tool.usedBy.join(', ') }) : toolAbout(tool) }}</span>
+          <span class="s-desc ellipsis" v-tooltip.bottom="tool.path || ''">{{ toolUse(tool) }}</span>
         </div>
         <div class="s-ctrl s-actions">
-          <Button v-if="!tool.found" :label="$t('settings.plugins.tools.download')" severity="secondary" text size="small" @click="call('open_url', { url: tool.homepage })" />
+          <Button v-if="!hasTool(tool)" :label="$t('settings.plugins.tools.download')" severity="secondary" text size="small" @click="call('open_url', { url: tool.homepage })" />
           <Button :label="$t('settings.plugins.tools.choose')" severity="secondary" size="small" @click="chooseTool(tool)" />
           <Button v-if="tool.chosen" severity="secondary" text size="small" v-tooltip.bottom="$t('settings.plugins.tools.autoDetect')" :aria-label="$t('settings.plugins.tools.autoDetect')" @click="toolOp('set', { name: tool.name })"><template #icon><AppIcon name="restore" :size="15" /></template></Button>
         </div>

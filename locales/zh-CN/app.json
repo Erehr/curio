@@ -897,6 +897,7 @@
         "locate": "定位 {name}",
         "notFound": "未找到",
         "usedBy": "{about} · 供 {plugins} 使用",
+        "copies": "{about} · 由 {plugins} 下载",
         "download": "下载",
         "choose": "选择",
         "autoDetect": "自动检测",

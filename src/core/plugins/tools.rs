@@ -1,5 +1,5 @@
 //! Programs plugins use (FFmpeg, yt-dlp …), found once by Curio rather than searched for by each plugin.
-//! Curio never downloads them; a missing one shows in Settings › Plugins with where to get it.
+//! A missing one shows in Settings › Plugins with where to get it. Curio downloads none by itself, only a plugin's own copy when asked (`tool_downloads.rs`).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -7,6 +7,8 @@ use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
 use serde_json::{json, Value};
+
+use super::manifest::Manifest;
 
 pub struct Tool {
     pub name: &'static str,
@@ -22,7 +24,7 @@ pub const TOOLS: &[Tool] = &[
     Tool { name: "ffmpeg", title: "FFmpeg", about: "converts and reads video and sound", exe: "ffmpeg", version_args: &["-version"], homepage: "https://ffmpeg.org/download.html" },
     Tool { name: "ffprobe", title: "FFprobe", about: "reads what video and sound files hold; comes with FFmpeg", exe: "ffprobe", version_args: &["-version"], homepage: "https://ffmpeg.org/download.html" },
     Tool { name: "yt-dlp", title: "yt-dlp", about: "downloads video from YouTube and many other sites", exe: "yt-dlp", version_args: &["--version"], homepage: "https://github.com/yt-dlp/yt-dlp#installation" },
-    Tool { name: "gallery-dl", title: "gallery-dl", about: "downloads pictures from galleries and social sites", exe: "gallery-dl", version_args: &["--version"], homepage: "https://github.com/mikf/gallery-dl#installation" },
+    Tool { name: "gallery-dl", title: "gallery-dl", about: "downloads pictures from galleries and social sites", exe: "gallery-dl", version_args: &["--version"], homepage: "https://codeberg.org/mikf/gallery-dl#installation" },
     Tool { name: "exiftool", title: "ExifTool", about: "reads and writes metadata in pictures and video", exe: "exiftool", version_args: &["-ver"], homepage: "https://exiftool.org" },
     Tool { name: "magick", title: "ImageMagick", about: "converts and edits pictures", exe: "magick", version_args: &["-version"], homepage: "https://imagemagick.org/script/download.php" },
     Tool { name: "7z", title: "7-Zip", about: "packs and unpacks archives", exe: "7z", version_args: &[], homepage: "https://www.7-zip.org/download.html" },
@@ -88,18 +90,40 @@ fn own_dir() -> PathBuf {
     crate::core::system::app_dirs::data_dir().join("tools")
 }
 
-/// The PATH for a program that looks for others itself, such as yt-dlp for a JavaScript runtime, when some are in the data folder.
-pub fn path_with_own() -> Option<String> {
-    let own = own_dir();
-    let all = std::iter::once(own.clone()).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect::<Vec<_>>());
-    own.is_dir().then(|| std::env::join_paths(all).ok()?.into_string().ok()).flatten()
+/// The PATH for a program of `plugin` that looks for others itself, such as yt-dlp for a JavaScript runtime, when some are in the data folder or the plugin's own.
+pub fn path_with_own(plugin: &str) -> Option<String> {
+    let own: Vec<PathBuf> = [plugin_dir(plugin), own_dir()].into_iter().filter(|d| d.is_dir()).collect();
+    if own.is_empty() {
+        return None;
+    }
+    let all = own.into_iter().chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect::<Vec<_>>());
+    std::env::join_paths(all).ok()?.into_string().ok()
 }
 
-fn find_with(t: &'static Tool, ov: &HashMap<String, PathBuf>) -> Option<PathBuf> {
+/// The folder in a plugin's data with the programs it downloaded for itself. `plugin.data` writes nothing there, so a page shown on another device can't put a program of its choice on this computer.
+pub const PLUGIN_TOOLS: &str = "tools";
+
+pub fn plugin_dir(plugin: &str) -> PathBuf {
+    super::pages::plugin_data(plugin).join(PLUGIN_TOOLS)
+}
+
+fn file_name(exe: &str) -> String {
+    if cfg!(windows) { format!("{exe}.exe") } else { exe.to_string() }
+}
+
+/// Where a plugin's own copy of a program is, or would be.
+pub fn plugin_copy(plugin: &str, exe: &str) -> PathBuf {
+    plugin_dir(plugin).join(file_name(exe))
+}
+
+fn find_with(t: &'static Tool, plugin: Option<&str>, ov: &HashMap<String, PathBuf>) -> Option<PathBuf> {
     if let Some(p) = ov.get(t.name).filter(|p| p.is_file()) {
         return Some(p.clone());
     }
-    let exe = if cfg!(windows) { format!("{}.exe", t.exe) } else { t.exe.to_string() };
+    if let Some(p) = plugin.map(|id| plugin_copy(id, t.exe)).filter(|p| p.is_file()) {
+        return Some(p);
+    }
+    let exe = file_name(t.exe);
     let found = match t.name {
         "ffmpeg" | "ffprobe" => crate::core::media::ffmpeg::find(t.exe),
         // before the computer's own, which may be older
@@ -108,9 +132,9 @@ fn find_with(t: &'static Tool, ov: &HashMap<String, PathBuf>) -> Option<PathBuf>
     found.or_else(|| usual_dirs().into_iter().map(|d| d.join(&exe)).find(|p| p.is_file()))
 }
 
-/// Where a tool is: the path chosen in Settings, `tools` in the data folder, the PATH, then the usual install folders; FFmpeg's two programs as Curio finds its own. Looked up each time, so a program put in place is seen without restarting.
-pub fn find(name: &str) -> Option<PathBuf> {
-    find_with(tool(name)?, &overrides())
+/// Where a tool is for a plugin: the path chosen in Settings, the plugin's own copy, `tools` in the data folder, the PATH, then the usual install folders; FFmpeg's two programs as Curio finds its own. Looked up each time, so a program put in place is seen without restarting.
+pub fn find(name: &str, plugin: &str) -> Option<PathBuf> {
+    find_with(tool(name)?, Some(plugin), &overrides())
 }
 
 static VERSIONS: Mutex<Option<HashMap<PathBuf, (SystemTime, Option<String>)>>> = Mutex::new(None);
@@ -123,6 +147,11 @@ fn cached_version(path: &Path) -> Option<String> {
 
 /// The first line the program prints about its version, kept until the file changes.
 pub fn version(t: &Tool, path: &Path) -> Option<String> {
+    version_within(t, path, Duration::from_secs(5))
+}
+
+/// The same with more time, for a program just downloaded, whose first start is the slowest.
+pub fn version_within(t: &Tool, path: &Path, time: Duration) -> Option<String> {
     let changed = std::fs::metadata(path).and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
     if let Some((at, v)) = VERSIONS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).get(path) {
         if *at == changed {
@@ -130,12 +159,20 @@ pub fn version(t: &Tool, path: &Path) -> Option<String> {
         }
     }
     let args: Vec<String> = t.version_args.iter().map(|s| s.to_string()).collect();
-    let v = crate::core::system::process::run(&path.to_string_lossy(), &args, None, Duration::from_secs(5)).ok().and_then(|o| {
+    let v = crate::core::system::process::run(&path.to_string_lossy(), &args, None, time).ok().and_then(|o| {
         let text = String::from_utf8_lossy(&o.stdout).to_string() + &o.stderr;
         text.lines().map(str::trim).find(|l| !l.is_empty()).map(short_version)
     });
     VERSIONS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(path.to_path_buf(), (changed, v.clone()));
     v
+}
+
+/// A program checked under another name has the version read there.
+pub fn moved(from: &Path, to: &Path) {
+    let mut all = VERSIONS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(v) = all.as_mut().and_then(|m| m.remove(from)) {
+        all.get_or_insert_with(HashMap::new).insert(to.to_path_buf(), v);
+    }
 }
 
 /// `ffmpeg version 7.1-full_build Copyright …` → `7.1-full_build`: the first word after "version" that is a number, as are `n9.0` and a snapshot's `N-121000`.
@@ -148,23 +185,28 @@ fn short_version(line: &str) -> String {
     v.chars().take(60).collect()
 }
 
-fn describe_with(t: &'static Tool, paths: bool, probe_version: bool) -> Value {
+fn describe_with(t: &'static Tool, plugin: Option<&Manifest>, paths: bool, probe_version: bool) -> Value {
     let ov = overrides();
-    let found = find_with(t, &ov);
+    let found = find_with(t, plugin.map(|m| m.id.as_str()), &ov);
     let version = found.as_deref().and_then(|p| if probe_version { version(t, p) } else { cached_version(p) });
     let mut v = json!({"name": t.name, "title": t.title, "about": t.about, "found": found.is_some(), "version": version, "homepage": t.homepage, "chosen": ov.contains_key(t.name)});
+    if let Some(m) = plugin {
+        v["own"] = json!(found.as_deref() == Some(plugin_copy(&m.id, t.exe).as_path()));
+        v["downloadable"] = json!(m.tool_downloads.get(t.name).is_some_and(|d| super::tool_downloads::address(d).is_some()));
+        v["job"] = json!(super::tool_downloads::job(&m.id, t.name));
+    }
     if paths {
         v["path"] = json!(found.map(|p| p.to_string_lossy().to_string()));
     }
     v
 }
 
-/// What Settings and `tool.list` show for a tool; `path` only when `paths` is set.
-pub fn describe(t: &'static Tool, paths: bool) -> Value {
-    describe_with(t, paths, true)
+/// What Settings and `tool.list` show for a tool, for `plugin` with its own copy; `path` only when `paths` is set.
+pub fn describe(t: &'static Tool, plugin: Option<&Manifest>, paths: bool) -> Value {
+    describe_with(t, plugin, paths, true)
 }
 
 /// Like `describe`, without spawning the program to probe its version; uses any already-cached version.
-pub fn describe_fast(t: &'static Tool, paths: bool) -> Value {
-    describe_with(t, paths, false)
+pub fn describe_fast(t: &'static Tool, plugin: Option<&Manifest>, paths: bool) -> Value {
+    describe_with(t, plugin, paths, false)
 }

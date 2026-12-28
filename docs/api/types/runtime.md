@@ -90,6 +90,9 @@ An external CLI tool discovered by Curio ([`tool.list`](../operations/tool.md#to
 | `homepage` | `string` | Official download URL. |
 | `chosen` | `boolean` | `true` if the user picked a custom path in **Settings › Plugins › Tools**. |
 | `path` | `string \| null \| undefined` | Resolved executable path. Included **only** when the caller holds `exec`. |
+| `own` | `boolean \| undefined` | For a plugin: the copy it downloaded with [`tool.download`](../operations/tool.md#tool-download) is the one used. |
+| `downloadable` | `boolean \| undefined` | For a plugin: its manifest has a download for this system. |
+| `job` | `string \| null \| undefined` | For a plugin: the job of the download under way. |
 
 ## Done {#done}
 

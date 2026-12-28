@@ -6,9 +6,10 @@ use serde_json::{json, Map, Value};
 use tauri::{Emitter, Manager};
 
 use crate::core::api::operations::plugin_data::write_plugin_settings;
+use crate::core::api::operations::tools::start as start_download;
 use crate::core::api::{ApiError, Host as _};
 use crate::core::media::ffmpeg;
-use crate::core::plugins::{examples, loading, tools};
+use crate::core::plugins::{examples, loading, manifest::Manifest, tools};
 use crate::core::session::plugin_zip::{self, Zip};
 use crate::core::session::plugins;
 use crate::core::system::{filesystem, locale};
@@ -80,17 +81,24 @@ pub(super) async fn ffmpeg_folder() -> R<()> {
     opener::open(&dir).map_err(|e| e.to_string())
 }
 
-/// The tools plugins use, with which plugins list each; `set` chooses a tool's program, or with no path forgets the choice.
+/// The tools plugins use, with which plugins list each and which have a copy of their own; `set` chooses a tool's program, or with no path forgets the choice, and `download` starts getting `plugin` its own copy.
 #[tauri::command]
-pub(super) async fn tool_op(state: tauri::State<'_, AppState>, op: String, name: Option<String>, path: Option<String>) -> R<Value> {
-    if op == "set" {
-        tools::set_path(name.as_deref().unwrap_or(""), path.as_deref().map(Path::new))?;
+pub(super) async fn tool_op(state: tauri::State<'_, AppState>, op: String, name: Option<String>, path: Option<String>, plugin: Option<String>) -> R<Value> {
+    match op.as_str() {
+        "set" => tools::set_path(name.as_deref().unwrap_or(""), path.as_deref().map(Path::new))?,
+        "download" => {
+            let hub = Some(state.hub.clone());
+            state.with_lib(|l| start_download(l, plugin.as_deref().unwrap_or(""), name.as_deref().unwrap_or(""), hub))?;
+        }
+        _ => {}
     }
-    let users: Vec<(String, Vec<String>)> = state.with_lib(|l| Ok(l.plugins().iter().map(|p| (p.manifest.name.clone(), p.manifest.tools.clone())).collect())).unwrap_or_default();
+    let users: Vec<Manifest> = state.with_lib(|l| Ok(l.plugins().into_iter().map(|p| p.manifest).collect())).unwrap_or_default();
     tauri::async_runtime::spawn_blocking(move || {
         tools::TOOLS.iter().map(|t| {
-            let mut v = tools::describe(t, true);
-            v["usedBy"] = json!(users.iter().filter(|(_, tools)| tools.iter().any(|x| x == t.name)).map(|(n, _)| n).collect::<Vec<_>>());
+            let mut v = tools::describe(t, None, true);
+            let using: Vec<&Manifest> = users.iter().filter(|m| m.tools.iter().any(|x| x == t.name)).collect();
+            v["usedBy"] = json!(using.iter().map(|m| &m.name).collect::<Vec<_>>());
+            v["copies"] = json!(using.iter().map(|m| (m, tools::plugin_copy(&m.id, t.exe))).filter(|(_, copy)| copy.is_file()).map(|(m, copy)| json!({"plugin": m.id, "name": m.name, "version": tools::version(t, &copy)})).collect::<Vec<_>>());
             v
         }).collect::<Vec<_>>()
     }).await.map(Value::Array).map_err(|e| e.to_string())

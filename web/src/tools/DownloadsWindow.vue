@@ -69,12 +69,16 @@ watch(downloaders, (list) => {
   loadToolVersions(list)
 }, { immediate: true })
 
+const versionKey = (d, tool) => (tool.own ? `${d.plugin}/${tool.name}` : tool.name)
 async function loadToolVersions(list) {
   if (!S.can.files) return
-  const need = (list || []).some((d) => (d.tools || []).some((x) => x.found && !x.version && !(x.name in toolVersions)))
+  const need = (list || []).some((d) => (d.tools || []).some((x) => x.found && !x.version && !(versionKey(d, x) in toolVersions)))
   if (!need) return
   const tools = await call('tool_op', { op: 'list' }).catch(() => [])
-  for (const x of tools || []) if (x?.name) toolVersions[x.name] = x.version || ''
+  for (const x of tools || []) {
+    toolVersions[x.name] = x.version || ''
+    for (const c of x.copies) toolVersions[`${c.plugin}/${x.name}`] = c.version || ''
+  }
 }
 
 watch(hasEnabledPlugin, (has) => {
@@ -295,6 +299,9 @@ async function submit(probe = false) {
   }
 }
 
+// the plugin's own copy, as from its settings
+const downloadTool = (d, tool) => run('tool_op', { op: 'download', name: tool.name, path: null, plugin: d.plugin }).catch(() => {})
+
 async function chooseTool(tool) {
   const [path] = (await call('pick', { kind: 'file', title: t('settings.plugins.tools.locate', { name: tool.title }) })) || []
   if (!path) return
@@ -326,7 +333,7 @@ function missingTools(d) {
 
 function foundToolsSummary(d) {
   const parts = (d.tools || []).filter((x) => x.found).map((x) => {
-    const v = x.version || toolVersions[x.name]
+    const v = x.version || toolVersions[versionKey(d, x)]
     return v ? `${x.title} ${v}` : x.title
   })
   return parts.join(' · ')
@@ -499,7 +506,8 @@ function openExternal(url) {
               <div class="dl-warn-row">
                 <span>{{ $t('downloads.missingTools', { tools: tool.title }) }}</span>
                 <div v-if="S.can.files" class="dl-warn-btns">
-                  <Button v-if="tool.homepage" :label="$t('settings.plugins.tools.download')" severity="secondary" size="small" text @click="openExternal(tool.homepage)" />
+                  <Button v-if="tool.downloadable" :label="$t('settings.plugins.tools.download')" severity="secondary" size="small" text :loading="!!tool.job" @click="downloadTool(d, tool)" />
+                  <Button v-else-if="tool.homepage" :label="$t('settings.plugins.tools.download')" severity="secondary" size="small" text @click="openExternal(tool.homepage)" />
                   <Button :label="$t('settings.plugins.tools.choose')" severity="secondary" size="small" text @click="chooseTool(tool)" />
                 </div>
               </div>

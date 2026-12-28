@@ -389,11 +389,12 @@ fn downloader_tools(plugins: &[plugins::manifest::Plugin], plugin: &str, d: &plu
 /// What the open library's plugins add to the window; `disabled_downloaders` are the `"<plugin>/<id>"` keys switched off on this computer.
 pub(crate) fn contributions(s: &Session, disabled_downloaders: &[String]) -> R<serde_json::Value> {
     // what is looked for on the disk, before the library is held
-    let used: std::collections::HashSet<String> = s.with_lib(|l| {
+    let (used, manifests) = s.with_lib(|l| {
         let plugins = l.plugins();
-        Ok(l.contributions().downloaders.iter().flat_map(|(p, d)| downloader_tools(&plugins, p, d)).collect())
+        let used: std::collections::HashSet<(String, String)> = l.contributions().downloaders.iter().flat_map(|(p, d)| downloader_tools(&plugins, p, d).into_iter().map(|t| (p.clone(), t))).collect();
+        Ok((used, plugins.into_iter().map(|p| p.manifest).collect::<Vec<_>>()))
     })?;
-    let found: std::collections::HashMap<String, serde_json::Value> = used.into_iter().filter_map(|name| Some((plugins::tools::describe_fast(plugins::tools::tool(&name)?, false), name))).map(|(v, name)| (name, v)).collect();
+    let found: std::collections::HashMap<(String, String), serde_json::Value> = used.into_iter().filter_map(|key| Some((plugins::tools::describe_fast(plugins::tools::tool(&key.1)?, manifests.iter().find(|m| m.id == key.0), false), key))).map(|(v, key)| (key, v)).collect();
     s.with_lib(|l| {
         let c = l.contributions();
         let all_plugins = l.plugins();
@@ -402,7 +403,7 @@ pub(crate) fn contributions(s: &Session, disabled_downloaders: &[String]) -> R<s
             .iter()
             .map(|(p, d)| {
                 let key = plugins::contributions::downloader_key(p, &d.id);
-                let tools: Vec<serde_json::Value> = downloader_tools(&all_plugins, p, d).iter().filter_map(|name| found.get(name).cloned()).collect();
+                let tools: Vec<serde_json::Value> = downloader_tools(&all_plugins, p, d).iter().filter_map(|name| found.get(&(p.clone(), name.clone())).cloned()).collect();
                 serde_json::json!({
                     "key": key,
                     "plugin": p,

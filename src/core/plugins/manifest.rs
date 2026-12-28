@@ -232,6 +232,20 @@ pub struct DownloaderDecl {
     pub dir: Option<PathBuf>,
 }
 
+/// A program a plugin can download for itself.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct ToolDownloadDecl {
+    /// The program's address by system and processor, such as `windows-x86_64`, `linux-aarch64` or `macos-aarch64`.
+    #[serde(default)]
+    pub files: HashMap<String, String>,
+    /// A list of SHA-256 checksums with the file's name in it, as `sha256sum` writes.
+    #[serde(default)]
+    pub sums: Option<String>,
+    /// Others from `tool_downloads` that come with it.
+    #[serde(default)]
+    pub with: Vec<String>,
+}
+
 impl DownloaderDecl {
     /// Where the plugin's settings keep the options.
     pub(crate) fn section(&self) -> &str {
@@ -474,6 +488,9 @@ pub struct Manifest {
     /// Programs Curio finds for it, by their names in `tools::TOOLS`, for `process.run`.
     #[serde(default)]
     pub tools: Vec<String>,
+    /// Where `tool.download` gets the plugin's own copies of tools, by the tool's name.
+    #[serde(default)]
+    pub tool_downloads: HashMap<String, ToolDownloadDecl>,
     /// The hosts its pages may reach with the `network` permission; none listed means any `https:` site.
     #[serde(default)]
     pub network: Vec<String>,

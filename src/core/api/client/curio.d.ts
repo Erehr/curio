@@ -380,6 +380,12 @@ declare namespace Curio {
     chosen: boolean;
     /** For callers that may run programs. */
     path?: string | null;
+    /** For a plugin: its own copy, from tool.download, is the one used. */
+    own?: boolean;
+    /** For a plugin: tool.download has one for this system. */
+    downloadable?: boolean;
+    /** For a plugin: the job of the download under way. */
+    job?: string | null;
   }
 
   interface EventMap {
@@ -1424,6 +1430,16 @@ declare namespace Curio {
     query?: string;
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
     library?: string;
+  }
+
+  interface ToolDownloadParams {
+    /** A name in the plugin's `tool_downloads`. */
+    name: string;
+  }
+
+  interface ToolRemoveParams {
+    /** A name in the plugin's `tool_downloads`. */
+    name: string;
   }
 
   interface FolderListParams {
@@ -2521,6 +2537,10 @@ declare namespace Curio {
     tool: {
       /** The programs Curio finds for plugins (FFmpeg, yt-dlp …): whether each is found, its version, and where to get it. Needs library.read. */
       list(): Promise<Tool[]>;
+      /** Download the plugin's own copy of a program its `tool_downloads` names, or its newest version, as a job; its result is `{ changed }`. The plugin's runs use that copy before the computer's. Needs exec. Plugins only: their pages and programs. */
+      download(params: ToolDownloadParams): Promise<{ job: string }>;
+      /** Delete the plugin's own copy of a program, so that its runs use the computer's again. Needs exec. Plugins only: their pages and programs. */
+      remove(params: ToolRemoveParams): Promise<Done>;
     };
     folder: {
       /** Every folder as a flat list with parent ids and item counts. Needs metadata.read. Takes library. */

@@ -173,7 +173,7 @@ The [Downloader](https://github.com/Erehr/curio-plugins/tree/main/curio-download
 ```bash
 mkdir -p data/tools && cd data/tools
 curl -L -o yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux
-curl -L -o gallery-dl https://codeberg.org/mikf/gallery-dl/releases/download/v1.32.23/gallery-dl.bin
+curl -L -o gallery-dl https://codeberg.org/mikf/gallery-dl/releases/download/latest/gallery-dl.bin
 curl -L -o deno.zip https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip
 unzip deno.zip && rm deno.zip
 chmod +x yt-dlp gallery-dl deno

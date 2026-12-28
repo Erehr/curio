@@ -900,6 +900,7 @@
         "locate": "Locate {name}",
         "notFound": "not found",
         "usedBy": "{about} · used by {plugins}",
+        "copies": "{about} · downloaded by {plugins}",
         "download": "Download",
         "choose": "Choose",
         "autoDetect": "Auto-detect",

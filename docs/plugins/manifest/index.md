@@ -106,6 +106,10 @@ Viewer-scoped rebindable shortcuts delivered via `plugin.tool`. See [Viewer scre
 <div class="curio-meta"><span class="curio-badge">string[]</span><span class="curio-badge curio-badge--muted">Default: []</span></div>
 Declared external CLI tools discoverable via `tool.list` and runnable via `process.run` (`ffmpeg`, `ffprobe`, `yt-dlp`, `gallery-dl`, `exiftool`, `magick`, `7z`).
 
+## tool_downloads {#tool_downloads}
+<div class="curio-meta"><span class="curio-badge">Record&lt;string, object&gt;</span><span class="curio-badge curio-badge--muted">Default: {}</span></div>
+Where [`tool.download`](../../api/operations/tool.md#tool-download) gets the plugin's own copies of programs, by name. Each has `files`, the `https:` address by system and processor (`windows-x86_64`, `windows-aarch64`, `linux-x86_64`, `linux-aarch64`, `macos-x86_64`, `macos-aarch64`). It can have `sums`, the address of a SHA-256 list that names the file, and `with`, other names here that are downloaded along with it. See [Downloading tools](../programs/jobs.md#downloading-tools).
+
 ## network {#network}
 <div class="curio-meta"><span class="curio-badge">string[]</span><span class="curio-badge curio-badge--muted">Default: []</span></div>
 Host allowlist for page network access (`connect-src`, `img-src` and `media-src` CSP) when the `network` permission is granted (for example `["openlibrary.org", "*.openstreetmap.org"]`). Empty allows any `https:`/`wss:` host when `network` is granted. The same list governs [`net.request`](../../api/operations/net.md), which reads sites that send no CORS headers, and the downloader calls `download.request` and `download.fetch`.

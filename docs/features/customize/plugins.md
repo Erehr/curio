@@ -41,7 +41,7 @@ Enabled plugins add their features to the matching areas of Curio:
 ## Conflicts & tools
 
 - **Format overrides**: When two active plugins register the same extension, the overridden plugin's details show which plugin currently handles those extensions.
-- **External tools**: Open the **Tools** tab in **Settings › Plugins** to check whether Curio found `ffmpeg`, `ffprobe`, `yt-dlp`, `gallery-dl`, `exiftool`, `magick` and `7z` on the `PATH`. Each row lists dependent plugins, a **Download** link if missing, a **Choose** button for a custom path and an **Auto-detect** reset button.
+- **External tools**: Open the **Tools** tab in **Settings › Plugins** to check whether Curio found `ffmpeg`, `ffprobe`, `yt-dlp`, `gallery-dl`, `exiftool`, `magick` and `7z` on the `PATH`. Each row lists dependent plugins, a **Download** link if missing, a **Choose** button for a custom path and an **Auto-detect** reset button. **Downloader** can also download `yt-dlp` and `gallery-dl` for itself: open it under **Downloaders** and use **Download**, **Update** and **Remove**. Curio looks for new versions only when **Update** is pressed.
 - **Dependencies & API version**: If a plugin needs another plugin or an unsupported API version, Curio marks it with an **Issue** badge and keeps it inactive until resolved.
 
 ## Rescan

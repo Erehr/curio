@@ -330,6 +330,12 @@ interface Tool {
   chosen: boolean;
   /** For callers that may run programs. */
   path?: string | null;
+  /** For a plugin: its own copy, from tool.download, is the one used. */
+  own?: boolean;
+  /** For a plugin: tool.download has one for this system. */
+  downloadable?: boolean;
+  /** For a plugin: the job of the download under way. */
+  job?: string | null;
 }"#;
 
 /// The calls a token or a plugin's page can make; the window's own calls aren't part of the client.

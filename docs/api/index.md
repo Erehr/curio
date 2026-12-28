@@ -12,7 +12,7 @@ flowchart LR
   PLUG["Plugin Pages & Programs<br/>Bridge / CURIO_API_TOKEN"] --> Router
 
   subgraph Router["Curio API Router (127.0.0.1:41733)"]
-    REG["Unified Operation Registry<br/>177 operations · 11 permissions"]
+    REG["Unified Operation Registry<br/>196 operations · 11 permissions"]
     SSE["Event Hub & SSE Stream<br/>POST /api/v1/events"]
   end
 

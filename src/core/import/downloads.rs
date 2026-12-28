@@ -2321,7 +2321,7 @@ impl Queue {
             .manifest
             .tools
             .iter()
-            .filter_map(|name| crate::core::plugins::tools::find(name).map(|p| (name.clone(), json!(p.to_string_lossy().to_string()))))
+            .filter_map(|name| crate::core::plugins::tools::find(name, &dref.plugin).map(|p| (name.clone(), json!(p.to_string_lossy().to_string()))))
             .collect();
         let payload = json!({
             "api": 1,
@@ -2825,6 +2825,12 @@ pub(crate) fn plugin_get(url: &str, headers: &HashMap<String, String>, allowed_h
         return Err(format!("The answer is over {} MB", limit >> 20));
     }
     Ok(PluginReply { status, url: final_url, content_type, body })
+}
+
+/// A public file for `tool_downloads`: https on every hop, no limit on the whole transfer. It says it is a program, as sites with source code refuse one that passes for a browser.
+pub(crate) fn open_public(url: &str) -> Result<ureq::Response, Failed> {
+    let (resp, _) = open_plugin_http(&crate::core::system::net::download_agent(), url, &HashMap::new(), None, Some("ureq/2"), &[], false, true, None)?;
+    if (200..300).contains(&resp.status()) { Ok(resp) } else { Err(Failed::Status(resp.status())) }
 }
 
 fn validate_companion(role: &str, suffix: &str) -> Result<(), String> {

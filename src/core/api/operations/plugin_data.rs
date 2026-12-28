@@ -9,6 +9,7 @@ use crate::core::api::{file_reply, read, with_library, ApiError, ApiResult, Ctx,
 use crate::core::library::changes::Changed;
 use crate::core::plugins::manifest::DownloaderDecl;
 use crate::core::plugins::pages::{page_id_ok, plugin_data};
+use crate::core::plugins::tools::PLUGIN_TOOLS;
 use crate::core::session::pages::unfinished;
 use crate::core::system::filesystem::plain_name;
 use crate::core::api::operations::done;
@@ -186,6 +187,14 @@ fn data_file(c: &Ctx, name: &str) -> Result<PathBuf, ApiError> {
     Ok(parts.iter().fold(plugin_data(&plugin_id(c)?), |dir, p| dir.join(p)))
 }
 
+/// The same for a file to be written, which can't be one of the programs `tool.download` puts there.
+fn written_file(c: &Ctx, name: &str) -> Result<PathBuf, ApiError> {
+    if name.split('/').next().is_some_and(|first| first.eq_ignore_ascii_case(PLUGIN_TOOLS)) {
+        return Err(bad("`tools` holds the programs of tool.download"));
+    }
+    data_file(c, name)
+}
+
 /// The file kept as `name`, which may be any that `plugin.data.list` gives: people put files of other names in the folder too.
 fn kept_file(c: &Ctx, name: &str) -> Result<PathBuf, ApiError> {
     let dir = plugin_data(&plugin_id(c)?);
@@ -224,7 +233,7 @@ pub(super) fn plugin_data_get(c: &Ctx, p: DataFile) -> ApiResult {
 }
 
 pub(super) fn plugin_data_set(c: &Ctx, p: DataSet) -> ApiResult {
-    let file = data_file(c, &p.name)?;
+    let file = written_file(c, &p.name)?;
     let failed = |e: std::io::Error| ApiError::new("failed", format!("Couldn't save {}: {e}", p.name));
     let Some(data) = p.data else {
         match std::fs::remove_file(&file) {
@@ -259,7 +268,7 @@ pub(super) fn plugin_data_file_url(c: &Ctx, p: DataFile) -> ApiResult {
 }
 
 pub(super) fn plugin_data_write_url(c: &Ctx, p: DataFile) -> ApiResult {
-    let url = c.host.page_write(PageWrite::Data(data_file(c, &p.name)?)).ok_or_else(|| ApiError::new("not_allowed", "Only a plugin's page writes files by address"))?;
+    let url = c.host.page_write(PageWrite::Data(written_file(c, &p.name)?)).ok_or_else(|| ApiError::new("not_allowed", "Only a plugin's page writes files by address"))?;
     Ok(json!({ "url": url }))
 }
 

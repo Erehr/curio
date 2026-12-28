@@ -136,7 +136,7 @@ MCP tool names replace every `.` in the canonical operation name with `_`, expos
 | Category | Excluded operations |
 |---|---|
 | Plugin page URL & UI helpers | `item.fileUrl`, `item.previewUrl`, `item.writeUrl`, `archive.entryUrl`, `viewer.setTools`, `ui.choose`, `ui.popover`, `plugin.close` |
-| Plugin-only state & execution | `plugin.state.*`, `plugin.itemState.*`, `plugin.settings.*`, `plugin.log`, `process.run`, `net.request` |
+| Plugin-only state & execution | `plugin.state.*`, `plugin.itemState.*`, `plugin.settings.*`, `plugin.log`, `process.run`, `tool.download`, `tool.remove`, `net.request` |
 | [Downloaders](../../plugins/contributions/downloaders.md) of plugins | `download.*` |
 | Internal job lifecycle | `job.start`, `job.update`, `job.finish`, `job.cancel` |
 | Token & raw file downloads | `token.forget`, `item.file`, `archive.entry` |

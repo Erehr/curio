@@ -5,7 +5,7 @@ use std::time::Duration;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use crate::core::api::{ApiError, ApiResult, CallerKind, Ctx, Perm};
+use crate::core::api::{ApiError, ApiResult, Ctx, Perm};
 use crate::core::api::operations::bad;
 use crate::core::api::operations::libraries::Nothing;
 use crate::core::api::operations::done;
@@ -278,7 +278,7 @@ pub(super) fn process_run(c: &Ctx, p: ProcessRun) -> ApiResult {
             if !plugin.manifest.tools.iter().any(|x| x == tool.name) {
                 return Err(ApiError::new("not_allowed", format!("{} doesn't list {} in its tools", plugin.manifest.name, tool.name)));
             }
-            let path = crate::core::plugins::tools::find(tool.name).ok_or_else(|| ApiError::new("not_found", format!("{} isn't on this computer; Settings › Plugins › Tools says where to get it", tool.title)))?;
+            let path = crate::core::plugins::tools::find(tool.name, &id).ok_or_else(|| ApiError::new("not_found", format!("{} isn't on this computer; Settings › Plugins › Tools says where to get it", tool.title)))?;
             let mut v = vec![path.to_string_lossy().to_string()];
             v.extend(p.args.iter().cloned());
             (v, tool.title.to_string())
@@ -349,7 +349,7 @@ pub(super) fn process_run(c: &Ctx, p: ProcessRun) -> ApiResult {
         let mut env = token.env.clone();
         env.push(("CURIO_JOB".into(), job2.clone()));
         env.push(("CURIO_RUN_FOLDER".into(), folder2.to_string_lossy().to_string()));
-        env.extend(crate::core::plugins::tools::path_with_own().map(|p| ("PATH".into(), p)));
+        env.extend(crate::core::plugins::tools::path_with_own(&plugin_id).map(|p| ("PATH".into(), p)));
         let mut held: [(Vec<String>, std::time::Instant); 2] = [(Vec::new(), std::time::Instant::now()), (Vec::new(), std::time::Instant::now())];
         let flush = |k: usize, lines: Vec<String>| crate::core::api::jobs::output(&job2, if k == 0 { "stdout" } else { "stderr" }, lines);
         let mut each = |pipe: crate::core::system::process::Pipe, line: &str| {
@@ -391,10 +391,4 @@ pub(super) fn process_run(c: &Ctx, p: ProcessRun) -> ApiResult {
         Ok(j) => Ok(json!({"job": job, "folder": folder, "state": j["state"], "code": j["result"]["code"], "stdout": j["result"]["stdout"], "stderr": j["result"]["stderr"], "error": j["error"]})),
         Err(_) => Ok(json!({"job": job, "folder": folder, "state": "running"})),
     }
-}
-
-pub(super) fn tool_list(c: &Ctx, _: Nothing) -> ApiResult {
-    // where programs are says something about the computer, so only callers that may run them learn it
-    let paths = c.caller.kind == CallerKind::Window || c.caller.may(Perm::Exec);
-    Ok(Value::Array(crate::core::plugins::tools::TOOLS.iter().map(|t| crate::core::plugins::tools::describe(t, paths)).collect()))
 }

@@ -26,5 +26,5 @@ AI generation extracts prompt and model metadata from generated images and model
 Downloader runs `yt-dlp` and `gallery-dl` for addresses added to Curio's **Downloads** window.
 
 - **Downloaders**: Declares two `downloaders[]` with their `domains`, `tools`, `concurrency`, `priority` and `options`, which Curio draws in the **Downloads** window.
-- **Programs**: Starts the tools as jobs (`exec`) and reads their output from `job.output` and `job.finished`.
+- **Programs**: Starts the tools as jobs (`exec`) and reads their output from `job.output` and `job.finished`. Its settings page downloads copies of its own from the addresses in `tool_downloads`.
 - **Progress & results**: Reports through `download.progress`, adds each file with `download.file`, turns a playlist into separate entries with `download.expand` and ends with `download.finish`.

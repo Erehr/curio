@@ -16,6 +16,7 @@ mod net;
 pub(crate) mod plugin_data;
 mod smart_folders;
 mod tags;
+pub(crate) mod tools;
 mod windows;
 
 use std::collections::HashMap;
@@ -122,7 +123,7 @@ use crate::core::api::operations::folders::folder_items;
 use crate::core::api::operations::folders::folder_recent;
 use crate::core::api::operations::folders::folder_get;
 use crate::core::api::operations::folders::folder_list;
-use crate::core::api::operations::jobs::tool_list;
+use crate::core::api::operations::tools::{tool_download, tool_list, tool_remove};
 use crate::core::api::operations::library_data::app_fonts;
 use crate::core::api::operations::library_data::library_stats;
 use crate::core::api::operations::library_data::duplicates_unignore;
@@ -423,6 +424,8 @@ pub(super) fn all() -> Vec<Op> {
         op("library.stats", MetadataRead, R, "How many items and bytes there are by kind, extension, folder (with its subfolders), tag or month added, among the items a query finds", library_stats).returns("{ by: string; total: { count: number; bytes: number }; groups: { key: string; name: string; count: number; bytes: number }[] }"),
         op("app.fonts", LibraryRead, R, "The font families installed on this computer, for a reader's choice of font", app_fonts).app().returns("string[]"),
         op("tool.list", LibraryRead, R, "The programs Curio finds for plugins (FFmpeg, yt-dlp …): whether each is found, its version, and where to get it", tool_list).app().returns("Tool[]"),
+        op("tool.download", Exec, Wr, "Download the plugin's own copy of a program its `tool_downloads` names, or its newest version, as a job; its result is `{ changed }`. The plugin's runs use that copy before the computer's", tool_download).app().plugins().returns("{ job: string }"),
+        op("tool.remove", Exec, Wr, "Delete the plugin's own copy of a program, so that its runs use the computer's again", tool_remove).app().plugins().returns("Done"),
         op("folder.list", MetadataRead, R, "Every folder as a flat list with parent ids and item counts", folder_list).returns("Folder[]"),
         op("folder.get", MetadataRead, R, "One folder with the ids of its subfolders", folder_get).returns("Folder & { children: number[] }"),
         op("folder.recent", MetadataRead, R, "The folders used last in this library's window, newest first", folder_recent).returns("Folder[]"),

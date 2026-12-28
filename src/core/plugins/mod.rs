@@ -15,6 +15,7 @@ pub mod manifest;
 pub(crate) mod packed;
 pub mod pages;
 pub mod run;
+pub mod tool_downloads;
 pub mod tools;
 
 use crate::core::model::FieldDef;

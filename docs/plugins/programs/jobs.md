@@ -17,7 +17,7 @@ Query [`tool.list`](../../api/operations/tool.md#tool-list) at runtime to check 
 
 ## Supported tools
 
-Curio locates seven standard CLI tools by checking the user's custom override in **Settings › Plugins › Tools**, Curio's bundled FFmpeg (for `ffmpeg` and `ffprobe` on Windows and macOS), system `PATH` and standard package manager directories (WinGet, Scoop, Chocolatey, Homebrew and `~/.local/bin`):
+Curio locates seven standard CLI tools by checking the user's custom override in **Settings › Plugins › Tools**, the plugin's [own copy](#downloading-tools), Curio's bundled FFmpeg (for `ffmpeg` and `ffprobe` on Windows and macOS), system `PATH` and standard package manager directories (WinGet, Scoop, Chocolatey, Homebrew and `~/.local/bin`):
 
 | Tool `name` | Display title | Purpose |
 |---|---|---|
@@ -31,7 +31,38 @@ Curio locates seven standard CLI tools by checking the user's custom override in
 
 The bundled FFmpeg has [fewer encoders](../../features/viewer/media.md#ffmpeg-cache) than a full build and no filters that draw text or subtitles. When a job needs these, or H.265, VP9, AV1, Vorbis or WebP output, check `ffmpeg -encoders` or `ffmpeg -filters` first and tell the user to choose a full FFmpeg.
 
-Curio never downloads third-party tools. Users install them or point Curio at an existing binary in **Settings › Plugins › Tools**.
+## Downloading tools
+
+Curio never downloads third-party tools by itself. Users install them or point Curio at an existing binary in **Settings › Plugins › Tools**.
+
+A plugin can offer the download of a copy for its own use. Declare where it comes from in `plugin.json`:
+
+```json
+{
+  "permissions": ["exec"],
+  "tools": ["yt-dlp"],
+  "tool_downloads": {
+    "yt-dlp": {
+      "with": ["qjs"],
+      "sums": "https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS",
+      "files": {
+        "windows-x86_64": "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe",
+        "linux-x86_64": "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux"
+      }
+    },
+    "qjs": {
+      "files": {
+        "windows-x86_64": "https://github.com/quickjs-ng/quickjs/releases/latest/download/qjs-windows-x86_64.exe",
+        "linux-x86_64": "https://github.com/quickjs-ng/quickjs/releases/latest/download/qjs-linux-x86_64"
+      }
+    }
+  }
+}
+```
+
+Then call [`tool.download`](../../api/operations/tool.md#tool-download) from a button on the plugin's [settings page](../contributions/surfaces.md). Use addresses that always lead to the newest version, so the same call updates the copy. The **Downloads** window offers the download too when a tool of a `downloaders[]` entry is missing.
+
+A name in `with` doesn't have to be a tool Curio knows. The folder with the copies is first on the `PATH` of the plugin's `process.run`, where a tool finds its helpers.
 
 ## process.run
 
