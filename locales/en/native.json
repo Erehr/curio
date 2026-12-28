@@ -28,6 +28,7 @@
     "relink": "Where is this file now?",
     "openWith": "Choose an app to open {name}",
     "pluginFolder": "Choose a plugin folder",
+    "pluginZip": "Choose a ZIP file with plugins",
     "examplePlugin": "Where to make the example plugin",
     "pictures": "Pictures",
     "apps": "Apps",

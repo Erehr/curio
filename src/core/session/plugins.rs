@@ -1,4 +1,4 @@
-//! Settings › Plugins of a library's own window, on a computer or a phone: the plugins as it lists them, and what it does with them (`owner`). Adding one is each shell's own, as a folder on a computer and a ZIP file on a phone.
+//! Settings › Plugins of a library's own window, on a computer or a phone: the plugins as it lists them, and what it does with them (`owner`). A computer links a plugin's folder where it is, and a ZIP file is unpacked (`plugin_zip`).
 
 use std::path::{Path, PathBuf};
 
@@ -85,14 +85,14 @@ fn plugin_detail(id: &str) -> Option<String> {
     })
 }
 
-/// The folder of the plugins every library has, where a phone unpacks those added.
+/// The folder of the plugins every library has, where those from a ZIP file are unpacked.
 pub(crate) fn unpacked() -> PathBuf {
     app_dirs::data_dir().join("plugins")
 }
 
-/// Whether the app put the plugin in `dir` there from a ZIP file, a copy that goes with the plugin. What a computer has in that folder the person put there.
+/// Whether the plugin in `dir` is the app's own copy, deleted with the plugin. A linked folder is the person's.
 fn is_unpacked(dir: &Path) -> bool {
-    phone::is_phone() && dir.parent() == Some(unpacked().as_path())
+    dir.parent() == Some(unpacked().as_path())
 }
 
 pub(crate) fn list(s: &Session) -> R<Value> {
@@ -117,11 +117,12 @@ pub(crate) fn list(s: &Session) -> R<Value> {
                 } else {
                     vec![]
                 };
-                let removable = p.source == Source::Native && (is_linked_external(&p.dir, &cfg) || is_unpacked(&p.dir));
+                let unpacked = p.source == Source::Native && is_unpacked(&p.dir);
+                let removable = unpacked || p.source == Source::Native && is_linked_external(&p.dir, &cfg);
                 json!({
                     "id": m.id, "name": m.name, "version": m.version, "description": m.description,
                     "source": match p.source { Source::Builtin => "builtin", Source::Native => "plugin" },
-                    "enabled": p.enabled, "configured": p.configured, "removable": removable, "granted": p.granted, "requested": m.permissions, "problem": p.problem, "blocked": p.blocked, "waitingApproval": p.problem.as_deref() == Some(WAITING_APPROVAL),
+                    "enabled": p.enabled, "configured": p.configured, "removable": removable, "unpacked": unpacked, "granted": p.granted, "requested": m.permissions, "problem": p.problem, "blocked": p.blocked, "waitingApproval": p.problem.as_deref() == Some(WAITING_APPROVAL),
                     "locked": always_on(&m.id), "dir": p.dir, "icon": m.icon.clone().unwrap_or_else(|| plugin_icon(&m.id).to_string()), "types": plugin_types(m), "fields": m.fields.len(), "widgets": m.widgets.len(), "actions": m.actions.len(),
                     "filters": m.filters.len(), "formats": m.formats.iter().map(|f| json!({"exts": f.exts, "thumbnail": f.thumbnail.as_ref().map(|t| &t.command)})).collect::<Vec<_>>(),
                     "urls": m.urls.iter().map(|u| json!({"title": u.title, "patterns": u.patterns})).collect::<Vec<_>>(), "downloaders": m.downloaders.iter().map(|d| json!({"id": d.id, "title": d.title, "domains": d.domains, "patterns": d.patterns})).collect::<Vec<_>>(), "settings": m.settings, "author": m.author, "detail": plugin_detail(&m.id), "windows": m.windows, "views": m.views, "network": m.network, "overriddenBy": overridden,
@@ -180,15 +181,33 @@ pub(crate) fn link(s: &Session, dir: PathBuf, id: &str) -> R<()> {
     added(s, id, None)
 }
 
-fn remove(s: &Session, id: &str) -> R<()> {
-    let dir = named(s, id)?.dir;
-    if is_unpacked(&dir) {
-        std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
-    } else {
-        try_update_config(|cfg| {
-            prune_plugin_dirs(cfg);
-            if unlink_plugin_dir(&dir, cfg) { Ok(((), true)) } else { Err("Only externally added plugins can be removed here.".into()) }
-        })?;
+/// Unlinks a plugin's folder, or deletes the app's own copy. Answers whether it was either, as a plugin inside the library stays.
+pub(crate) fn take_away(dir: &Path) -> R<bool> {
+    let linked = try_update_config(|cfg| {
+        let pruned = prune_plugin_dirs(cfg);
+        let linked = unlink_plugin_dir(dir, cfg);
+        Ok((linked, linked || pruned))
+    })?;
+    if !is_unpacked(dir) {
+        return Ok(linked);
+    }
+    // moved away whole first, which fails when one of its files is in use, rather than deleted in part; beside the plugins, as each folder among them is one
+    let away = unpacked().with_file_name("plugins-removing");
+    let _ = std::fs::remove_dir_all(&away);
+    std::fs::rename(dir, &away).map_err(|e| format!("The plugin's folder can't be deleted: {e}"))?;
+    let _ = std::fs::remove_dir_all(&away);
+    Ok(true)
+}
+
+fn remove(s: &Session, id: &str, dir: Option<PathBuf>) -> R<()> {
+    let all = s.with_lib(|l| Ok(l.plugins()))?;
+    let dir = all.iter().find(|p| p.manifest.id == id && dir.as_ref().is_none_or(|d| p.dir == *d)).ok_or("That plugin isn't there")?.dir.clone();
+    if !take_away(&dir)? {
+        return Err("Only externally added plugins can be removed here.".into());
+    }
+    if all.iter().any(|p| p.manifest.id == id && p.dir != dir) {
+        // another folder has the same plugin, which keeps its state and data
+        return reload(s);
     }
     let dirs = plugin_dirs(&load_config());
     let done = s.with_lib(|l| Ok(l.remove_plugin(id, &dirs)))?;
@@ -237,8 +256,8 @@ fn run(s: &Session, id: &str, items: Vec<i64>) -> R<()> {
     done.recv().map_err(|e| e.to_string())?.map(|_| ())
 }
 
-/// `set`, `remove`, `read-again` (`kind`: `missing` or `all`), `run` of an action on items, or `reload`. Answers what to tell the person, if anything.
-pub(crate) fn op(f: &Front, op: &str, id: Option<String>, enabled: Option<bool>, granted: Option<Vec<String>>, ids: Option<Vec<i64>>, kind: Option<String>) -> R<String> {
+/// `set`, `remove` (of two with one id the one in `dir`), `read-again` (`kind`: `missing` or `all`), `run` of an action on items, or `reload`. Answers what to tell the person, if anything.
+pub(crate) fn op(f: &Front, op: &str, id: Option<String>, enabled: Option<bool>, granted: Option<Vec<String>>, ids: Option<Vec<i64>>, kind: Option<String>, dir: Option<PathBuf>) -> R<String> {
     if op == "reload" {
         return reload(f).map(|()| String::new());
     }
@@ -254,7 +273,7 @@ pub(crate) fn op(f: &Front, op: &str, id: Option<String>, enabled: Option<bool>,
             }
             set(f, &id, on, granted.unwrap_or_default())?;
         }
-        "remove" => remove(f, &id)?,
+        "remove" => remove(f, &id, dir)?,
         "read-again" => return read_again(f, &id, kind.as_deref() == Some("all")),
         "run" => run(f, &id, ids.unwrap_or_default())?,
         other => return Err(format!("unknown plugin op {other}")),

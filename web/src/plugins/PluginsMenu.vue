@@ -8,7 +8,7 @@ import { run, toast } from '../app/notify.js'
 import { localizePlugins } from './pluginText.js'
 import { call } from '../platform/ipc.js'
 import { fuzzy } from '../shared/text.js'
-import { addPlugins } from './adding.js'
+import { addingMenu, addPlugins, askRemove } from './adding.js'
 import { actionFits, openPluginPage, openPluginWindow, pluginActions, runPluginAction } from './pluginActions.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppHighlight from '../shared/AppHighlight.vue'
@@ -19,6 +19,7 @@ import { t } from '../shared/i18n.js'
 // The toolbar's Plugins button: every plugin that is on, found by name, by kind or among the last used; a click opens its window or view for the selection, the ⋯ has the rest; pinned ones come first.
 const pop = ref()
 const rowMenu = ref()
+const addMenu = ref()
 const q = ref('')
 const kind = ref('all')
 const list = ref([])
@@ -102,12 +103,12 @@ const rowItems = () => {
     { label: t('plugins.menu.settings'), icon: 'settings', visible: !!p.settings, command: () => (pop.value.hide(), openPrefs('plugins')) },
     { label: t('plugins.menu.reveal'), icon: 'folder-open', visible: S.can.files, command: () => run('plugin_reveal', { id: p.id }) },
     { label: t('plugins.menu.switchOff'), icon: 'power', danger: true, visible: S.can.manage, command: async () => { await run('plugin_op', { op: 'set', id: p.id, enabled: false, granted: p.granted }); list.value = await call('plugin_list').then(localizePlugins).catch(() => []); refreshSidebar() } },
-    { label: t('plugins.menu.remove'), icon: 'unlink', danger: true, visible: !!p.removable && S.can.files, command: async () => { await run('plugin_op', { op: 'remove', id: p.id }); list.value = await call('plugin_list').then(localizePlugins).catch(() => []); refreshSidebar() } },
+    { label: t('plugins.menu.remove'), icon: p.unpacked ? 'trash' : 'unlink', danger: true, visible: !!p.removable, command: () => askRemove(p, async () => { await run('plugin_op', { op: 'remove', id: p.id, dir: p.dir }); list.value = await call('plugin_list').then(localizePlugins).catch(() => []); refreshSidebar() }) },
   ]
 }
-async function add() {
+async function add(from) {
   pop.value.hide()
-  if ((await addPlugins()).length) await refreshSidebar()
+  if ((await addPlugins(from)).length) await refreshSidebar()
 }
 function createExample() {
   pop.value.hide()
@@ -135,12 +136,13 @@ defineExpose({ show, toggle: (e) => (pop.value?.visible ? pop.value.hide() : sho
         <div v-if="!sections.length" class="faint pm-none">{{ mine.length ? $t('plugins.menu.noMatches') : $t('plugins.menu.none') }}</div>
       </div>
       <div v-if="S.can.manage" class="pm-foot">
-        <button class="pm-link" @click="add"><AppIcon :name="S.can.files ? 'folder-plus' : 'file-zip'" :size="16" /> {{ $t('plugins.menu.addFolder') }}</button>
+        <button class="pm-link" @click="S.can.files ? addMenu.toggle($event) : add('zip')"><AppIcon :name="S.can.files ? 'plus' : 'file-zip'" :size="16" /> {{ $t('plugins.menu.addFolder') }}</button>
         <button v-if="S.can.files" class="pm-link" @click="createExample"><AppIcon name="sparkles" :size="16" /> {{ $t('plugins.menu.example') }}</button>
         <button class="pm-link" @click="pop.hide(); openPrefs('plugins')"><AppIcon name="settings" :size="16" /> {{ $t('plugins.menu.manage') }}</button>
       </div>
     </div>
     <AppMenu ref="rowMenu" :model="rowItems" />
+    <AppMenu ref="addMenu" :model="addingMenu(add)" />
   </Popover>
 </template>
 

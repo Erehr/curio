@@ -10,11 +10,11 @@ Curio includes 11 built-in format plugins compiled into the application (badged 
 
 External plugins load after built-in plugins in this order:
 
-1. **User-added plugin folders**: Plugin directories (each containing `plugin.json`) registered via **Settings › Plugins › Add plugin** and stored in `app.json`. If a linked folder is moved, renamed or deleted, Curio removes the missing path on open or reload.
-2. **Application plugins directory**: `%APPDATA%\Curio\plugins\<folder>\plugin.json` (Windows), `~/.local/share/Curio/plugins/<folder>/plugin.json` (Linux), `~/Library/Application Support/Curio/plugins/<folder>/plugin.json` (macOS) or `Curio data\plugins\` (portable mode). Available to every library on the computer.
+1. **User-added plugin folders**: Plugin directories (each containing `plugin.json`) registered via **Settings › Plugins › Add plugin › From folder** and stored in `app.json`. If a linked folder is moved, renamed or deleted, Curio removes the missing path on open or reload.
+2. **Application plugins directory**: `%APPDATA%\Curio\plugins\<folder>\plugin.json` (Windows), `~/.local/share/Curio/plugins/<folder>/plugin.json` (Linux), `~/Library/Application Support/Curio/plugins/<folder>/plugin.json` (macOS) or `Curio data\plugins\` (portable mode). Available to every library on the computer. **Add plugin › From ZIP file** unpacks plugins here, into a folder named after the plugin's `id`.
 3. **Per-library plugins directory**: `<Library>.curio/plugins/<folder>/plugin.json`. Travels with the `.curio` library folder and requires per-computer approval before running on a new machine.
 
-The Android app has no folder to add. It unpacks a ZIP file into a plugins directory of its own, for every library on the phone. The ZIP file has `plugin.json` at its top or in a folder up to three deep, and may have several plugins.
+A ZIP file has `plugin.json` at its top or in a folder up to three deep, and may have several plugins. It replaces a plugin with the same `id` in the application plugins directory and unlinks one added from a folder. The Android app adds plugins from ZIP files only.
 
 ## Validation
 
@@ -47,11 +47,11 @@ Every background runner enforces a hard timeout:
 
 ## Retained data
 
-| Data | When disabled or unlinked |
+| Data | When disabled, unlinked or removed |
 |---|---|
-| Plugin files on disk | A linked folder is never deleted, as unlinking removes only the config entry. The Android app deletes the copy it unpacked. |
+| Plugin files on disk | Kept while the plugin is disabled. Unlinking an added folder removes only the config entry. Removing a plugin from the application plugins directory deletes its folder. |
 | Custom field definitions & extracted values | Stay readable in SQLite; inspect and remove orphaned values via **Settings › Fields › Clean up** ([`field.cleanup`](../../api/operations/field.md#field-cleanup)). |
 | Private `plugin.state` & `plugin.itemState` | Retained in SQLite so re-enabling the plugin restores bookmarks, reading positions and saved state. |
-| Files in `plugin.cache` | Kept while the plugin is disabled. Unlinking deletes those of the open library. |
-| Files in `plugin.data` | Kept while the plugin is disabled. Unlinking deletes them. |
+| Files in `plugin.cache` | Kept while the plugin is disabled. Unlinking or removing the plugin deletes those of the open library. |
+| Files in `plugin.data` | Kept while the plugin is disabled. Unlinking or removing the plugin deletes them. |
 | Computer-level `plugin.settings` | Retained in Curio's app data directory. |

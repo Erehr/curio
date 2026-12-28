@@ -3594,6 +3594,8 @@
       "manage": "Manage plugins"
     },
     "add": {
+      "fromFolder": "From folder",
+      "fromZip": "From ZIP file",
       "title": "Add plugins",
       "replaces": "{version}, replaces {here}",
       "all": "Select all",
@@ -3604,7 +3606,7 @@
     },
     "remove": {
       "title": "Remove {name}?",
-      "body": "The plugin and its data on this phone are deleted. What it wrote to assets stays.",
+      "body": "The plugin and its data are deleted for every library on this device. What it wrote to assets stays.",
       "ok": "Remove"
     },
     "builtin": {

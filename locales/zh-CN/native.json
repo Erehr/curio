@@ -28,6 +28,7 @@
     "relink": "选择文件的新位置",
     "openWith": "选择打开 {name} 的应用",
     "pluginFolder": "选择插件文件夹",
+    "pluginZip": "选择包含插件的 ZIP 文件",
     "examplePlugin": "选择创建示例插件的位置",
     "pictures": "图片",
     "apps": "应用程序",

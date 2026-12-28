@@ -1,4 +1,4 @@
-//! Plugins in a ZIP file, as the app for Android takes them: one plugin, or a repository with several. What is unpacked goes into the folder of plugins for every library (`config::plugin_dirs`).
+//! Plugins in a ZIP file: one plugin, or a repository with several. What is unpacked goes into the folder of plugins for every library (`config::plugin_dirs`).
 
 use std::fs::File;
 use std::io::Read;
@@ -14,7 +14,7 @@ const MANIFEST: &str = "plugin.json";
 /// How deep a plugin's folder may lie: the ZIP of a repository has a folder around all of them.
 const DEEPEST: usize = 3;
 const MANIFEST_MOST: u64 = 4 << 20;
-/// The most one plugin may take unpacked, against a ZIP made to fill the phone.
+/// The most one plugin may take unpacked, against a ZIP made to fill the drive.
 const MOST: u64 = 2 << 30;
 
 pub(crate) struct Packed {
@@ -73,6 +73,10 @@ impl Packed {
         let work = plugins.with_file_name("plugins-adding");
         let _ = std::fs::remove_dir_all(&work);
         let (new, old, to) = (work.join("new"), work.join("old"), plugins.join(own_folder(id)));
+        if to.exists() && !to.join(MANIFEST).is_file() {
+            // such as the folder of an FFmpeg for Curio
+            return Err(format!("{} is in the way and has no plugin", to.display()));
+        }
         let done = self.unpack_folder(&folder, &new).and_then(|()| {
             std::fs::create_dir_all(plugins)?;
             if to.exists() {
@@ -99,6 +103,10 @@ impl Packed {
                 std::fs::create_dir_all(d)?;
             }
             left = left.checked_sub(std::io::copy(&mut (&mut f).take(left + 1), &mut File::create(&path)?)?).ok_or_else(|| std::io::Error::other("The plugin is too large"))?;
+            #[cfg(unix)]
+            if f.unix_mode().is_some_and(|m| m & 0o111 != 0) {
+                std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+            }
         }
         Ok(())
     }

@@ -11,7 +11,7 @@ pub mod contributions;
 pub mod examples;
 pub mod loading;
 pub mod manifest;
-#[cfg(feature = "android")]
+#[cfg(any(feature = "desktop", feature = "android"))]
 pub(crate) mod packed;
 pub mod pages;
 pub mod run;

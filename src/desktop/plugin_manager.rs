@@ -1,4 +1,4 @@
-//! What only a computer's window does with plugins: adding their folders, making examples and finding the programs they use. The rest is `core::session::plugins`.
+//! What only a computer's window does with plugins: linking their folders, making examples and finding the programs they use. The rest is `core::session::plugins`.
 
 use std::path::{Path, PathBuf};
 
@@ -6,9 +6,10 @@ use serde_json::{json, Map, Value};
 use tauri::{Emitter, Manager};
 
 use crate::core::api::operations::plugin_data::write_plugin_settings;
-use crate::core::api::Host as _;
+use crate::core::api::{ApiError, Host as _};
 use crate::core::media::ffmpeg;
 use crate::core::plugins::{examples, loading, tools};
+use crate::core::session::plugin_zip::{self, Zip};
 use crate::core::session::plugins;
 use crate::core::system::{filesystem, locale};
 use crate::desktop::api_host::AppHost;
@@ -23,9 +24,26 @@ async fn link(app: tauri::AppHandle, dir: PathBuf, id: String) -> R<()> {
     tauri::async_runtime::spawn_blocking(move || plugins::link(&app.state::<AppState>(), dir, &id)).await.map_err(|e| e.to_string())?
 }
 
-/// Lists a plugin's folder the person chooses and switches the plugin on. Answers it as `{added: [{id, name}]}`, or null when none was chosen.
+/// Adds plugins the person picks: a folder, used where it is, or for `from` = `zip` those in a ZIP file, with `ids` once they have chosen from it (`plugin_zip::add`, whose answer this has for both).
 #[tauri::command]
-pub(super) async fn plugin_add(app: tauri::AppHandle) -> R<Value> {
+pub(super) async fn plugin_add(app: tauri::AppHandle, from: String, ids: Option<Vec<String>>) -> Result<Value, ApiError> {
+    if from != "zip" {
+        return Ok(link_folder(app).await?);
+    }
+    let adding = move || {
+        let picked = match ids {
+            Some(_) => None,
+            None => match rfd::FileDialog::new().set_title(locale::text("dialog.pluginZip", &[])).add_filter("ZIP", &["zip"]).pick_file() {
+                Some(file) => Some(Zip { file, copy: false }),
+                None => return Ok(Value::Null),
+            },
+        };
+        plugin_zip::add(&app.state::<AppState>(), picked, ids)
+    };
+    tauri::async_runtime::spawn_blocking(adding).await.map_err(|e| ApiError::from(e.to_string()))?
+}
+
+async fn link_folder(app: tauri::AppHandle) -> R<Value> {
     let Some(dir) = folder(locale::text("dialog.pluginFolder", &[])).await? else { return Ok(Value::Null) };
     if !dir.join("plugin.json").is_file() {
         return Err("That folder has no plugin.json. Choose a single plugin folder.".into());

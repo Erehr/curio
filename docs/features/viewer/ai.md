@@ -4,8 +4,8 @@ Curio's optional **AI generation** plugin (`curio.ai-generated`) extracts prompt
 
 ## Install
 
-1. Download `curio-ai-generated` from [**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins).
-2. Open **Settings › Plugins**, click **Add plugin** and select the `curio-ai-generated` folder.
+1. Download [**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins) with **Code › Download ZIP**.
+2. Open **Settings › Plugins**, click **Add plugin › From ZIP file**, select the file and choose **AI generation**.
 3. Run a rescan from **Settings › Fields** or **Settings › Plugins** to extract metadata from existing images and model weights.
 
 The plugin activates with two background extractors, two Inspector widgets, three **Filter bar** presets (**AI-generated**, **AI models** and **≤ 12 steps**) and two **Sort by** options (**Steps** and **CFG**).

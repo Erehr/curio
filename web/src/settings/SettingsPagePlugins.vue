@@ -10,11 +10,12 @@ import { refreshSidebar } from '../sidebar/sidebar.js'
 import { S } from '../app/state.js'
 import { saveUi } from '../app/preferences.js'
 import { run, toast } from '../app/notify.js'
-import { addPlugins } from '../plugins/adding.js'
+import { addingMenu, addPlugins, askRemove } from '../plugins/adding.js'
 import { localizePlugins } from '../plugins/pluginText.js'
 import { call } from '../platform/ipc.js'
 import { playerCodecs } from '../platform/player.js'
 import AppIcon from '../shared/AppIcon.vue'
+import AppMenu from '../shared/AppMenu.vue'
 import PluginFrame from '../plugins/PluginFrame.vue'
 import { useSettingsData } from './settingsData.js'
 import { t, hasText } from '../shared/i18n.js'
@@ -55,8 +56,9 @@ async function pluginOp(op, extra = {}) {
     await reloadPlugins()
   }
 }
-async function add() {
-  const added = await addPlugins()
+const addMenu = ref()
+async function add(from) {
+  const added = await addPlugins(from)
   if (!added.length) return
   await reloadPlugins()
   // what was just added is shown, under Formats only when it is nothing else, as Curio's own come first there
@@ -66,11 +68,6 @@ async function add() {
   pluginOpen.value = p.id
   await nextTick()
   document.querySelector('.s-exp-item.open')?.scrollIntoView({ block: 'nearest' })
-}
-// on a computer its folder stays where it is, and the app for Android has a copy of its own
-function remove(p) {
-  if (S.can.files) return pluginOp('remove', { id: p.id })
-  S.dialogs.confirm = { title: t('plugins.remove.title', { name: p.name }), body: t('plugins.remove.body'), okLabel: t('plugins.remove.ok'), ok: () => pluginOp('remove', { id: p.id }) }
 }
 function readAllAgain(p) {
   S.dialogs.confirm = { title: t('settings.plugins.rescan.title', { name: p.name }), body: t('settings.plugins.rescan.body'), okLabel: t('settings.plugins.rescan.ok'), ok: () => pluginOp('read-again', { id: p.id, kind: 'all' }) }
@@ -102,7 +99,9 @@ const refused = (p) => (p.enabled && !p.blocked && !p.waitingApproval ? PERMS.fi
   <div class="s-toolbar">
     <AppSegments v-model="pluginTab" :options="tabs" />
     <div class="s-actions">
-      <Button :label="S.can.files ? $t('settings.plugins.addFolder') : $t('settings.plugins.addZip')" severity="secondary" size="small" @click="add"><template #icon><AppIcon :name="S.can.files ? 'folder-plus' : 'file-zip'" :size="15" /></template></Button>
+      <Button v-if="S.can.files" :label="$t('settings.plugins.addFolder')" severity="secondary" size="small" aria-haspopup="menu" @click="addMenu.toggle($event)"><template #icon><AppIcon name="plus" :size="15" /></template></Button>
+      <Button v-else :label="$t('settings.plugins.addZip')" severity="secondary" size="small" @click="add('zip')"><template #icon><AppIcon name="file-zip" :size="15" /></template></Button>
+      <AppMenu ref="addMenu" :model="addingMenu(add)" />
       <Button v-if="S.can.files" severity="secondary" text size="small" v-tooltip.bottom="$t('settings.plugins.example')" :aria-label="$t('settings.plugins.example')" @click="S.dialogs.examplePlugin = { kind: 'window' }"><template #icon><AppIcon name="file-plus" :size="17" /></template></Button>
       <Button v-if="S.can.files" severity="secondary" text size="small" v-tooltip.bottom="$t('settings.plugins.reload')" :aria-label="$t('settings.plugins.reload')" @click="pluginOp('reload')"><template #icon><AppIcon name="refresh" :size="17" /></template></Button>
     </div>
@@ -133,7 +132,7 @@ const refused = (p) => (p.enabled && !p.blocked && !p.waitingApproval ? PERMS.fi
   <section v-else class="s-section">
     <div v-if="!pluginsOf(pluginTab).length" class="s-card s-empty">{{ $t('settings.plugins.none') }}</div>
     <div v-else class="s-exp-list">
-      <div v-for="p in pluginsOf(pluginTab)" :key="p.id" class="s-exp-item" :class="{ open: pluginOpen === p.id, off: !p.enabled || p.blocked }">
+      <div v-for="p in pluginsOf(pluginTab)" :key="p.id + p.dir" class="s-exp-item" :class="{ open: pluginOpen === p.id, off: !p.enabled || p.blocked }">
         <div class="s-exp-head" @click="pluginOpen = pluginOpen === p.id ? null : p.id">
           <AppIcon name="chevron-right" :size="15" class="s-exp-chev" />
           <span class="plug-icon"><AppIcon :name="p.icon || 'puzzle'" :size="18" /></span>
@@ -147,7 +146,7 @@ const refused = (p) => (p.enabled && !p.blocked && !p.waitingApproval ? PERMS.fi
             <span class="s-desc" :class="{ ellipsis: pluginOpen !== p.id }">{{ p.description }}</span>
           </div>
           <div class="s-ctrl" @click.stop>
-            <Button v-if="p.removable" severity="secondary" text size="small" v-tooltip.bottom="S.can.files ? $t('settings.plugins.remove') : $t('plugins.menu.remove')" :aria-label="S.can.files ? $t('settings.plugins.remove') : $t('plugins.menu.remove')" @click="remove(p)"><template #icon><AppIcon :name="S.can.files ? 'unlink' : 'trash'" :size="16" /></template></Button>
+            <Button v-if="p.removable" severity="secondary" text size="small" v-tooltip.bottom="p.unpacked ? $t('plugins.menu.remove') : $t('settings.plugins.remove')" :aria-label="p.unpacked ? $t('plugins.menu.remove') : $t('settings.plugins.remove')" @click="askRemove(p, () => pluginOp('remove', { id: p.id, dir: p.dir }))"><template #icon><AppIcon :name="p.unpacked ? 'trash' : 'unlink'" :size="16" /></template></Button>
             <AppIcon v-if="p.locked" name="lock" :size="15" class="faint" v-tooltip.bottom="$t('settings.plugins.builtIn')" />
             <ToggleSwitch v-else :modelValue="p.enabled && !p.blocked" :disabled="p.blocked" :aria-label="p.name" @update:modelValue="(v) => togglePlugin(p, v)" />
           </div>

@@ -100,7 +100,7 @@ calls! {
         Ok(())
     })?);
     plugin_list(f) Beside => json(plugins::list(f)?);
-    plugin_op(f, op: String, id: Option<String>, enabled: Option<bool>, granted: Option<Vec<String>>, ids: Option<Vec<i64>>, kind: Option<String>) Waiting => json(plugins::op(f, &op, id, enabled, granted, ids, kind)?);
+    plugin_op(f, op: String, id: Option<String>, enabled: Option<bool>, granted: Option<Vec<String>>, ids: Option<Vec<i64>>, kind: Option<String>, dir: Option<PathBuf>) Waiting => json(plugins::op(f, &op, id, enabled, granted, ids, kind, dir)?);
     plugin_settings_get(f, plugin: String) Beside => json(read_plugin_settings(&f.host.plugin_settings_dir(), &plugin));
     // the work plugins' pages do in the window (web/src/plugins/pageJobs.js): thumbnails, files to read and downloads
     page_jobs(f, limit: i64, skip: Option<Vec<i64>>) Beside => json(media::page_jobs(f, limit, &skip.unwrap_or_default())?);

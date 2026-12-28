@@ -17,7 +17,9 @@ Open **Settings › Plugins** to manage built-in format families, add external p
 
 ## Add plugins
 
-- **Add an external plugin folder**: Click **Add plugin** in **Settings › Plugins** and choose the plugin directory itself (it must contain `plugin.json` directly). Curio registers the path for every library and turns the plugin on with the permissions it asks for.
+- **From a ZIP file**: Click **Add plugin › From ZIP file** in **Settings › Plugins**. If the file has several plugins, choose which ones to add. Curio unpacks them into its app plugins folder, so the ZIP file isn't needed afterwards. To update a plugin, add its newer ZIP file: its settings, data and permissions stay. If the same plugin was added from a folder, that folder is unlinked.
+- **From a folder**: Click **Add plugin › From folder** and choose the plugin directory itself (it must contain `plugin.json` directly). Curio uses it where it is, which suits plugins in development.
+- **In every library**: Either way the plugin is on in every library, with the permissions it asks for.
 - **App-level & per-library folders**: Plugins can also be placed in Curio's app plugins folder (`%APPDATA%\Curio\plugins` on Windows, `~/.local/share/Curio/plugins` on Linux, `~/Library/Application Support/Curio/plugins` on macOS) or inside a library's `<Library>.curio/plugins/` folder, which has to be created when needed.
 - **On a phone**: The Android app adds plugins [from ZIP files](../libraries/android.md#plugins).
 - **Automatic cleanup**: When an externally added plugin folder is moved, renamed or deleted from disk, Curio removes its stale entry on open or reload.
@@ -53,5 +55,5 @@ After turning on a format plugin on an existing library:
 
 - **Reload**: Click the **Reload** icon in **Settings › Plugins** after editing `plugin.json`, HTML pages or scripts during development.
 - **Disable**: Turning a plugin off hides its widgets, views, formats and actions without deleting library data or saved plugin data.
-- **Remove plugin**: Externally added plugins show a **Remove plugin** button that unlinks the folder from Curio without deleting files on disk.
+- **Remove plugin**: A plugin added from a folder is only unlinked, and its files stay. One in the app plugins folder, such as a plugin from a ZIP file, is deleted. In both cases the files it keeps in Curio, such as downloaded models, are deleted.
 - **Retained data**: Private plugin data stays in SQLite while a plugin is disabled. To inspect or remove values extracted by a disabled plugin, click **Clean up** in **Settings › Fields** (or use the [Fields API](../../api/operations/field.md#field-cleanup)).

@@ -12,6 +12,8 @@ pub(crate) mod owner;
 #[cfg(any(feature = "desktop", feature = "server"))]
 pub(crate) mod page_work;
 pub(crate) mod pages;
+#[cfg(any(feature = "desktop", feature = "android"))]
+pub(crate) mod plugin_zip;
 pub(crate) mod plugins;
 pub(crate) mod reads;
 pub(crate) mod routes;

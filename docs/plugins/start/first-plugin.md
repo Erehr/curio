@@ -68,7 +68,7 @@ document.getElementById('list').replaceChildren(
 
 ## Load & enable
 
-1. In **Settings › Plugins**, click **Add plugin** and select the plugin directory (the folder containing `plugin.json`).
+1. In **Settings › Plugins**, click **Add plugin › From folder** and select the plugin directory (the folder containing `plugin.json`).
 2. Curio validates `plugin.json`, registers the folder path, enables the plugin for the current library and grants its declared `permissions`.
 3. Alternatively, place the plugin folder inside Curio's app plugins folder (`%APPDATA%\Curio\plugins` on Windows, `~/.local/share/Curio/plugins` on Linux, `~/Library/Application Support/Curio/plugins` on macOS) or inside `<Library>.curio/plugins/`, then click **Reload** and toggle it on.
 
