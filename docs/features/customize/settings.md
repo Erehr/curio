@@ -20,7 +20,7 @@ Open **Settings** with ++ctrl+comma++ or from the **Main menu**. Settings opens 
 | **Shortcuts** | Application | Search, record, clear and reset app, viewer, user action and plugin keyboard shortcuts with conflict detection. |
 | **Storage** | Per library | Indexed **Locations**, library paths and IDs, thumbnail cache location and limit, stray or pending **Files** and Eagle `.library` import. |
 | **Backup** | Per library | Manual and scheduled **Database backups**, restore list, retention count, backup folder and **Maintenance** (**Check integrity** and **Optimize**). |
-| **Auto-Import** | Per library | Auto-import toggle, watched folders with per-folder options, per-computer approval and ordered import rules. |
+| **Auto-Import** | Per library | Watched folders, each with its own switch and options, per-computer approval and ordered import rules. |
 | **Auto-Transfer** | Application | Rules that copy or move new assets [from one library to another](../libraries/auto-transfer.md) by themselves, **Run now** and assets that need a decision. |
 | **Grouped files** | Per library | **RAW + JPEG** display mode, built-in and plugin companion grouping rules, **Check**, **Group existing** and **Split all**. |
 | **Fields** | Per library | User-defined **Custom** fields, built-in and plugin metadata fields, indexing toggles, filter kinds, failure inspection, rescans and **Clean up**. |
