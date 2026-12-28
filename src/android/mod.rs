@@ -180,6 +180,7 @@ fn run() {
             phone::qr_read,
             shares::shared_list,
             shares::shared_send,
+            shares::shared_links,
             shares::shared_drop,
             shares::sending_state,
             shares::sending_op,

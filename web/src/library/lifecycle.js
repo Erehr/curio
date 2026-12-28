@@ -130,10 +130,10 @@ export async function countOf(query) {
   return r.count
 }
 
-/** Downloads, or links for web pages; the window says "Saved …" once each is in. */
-export function saveLinks(urls, folder) {
-  toast(t('library.savingLinks', { count: urls.length }), 'info', undefined, null, 'import')
-  return call('item.add.fromUrls', { urls, folders: folder != null ? [folder] : [] })
+/** Downloads, or links for web pages; the window says "Saved …" once each is in. `into`: another library than the open one, for the app for Android. */
+export function saveLinks(urls, folder, into = null) {
+  toast(into ? t('library.savingLinksTo', { count: urls.length, library: into.name }) : t('library.savingLinks', { count: urls.length }), 'doing', undefined, null, 'import')
+  return (into ? call('shared_links', { urls, library: into.path }) : call('item.add.fromUrls', { urls, folders: folder != null ? [folder] : [] }))
     .then((r) => {
       // addresses a plugin takes over went to it
       if (r?.handed?.length) toast(t('library.handed', { count: r.handed.length }), 'info', undefined, null, 'import')

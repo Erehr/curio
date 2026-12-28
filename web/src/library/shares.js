@@ -45,21 +45,23 @@ export function shareLater() {
 }
 export const dropShare = () => run('shared_drop', { id: S.dialogs.share.id }).then(goOn, () => {})
 
-export async function saveShared({ text, folder }) {
-  if (await saveLinks(linksIn(text), folder)) await dropShare()
+const isOpen = (library) => library.current && S.libOpen
+/** Saves the links in one of S.libraries. */
+export async function saveShared({ text, folder }, library) {
+  if (await saveLinks(linksIn(text), folder, isOpen(library) ? null : library)) await dropShare()
 }
 
 // a computer that sleeps isn't waited for; the shell then goes by the library's settings
 const PLAN_MS = 3000
 /** Hands the files over to the app's shell, which sends them on its own; `library` is one of S.libraries. */
 export async function sendShared({ id, files, folder }, library) {
-  const into = library.current && S.libOpen ? folder : null
+  const into = isOpen(library) ? folder : null
   const send = (onClash) => run('shared_send', { id, library: library.path, folder: into, opened: into == null ? null : openedAs(), onClash }).then(() => {
     if (into != null) remember('folders', into)
     goOn()
   }, () => {})
   // nobody can be asked once the files are on their way
-  const plan = library.current && S.libOpen ? await Promise.race([call('upload_plan', { files: files.map(({ name, size }) => ({ name, size, path: [] })), folder: into }).catch(() => null), new Promise((ok) => setTimeout(ok, PLAN_MS))]) : null
+  const plan = isOpen(library) ? await Promise.race([call('upload_plan', { files: files.map(({ name, size }) => ({ name, size, path: [] })), folder: into }).catch(() => null), new Promise((ok) => setTimeout(ok, PLAN_MS))]) : null
   if (plan?.policy !== 'ask' || !plan.taken.length) return send(null)
   await new Promise((ok) => askClash(plan.taken.length, plan.taken.map(([i]) => files[i].name), into, (v) => send(v).then(ok), ok))
 }

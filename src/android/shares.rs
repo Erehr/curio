@@ -6,7 +6,9 @@ use std::time::Duration;
 use serde_json::{json, Value};
 use tauri::Emitter;
 
+use crate::android::api::Front;
 use crate::android::{phone, R};
+use crate::core::api::{self, ApiResult, Caller};
 use crate::core::config::load_config;
 use crate::core::remote::client;
 use crate::core::remote::here::HERE;
@@ -45,6 +47,13 @@ pub(super) async fn shared_send(app: tauri::AppHandle, id: String, library: Path
     go_on_later(&app);
     phone::tell(&app, "notices", json!({}));
     Ok(())
+}
+
+/// Has links saved in a library that needn't be the open one, as programs do through the API.
+#[tauri::command]
+pub(super) async fn shared_links(urls: Vec<String>, library: PathBuf) -> ApiResult {
+    let saved = tauri::async_runtime::spawn_blocking(move || api::handle(&Front::default(), &Caller::window(), "item.add.fromUrls", json!({"library": library, "urls": urls, "wait": false})));
+    saved.await.unwrap_or_else(|e| Err(e.to_string().into()))
 }
 
 #[tauri::command]

@@ -10,7 +10,7 @@ import LibraryName from './LibraryName.vue'
 import { fmtSize } from './itemSelectors.js'
 import { dropShare, linksIn, saveShared, sendShared, shareLater } from './shares.js'
 
-// Where files or a link another app gave go. The files need no connection: the app's shell sends them once the computer is there.
+// Where files or a link another app gave go. The files need no connection: the app's shell sends them once the computer is there. Links do, and are kept until they were saved.
 const share = S.dialogs.share
 const links = linksIn(share.text)
 const files = share.files
@@ -19,7 +19,7 @@ const more = files.length - NAMED
 const libraries = computed(() => S.libraries.filter((l) => l.exists).sort((a, b) => b.current - a.current))
 const library = computed(() => libraries.value.find((l) => l.path === share.library) || libraries.value[0])
 // only the open library's folders are known here
-const here = computed(() => S.libOpen && (!files.length || library.value?.current))
+const here = computed(() => S.libOpen && library.value?.current)
 const folder = computed(() => (here.value ? S.sidebar.folders.find((f) => f.id === share.folder) : null))
 const busy = ref(false)
 
@@ -32,7 +32,7 @@ const pickFolder = (e) => openPicker('folders', e, { ids: [], byId: true, value:
 async function add() {
   busy.value = true
   const what = { ...share, folder: folder.value?.id ?? null }
-  await (files.length ? sendShared(what, library.value) : saveShared(what))
+  await (files.length ? sendShared(what, library.value) : saveShared(what, library.value))
   busy.value = false
 }
 </script>
@@ -45,7 +45,7 @@ async function add() {
       <div v-for="l in files.length ? [] : links.slice(0, NAMED)" :key="l" class="link">{{ l }}</div>
     </div>
 
-    <template v-if="files.length && library">
+    <template v-if="library">
       <div class="label">{{ $t('sidebar.library') }}</div>
       <Select v-if="libraries.length > 1" :modelValue="library.path" :options="libraries" optionLabel="name" optionValue="path" fluid :aria-label="$t('sidebar.library')" @update:modelValue="(v) => (share.library = v)">
         <template #value><LibraryName :library="library" /></template>
@@ -61,12 +61,12 @@ async function add() {
         <Button v-if="folder" severity="secondary" text :aria-label="$t('library.share.clearFolder')" @click="share.folder = null"><template #icon><AppIcon name="x" :size="17" /></template></Button>
       </div>
     </template>
-    <p v-else class="faint about">{{ !files.length ? $t('library.share.openFirst') : library ? $t('library.share.topLevel') : $t('library.share.addFirst') }}</p>
+    <p v-else class="faint about">{{ library ? $t('library.share.topLevel') : $t('library.share.addFirst') }}</p>
 
     <div class="row foot">
       <span class="grow" />
-      <Button v-if="files.length && !library" :label="$t('library.network.add')" @click="S.dialogs.network = true" />
-      <Button v-else :label="files.length ? $t('library.share.add') : $t('common.save')" :disabled="busy || (!files.length && !S.libOpen)" @click="add" />
+      <Button v-if="!library" :label="$t('library.network.add')" @click="S.dialogs.network = true" />
+      <Button v-else :label="files.length ? $t('library.share.add') : $t('common.save')" :disabled="busy" @click="add" />
       <Button :label="files.length ? $t('library.share.dont') : $t('library.share.dontSave')" severity="secondary" :disabled="busy" @click="dropShare" />
     </div>
   </Dialog>

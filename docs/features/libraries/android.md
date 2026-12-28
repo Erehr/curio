@@ -147,13 +147,13 @@ A move removes the original once the transfer is verified. With **Full** access 
 
 1. Choose **Share** in a gallery, browser or file manager, then **Curio**.
 2. Choose the library, on the phone or on a computer, and a folder if that library is open.
-3. Choose **Add**.
+3. Choose **Add**, or **Save** for a link.
 
 The app copies the files first, so the other app can be closed and the originals changed or deleted. They need as much free space on the phone until they are sent.
 
 A notice shows the progress. If the computer is off or the phone isn't at home, the files wait and go on by themselves, also after the app was closed or the phone was restarted. Android decides when an app may work in the background, which can take some minutes, longer while battery saver is on. Opening the app goes on at once.
 
-A shared link is saved as a link in the open library.
+A shared link needs a connection to the library's computer, which then saves it: a web page as a link, a direct address as a file and a video or gallery with a [downloader plugin](../customize/plugins.md) that is on there. While the computer can't be reached, Curio keeps the link and asks again.
 
 ## Open in other apps
 
