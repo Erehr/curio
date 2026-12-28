@@ -393,7 +393,8 @@ fn import_job(c: &Ctx, wait: Duration, place: Placing, req: Option<crate::core::
             }
             let made = f(db, ctx, &lp, style, place.first());
             let ids: Vec<AssetId> = made.items.iter().map(|m| m.0).collect();
-            let (answer, mut changed) = settle(db, ctx, &place, &made, how, before)?;
+            // the reader tells of the pages it adds itself
+            let (answer, mut changed) = settle(db, ctx, &place, &made, how, how != "window", before)?;
             if outside {
                 let piece = piece_of(db, &place, &made, &answer);
                 if let Some(n) = crate::core::import::notices::of_rest(ctx.paths.root.clone(), &[(piece, None)]) {
@@ -422,11 +423,13 @@ fn import_job(c: &Ctx, wait: Duration, place: Placing, req: Option<crate::core::
     }
 }
 
-/// Places what an import made and tells the window: the call's answer, and the change to publish.
-fn settle(db: &mut Db, ctx: &LibCtx, place: &Placing, made: &Made, how: &'static str, before: (i64, i64)) -> DbResult<(ApiResult, Changed)> {
+/// Places what an import made, with a notice of it if `tell`: the call's answer, and the change to publish.
+fn settle(db: &mut Db, ctx: &LibCtx, place: &Placing, made: &Made, how: &'static str, tell: bool, before: (i64, i64)) -> DbResult<(ApiResult, Changed)> {
     let ids: Vec<AssetId> = made.items.iter().map(|m| m.0).collect();
     let placed = db.tx(|db| place.apply(db, &ids));
-    saved(ctx, &made.items.iter().map(|m| m.1.clone()).collect::<Vec<_>>());
+    if tell {
+        saved(ctx, &made.items.iter().map(|m| m.1.clone()).collect::<Vec<_>>());
+    }
     let one = |id: AssetId| uids(db, &[id]).ok().and_then(|u| u.into_iter().next());
     let dups: Vec<Value> = made.dups.iter().filter_map(|(id, of)| Some(match id { Some(i) => json!({"id": one(*i)?, "of": one(*of)?}), None => json!({"of": one(*of)?, "skipped": true}) })).collect();
     let answer = match (ids.is_empty() && !made.errors.is_empty(), placed) {
@@ -459,7 +462,7 @@ fn finalize_download_import(db: &mut Db, ctx: &LibCtx, rec: &downloads::Record, 
     for e in made.errors.iter_mut().filter(|e| !e.starts_with(url)) {
         *e = format!("{url}: {e}");
     }
-    let (answer, mut changed) = match settle(db, ctx, place, &made, how, before) {
+    let (answer, mut changed) = match settle(db, ctx, place, &made, how, true, before) {
         Ok(x) => x,
         Err(e) => return (json!({"ids": [], "errors": [if e.starts_with(url) { e } else { format!("{url}: {e}") }]}), Changed::default()),
     };
