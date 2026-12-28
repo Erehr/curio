@@ -8,7 +8,7 @@ export const LAYOUT_V = 12
 
 export const PANEL_KEYS = ['library', 'inspector', 'libraryWidth', 'inspectorWidth', 'inspectorHeight', 'libraryCompact', 'libraryDock', 'inspectorDock', 'inspectorCompact', 'merged', 'mergeMode', 'splitRatio', 'filterbar', 'dockLayout', 'dockColumns', 'dockItemWidth']
 /** What a layout holds; every other key of `L()` is the shared view. */
-export const ARRANGE_KEYS = [...PANEL_KEYS, 'zones', 'screens', 'zonesV']
+export const ARRANGE_KEYS = [...PANEL_KEYS, 'zones', 'screens', 'zonesV', 'viewsOffered']
 const ARRANGE_SET = new Set(ARRANGE_KEYS)
 export const isArrangeKey = (k) => ARRANGE_SET.has(k)
 

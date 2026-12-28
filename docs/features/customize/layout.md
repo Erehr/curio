@@ -59,6 +59,7 @@ Use layout parts from the **Edit layout** palette to align controls and pin side
 ## Plugin widgets
 
 - **Custom fields & plugins**: Every custom field, plugin sidebar or Inspector widget, user action and plugin window button appears in the **Edit layout** palette.
+- **Plugin views**: A new plugin's views, such as a map, are placed in the **Library** sidebar after the built-in ones. One removed there doesn't come back by itself.
 - **Viewer toolbars**: Switch to a viewer screen (such as **Image**, **Fonts**, **Reader** or **3D models**) in **Edit layout** to rearrange built-in viewer controls alongside plugin toolbar controls.
 
 ## Reset

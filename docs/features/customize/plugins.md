@@ -35,7 +35,7 @@ Open **Settings › Plugins** to manage built-in format families, add external p
 Enabled plugins add their features to the matching areas of Curio:
 
 - **Widgets**: Appear in the Inspector or Library sidebar for matching asset types and extensions. Move or pin them in **Edit layout**.
-- **Views**: Appear in the Library sidebar alongside built-in views and Tag manager.
+- **Views**: Appear in the Library sidebar alongside built-in views and Tag manager. Move or remove them in **Edit layout**.
 - **Windows & actions**: Open from the **Plugins** menu, the **Item menu**, the toolbar or their shortcuts in **Settings › Shortcuts**.
 
 ## Conflicts & tools

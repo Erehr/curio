@@ -1,7 +1,7 @@
 // Which layout the window shows: its screen, the zones of that screen's arrangement, and the folder view's own.
 import { computed, reactive, ref } from 'vue'
 import { isBuiltinLayout, DEFAULT_FOR, LAYOUT_V, BUILTIN_LAYOUTS, defaultArrangement, isArrangeKey, phoneArrangement } from './layouts.js'
-import { screenKey, PIN_BOTTOM, pluginToolbar, screenDefaults, QUICK, PIN_TOP, placePart, itemInspector, ITEM_SCREENS, defaultZones, isItemScreen } from './widgets.js'
+import { baseOf, screenKey, viewKey, PIN_BOTTOM, pluginToolbar, screenDefaults, QUICK, PIN_TOP, placePart, itemInspector, ITEM_SCREENS, defaultZones, isItemScreen } from './widgets.js'
 import { kindOf } from '../formats/index.js'
 import { S, isMainWindow } from '../app/state.js'
 import { viewerFile } from '../viewer/session.js'
@@ -297,10 +297,10 @@ function selectionScreens() {
   return kinds.size ? [...kinds] : ['image']
 }
 
-/** View plugins' pages not placed anywhere sit with the library's own views, after the last of them. */
+/** View plugins' pages this layout hasn't had yet sit with the library's own views, after the last of them. Changing the layout makes them a part of it (`editZones`), so one removed there stays away. */
 function withViews(zones) {
-  const placed = new Set(Object.values(zones).flat())
-  const views = (S.contrib.views || []).map((v) => `view:${v.plugin}/${v.id}`).filter((k) => !placed.has(k))
+  const had = new Set([...Object.values(zones).flat().map(baseOf), ...(arrangement(currentAspect()).viewsOffered || [])])
+  const views = (S.contrib.views || []).map(viewKey).filter((k) => !had.has(k))
   if (!views.length || !zones.library) return zones
   const lib = zones.library
   const at = Math.max(...QUICK.map((q) => lib.indexOf(q)))
@@ -308,10 +308,7 @@ function withViews(zones) {
   return { ...zones, library: [...lib.slice(0, i), ...views, ...lib.slice(i)] }
 }
 
-const screenZones = computed(() => {
-  const z = zonesOf(currentScreen())
-  return S.customize ? z : withViews(z)
-})
+const screenZones = computed(() => withViews(zonesOf(currentScreen())))
 
 /** The widgets to show now. Items selected in the grid get the Inspector of their kind's screen, as an open one does; items of several kinds, the widgets those screens share. */
 const mergedZones = computed(() => {
@@ -333,6 +330,9 @@ export const activeZone = (name) => mergedZones.value[name] || []
 export function editZones() {
   const screen = currentScreen()
   const main = mainZones()
+  const layout = arrangement(currentAspect())
+  Object.assign(main, withViews(main))
+  layout.viewsOffered = [...new Set([...(layout.viewsOffered || []), ...(S.contrib.views || []).map(viewKey)])]
   if (screen === 'main') return main
   const store = screenStore()
   if (!store[screen]) store[screen] = screenOnly(main, JSON.parse(JSON.stringify(defaultsOf(screen))))
@@ -374,8 +374,12 @@ export function dockSide() {
 
 export function resetZones() {
   const screen = currentScreen()
+  const layout = arrangement(currentAspect())
   if (screen !== 'main') delete screenStore()[screen]
-  else arrangement(currentAspect()).zones = defaultZones()
+  else {
+    layout.zones = defaultZones()
+    delete layout.viewsOffered
+  }
   saveUi()
 }
 
