@@ -184,10 +184,6 @@ pub(crate) fn call(host: &dyn Host, caller: &Caller, library: &Path, op: &str, m
     }
     let adds = op.starts_with("item.add.");
     if adds {
-        // the browser's sign-ins stay on this computer
-        for private in ["cookies", "cookieJar"] {
-            args.as_object_mut().map(|a| a.remove(private));
-        }
         // names the add there too, where it is asked for again when an answer gets lost
         if args["requestId"].as_str().is_none_or(|id| id.trim().is_empty()) {
             args["requestId"] = json!(uuid::Uuid::new_v4().to_string());

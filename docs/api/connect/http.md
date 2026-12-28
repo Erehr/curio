@@ -36,7 +36,7 @@ Browsers and Curio on [other devices](../../features/libraries/sharing.md) use a
 
 Curio passes items on to the libraries of other computers in its list, also when it has no library of its own. [`library.list`](../operations/libraries.md#library-list) with `network: true` gives their ids. As `library` these operations take one:
 
-- `item.add.fromUrls`, `item.add.fromBytes` and `item.add.bookmark` add items there. Curio on that computer downloads the addresses, with its own downloader plugins. `cookies` and `cookieJar` are left out, so send a file behind a sign-in with `item.add.fromBytes`.
+- `item.add.fromUrls`, `item.add.fromBytes` and `item.add.bookmark` add items there. Curio on that computer downloads the addresses, with its own downloader plugins. `cookies` and `cookieJar` go with them, encrypted, and aren't stored there either.
 - `folder.list`, `folder.recent`, `folder.create`, `tag.list`, `tagGroup.list` and `field.list` show where items can go.
 - `item.getMany`, `item.update`, `item.addTags`, `item.addToFolders` and `item.setThumbnail` complete an item the library had already. Items come without `path`.
 
