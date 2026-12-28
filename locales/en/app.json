@@ -3579,10 +3579,10 @@
         "format": "Formats"
       },
       "kinds": {
-        "window": "window",
-        "view": "view",
+        "window": "Window",
+        "view": "View",
         "widget": "Inspector widget",
-        "action": "actions"
+        "action": "Actions"
       },
       "pinned": "Pinned",
       "recent": "Recent",

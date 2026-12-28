@@ -137,7 +137,8 @@ defineExpose({ show, toggle: (e) => (pop.value?.visible ? pop.value.hide() : sho
         <div v-if="!sections.length" class="faint pm-none">{{ mine.length ? $t('plugins.menu.noMatches') : $t('plugins.menu.none') }}</div>
       </div>
       <div v-if="S.can.manage" class="pm-foot">
-        <button class="pm-link" @click="S.can.files ? addMenu.toggle($event) : add('zip')"><AppIcon :name="S.can.files ? 'plus' : 'file-zip'" :size="16" /> {{ $t('plugins.menu.addFolder') }}</button>
+        <button v-if="S.can.files" class="pm-link" aria-haspopup="menu" @pointerenter="$event.pointerType !== 'touch' && addMenu.hoverAt($event.currentTarget)" @pointerleave="addMenu.leave()" @click="addMenu.hoverAt($event.currentTarget, true)"><AppIcon name="plus" :size="16" /> {{ $t('plugins.menu.addFolder') }} <AppIcon name="chevron-right" :size="15" class="pm-arrow" /></button>
+        <button v-else class="pm-link" @click="add('zip')"><AppIcon name="file-zip" :size="16" /> {{ $t('plugins.menu.addFolder') }}</button>
         <button v-if="S.can.files" class="pm-link" @click="createExample"><AppIcon name="sparkles" :size="16" /> {{ $t('plugins.menu.example') }}</button>
         <button class="pm-link" @click="pop.hide(); openPrefs('plugins')"><AppIcon name="settings" :size="16" /> {{ $t('plugins.menu.manage') }}</button>
       </div>
@@ -168,4 +169,5 @@ defineExpose({ show, toggle: (e) => (pop.value?.visible ? pop.value.hide() : sho
 .pm-link { display: flex; align-items: center; gap: calc(0.63rem * var(--g)); height: round(2.24rem, 1px); padding: 0 calc(0.56rem * var(--g)); border: 0; border-radius: calc(6px * var(--r)); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .pm-link .ico { color: var(--text-muted); }
 .pm-link:hover { background: var(--hover); }
+.pm-link .pm-arrow { margin-left: auto; margin-right: -0.14rem; }
 </style>
