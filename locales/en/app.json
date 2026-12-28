@@ -633,8 +633,8 @@
         "dragZoom": "Right-click drag to zoom"
       },
       "sides": {
-        "title": "Click picture sides to navigate",
-        "hint": "A click or tap on the left or right side of a picture goes to the previous or next item."
+        "title": "Click sides to navigate",
+        "hint": "A click or tap on the left or right side of a picture goes to the previous or next item, and in a comic, PDF or book it turns the page."
       },
       "sideButtons": {
         "title": "Mouse side buttons",

@@ -605,10 +605,10 @@ export class Surface {
     requestAnimationFrame(draw)
   }
 
-  /** The side `clientX` is on, where a click turns a page: -1, 1, or 0 for neither. */
+  /** The side `clientX` is on, where a click turns a page (Settings › Controls): -1, 1, or 0 for neither. */
   sideAt(clientX) {
     const r = this.view.getBoundingClientRect()
-    return this.opts.continuous ? 0 : sideOf(clientX - r.left, r.width)
+    return !S.ui.sideClicks || this.opts.continuous ? 0 : sideOf(clientX - r.left, r.width)
   }
 
   wheel(e) {

@@ -413,9 +413,9 @@ export class Books {
     })
   }
 
-  /** A click `x` px from the view's left edge: on either side, paged, it turns the page. */
+  /** A click `x` px from the view's left edge: on either side, paged, it turns the page (Settings › Controls). */
   edgeClick(x) {
-    if (!this.free || !this.view || this.view_().flow === 'scrolled') return
+    if (!S.ui.sideClicks || !this.free || !this.view || this.view_().flow === 'scrolled') return
     const side = sideOf(x, this.host.clientWidth)
     if (side < 0) this.view.goLeft()
     else if (side) this.view.goRight()
