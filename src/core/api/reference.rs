@@ -11,6 +11,9 @@ use super::{registry, CallerKind, Op, Target};
 pub const TYPES: &str = r#"/** The call was done; nothing more to tell. */
 type Done = { success: true };
 
+/** The change was made. `skippedFields` names the fields left out of it because they aren't indexed. */
+type Updated = { success: true; skippedFields?: string[] };
+
 /** An entry of this computer's library list. */
 interface Library {
   /** Stable across renames and moves; null until the library was first open in Curio 0.7 or later. */
@@ -108,8 +111,8 @@ interface Page<T> {
   items: T[];
 }
 
-/** New items, or `queued` when adding them took longer than the call waits. */
-type Added = { success: true; ids: string[]; errors: string[]; refused?: string[]; handed?: { url: string; plugin: string; handler: string }[] } | { success: true; queued: true; errors?: string[]; refused?: string[]; handed?: { url: string; plugin: string; handler: string }[] };
+/** New items, or `queued` when adding them took longer than the call waits. `skippedFields` names the fields whose values were left out because they aren't indexed. */
+type Added = { success: true; ids: string[]; errors: string[]; refused?: string[]; handed?: { url: string; plugin: string; handler: string }[]; skippedFields?: string[] } | { success: true; queued: true; errors?: string[]; refused?: string[]; handed?: { url: string; plugin: string; handler: string }[]; skippedFields?: string[] };
 
 interface Folder {
   id: number;

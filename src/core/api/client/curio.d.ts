@@ -61,6 +61,9 @@ declare namespace Curio {
   /** The call was done; nothing more to tell. */
   type Done = { success: true };
 
+  /** The change was made. `skippedFields` names the fields left out of it because they aren't indexed. */
+  type Updated = { success: true; skippedFields?: string[] };
+
   /** An entry of this computer's library list. */
   interface Library {
     /** Stable across renames and moves; null until the library was first open in Curio 0.7 or later. */
@@ -158,8 +161,8 @@ declare namespace Curio {
     items: T[];
   }
 
-  /** New items, or `queued` when adding them took longer than the call waits. */
-  type Added = { success: true; ids: string[]; errors: string[]; refused?: string[]; handed?: { url: string; plugin: string; handler: string }[] } | { success: true; queued: true; errors?: string[]; refused?: string[]; handed?: { url: string; plugin: string; handler: string }[] };
+  /** New items, or `queued` when adding them took longer than the call waits. `skippedFields` names the fields whose values were left out because they aren't indexed. */
+  type Added = { success: true; ids: string[]; errors: string[]; refused?: string[]; handed?: { url: string; plugin: string; handler: string }[]; skippedFields?: string[] } | { success: true; queued: true; errors?: string[]; refused?: string[]; handed?: { url: string; plugin: string; handler: string }[]; skippedFields?: string[] };
 
   interface Folder {
     id: number;
@@ -2321,7 +2324,7 @@ declare namespace Curio {
       /** Several items with their custom fields. Needs metadata.read. Takes library. */
       getMany(params: ItemGetManyParams): Promise<ItemWithFields[]>;
       /** Change items' names, notes, source addresses, ratings or custom fields. Needs metadata.write. Takes library. */
-      update(params?: ItemUpdateParams): Promise<Done>;
+      update(params?: ItemUpdateParams): Promise<Updated>;
       /** Give several items names of their own in one change. Needs metadata.write. Takes library. */
       rename(params: ItemRenameParams): Promise<Done>;
       /** Add tags to items; new tag names are created. Needs metadata.write. Takes library. */
@@ -2394,7 +2397,7 @@ declare namespace Curio {
       reveal(params: ItemRevealParams): Promise<Done>;
       add: {
         /** Add files or folders from this computer, copied into the library, a folder as a library folder with its subfolders; without `copy` a folder becomes a location instead, and a file already in a location is that location's item. Needs files.outside too, unless a run of the plugin's own made the files. Needs files.write. Takes library. */
-        fromPaths(params: ItemAddFromPathsParams): Promise<{ success: true; queued: true } | { success: true; ids: string[]; errors?: string[] }>;
+        fromPaths(params: ItemAddFromPathsParams): Promise<{ success: true; queued: true; skippedFields?: string[] } | { success: true; ids: string[]; errors?: string[]; skippedFields?: string[] }>;
         /** Download images and files into the library; web pages and videos are saved as links. Curio downloads only from the internet, not from this computer or its network. Needs files.write. Takes library. */
         fromUrls(params: ItemAddFromUrlsParams): Promise<Added>;
         /** Add a file sent in the call, as base64. Needs files.write. Takes library. */

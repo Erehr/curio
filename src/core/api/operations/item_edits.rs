@@ -89,8 +89,23 @@ pub(super) fn check_plugin_fields(c: &Ctx, fields: Option<&serde_json::Map<Strin
     Ok(())
 }
 
+/// The fields given a value though they aren't indexed: those values are left out, and the answer names them.
+pub(super) fn skipped_fields(c: &Ctx, fields: Option<&serde_json::Map<String, Value>>) -> Result<Vec<String>, ApiError> {
+    let Some(map) = fields.filter(|m| !m.is_empty()) else { return Ok(vec![]) };
+    let cat = read(c.host, |db| Ok(db.field_catalog()))?;
+    Ok(map.keys().filter(|k| cat.custom(k).is_some_and(|f| !f.indexed)).cloned().collect())
+}
+
+pub(super) fn naming_skipped(mut answer: Value, skipped: Vec<String>) -> Value {
+    if !skipped.is_empty() {
+        answer["skippedFields"] = json!(skipped);
+    }
+    answer
+}
+
 pub(super) fn item_update(c: &Ctx, p: UpdateParams) -> ApiResult {
     check_plugin_fields(c, p.fields.as_ref())?;
+    let skipped = skipped_fields(c, p.fields.as_ref())?;
     let ids = items_of(c, &either(p.id, p.ids)?)?;
     write(c, move |db| {
         if let Some(n) = &p.name {
@@ -112,12 +127,11 @@ pub(super) fn item_update(c: &Ctx, p: UpdateParams) -> ApiResult {
         if let Some(v) = p.explicit {
             edits::set_explicit(db, &ids, v)?;
         }
-        for (k, v) in p.fields.iter().flatten() {
-            edits::set_field(db, &ids, k, v)?;
-        }
+        edits::set_fields(db, &ids, p.fields.as_ref())?;
         let c = Changed::items(&ids);
         Ok(if p.favorite.is_some() { c.with(Parts::SIDEBAR) } else { c })
     })
+    .map(|answer| naming_skipped(answer, skipped))
 }
 
 #[derive(Deserialize, JsonSchema)]

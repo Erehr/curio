@@ -14,7 +14,7 @@ use crate::core::said::Said;
 use crate::core::library::edits::{self};
 use crate::core::store::{OnClash, SuffixStyle};
 use crate::core::import::downloads;
-use crate::core::api::operations::item_edits::{new_type, writable};
+use crate::core::api::operations::item_edits::{check_plugin_fields, naming_skipped, new_type, skipped_fields, writable};
 use crate::core::api::operations::job_for;
 use crate::core::api::operations::no_file;
 use crate::core::api::operations::not_found;
@@ -94,10 +94,7 @@ impl Placing {
         if let Some(v) = self.explicit {
             edits::set_explicit(db, ids, v)?;
         }
-        for (k, v) in self.fields.iter().flatten() {
-            edits::set_field(db, ids, k, v)?;
-        }
-        Ok(())
+        edits::set_fields(db, ids, self.fields.as_ref())
     }
 
     /// For a URL handler's program, which adds the items itself.
@@ -143,12 +140,12 @@ pub(super) fn item_add_from_paths(c: &Ctx, p: PathsParams) -> ApiResult {
         return Err(bad("No paths given"));
     }
     may_name(c, &p.paths)?;
-    once(c, p.place.request_id.clone(), |req| add_paths_once(c, p, req))
+    once(c, p.place.request_id.clone(), skipped_fields(c, p.place.fields.as_ref())?, |req| add_paths_once(c, p, req))
 }
 
 /// Internal import of a file Curio created itself (e.g. `archive.create`), bypassing `files.outside`.
 pub(super) fn add_paths_trusted(c: &Ctx, p: PathsParams) -> ApiResult {
-    once(c, p.place.request_id.clone(), |req| add_paths_once(c, p, req))
+    once(c, p.place.request_id.clone(), skipped_fields(c, p.place.fields.as_ref())?, |req| add_paths_once(c, p, req))
 }
 
 fn add_paths_once(c: &Ctx, p: PathsParams, req: Option<crate::core::api::requests::Request>) -> ApiResult {
@@ -157,7 +154,7 @@ fn add_paths_once(c: &Ctx, p: PathsParams, req: Option<crate::core::api::request
         None => OnClash::Keep,
     };
     folders_exist(c, &p.place.folders)?;
-    crate::core::api::operations::item_edits::check_plugin_fields(c, p.place.fields.as_ref())?;
+    check_plugin_fields(c, p.place.fields.as_ref())?;
     check_values(c, p.place.fields.as_ref())?;
     let mut paths: Vec<PathBuf> = p.paths.iter().map(PathBuf::from).collect();
     // what was moved in before this add was cut short is no longer there
@@ -264,10 +261,10 @@ fn check_values(c: &Ctx, fields: Option<&serde_json::Map<String, Value>>) -> Res
     let cat = read(c.host, |db| Ok(db.field_catalog()))?;
     for (k, v) in map.iter().filter(|(_, v)| !v.is_null()) {
         let f = cat.custom(k).ok_or_else(|| bad(format!("unknown field {k}")))?;
-        if !f.indexed {
-            return Err(bad(crate::core::db::not_indexed(&f.key)));
+        // left out as it is saved, so its value doesn't matter
+        if f.indexed {
+            crate::core::db::fields::typed_values(f, &crate::core::plugins::run::json_to_raw(v)).map_err(bad)?;
         }
-        crate::core::db::fields::typed_values(f, &crate::core::plugins::run::json_to_raw(v)).map_err(bad)?;
     }
     Ok(())
 }
@@ -362,23 +359,23 @@ fn on_duplicate(v: Option<&str>) -> Result<edits::OnDuplicate, ApiError> {
     }
 }
 
-/// An add named by `requestId` runs once: a repeat gets the first one's answer.
-fn once(c: &Ctx, request_id: Option<String>, f: impl FnOnce(Option<crate::core::api::requests::Request>) -> ApiResult) -> ApiResult {
+/// An add named by `requestId` runs once: a repeat gets the first one's answer. Each answer names the fields `skipped`.
+fn once(c: &Ctx, request_id: Option<String>, skipped: Vec<String>, f: impl FnOnce(Option<crate::core::api::requests::Request>) -> ApiResult) -> ApiResult {
     let req = match crate::core::api::requests::begin(c, request_id.as_deref())? {
-        crate::core::api::requests::Begun::Repeat(v) => return Ok(v),
+        crate::core::api::requests::Begun::Repeat(v) => return Ok(naming_skipped(v, skipped)),
         crate::core::api::requests::Begun::Fresh(r) => r,
     };
     let out = f(req.clone());
     if let Some(r) = &req {
         r.finish(&out);
     }
-    out
+    out.map(|answer| naming_skipped(answer, skipped))
 }
 
 /// Imports on the scanner thread; the answer is kept for `req` once the job ends, however long the call waited.
 fn import_job(c: &Ctx, wait: Duration, place: Placing, req: Option<crate::core::api::requests::Request>, f: impl FnOnce(&mut Db, &LibCtx, &crate::core::library::paths::LibraryPaths, crate::core::store::SuffixStyle, Option<i64>) -> Made + Send + 'static) -> ApiResult {
     folders_exist(c, &place.folders)?;
-    crate::core::api::operations::item_edits::check_plugin_fields(c, place.fields.as_ref())?;
+    check_plugin_fields(c, place.fields.as_ref())?;
     check_values(c, place.fields.as_ref())?;
     let (tx, rx) = crossbeam_channel::bounded(1);
     let how = how(c);
@@ -665,7 +662,7 @@ pub(super) fn item_add_from_urls(c: &Ctx, p: UrlsParams) -> ApiResult {
         return Err(bad("No addresses given"));
     }
     on_duplicate(p.on_duplicate.as_deref())?;
-    once(c, p.place.request_id.clone(), |req| add_urls_once(c, p, req))
+    once(c, p.place.request_id.clone(), skipped_fields(c, p.place.fields.as_ref())?, |req| add_urls_once(c, p, req))
 }
 
 fn add_urls_once(c: &Ctx, p: UrlsParams, req: Option<crate::core::api::requests::Request>) -> ApiResult {
@@ -772,7 +769,8 @@ fn add_urls_once(c: &Ctx, p: UrlsParams, req: Option<crate::core::api::requests:
         return Ok(json!({ "success": true, "ids": [], "errors": why, "refused": refused, "handed": handed }));
     }
     folders_exist(c, &p.place.folders)?;
-    crate::core::api::operations::item_edits::check_plugin_fields(c, p.place.fields.as_ref())?;
+    check_plugin_fields(c, p.place.fields.as_ref())?;
+    check_values(c, p.place.fields.as_ref())?;
     let (place, how) = (p.place.json(), how(c));
     let on_duplicate = p.on_duplicate.unwrap_or_else(|| "keep".into());
     let has_plugin_dl = entries.iter().any(|(_, d)| d.is_some());
@@ -848,7 +846,7 @@ pub(super) fn item_add_from_bytes(c: &Ctx, p: BytesParams) -> ApiResult {
         return Err(bad("`name` needs the file's extension, e.g. sunset.jpg"));
     }
     let dup = on_duplicate(p.on_duplicate.as_deref())?;
-    once(c, p.place.request_id.clone(), |req| add_bytes_once(c, p, dup, req))
+    once(c, p.place.request_id.clone(), skipped_fields(c, p.place.fields.as_ref())?, |req| add_bytes_once(c, p, dup, req))
 }
 
 fn add_bytes_once(c: &Ctx, p: BytesParams, dup: edits::OnDuplicate, req: Option<crate::core::api::requests::Request>) -> ApiResult {
@@ -907,7 +905,7 @@ pub(super) struct BookmarkParams {
 
 pub(super) fn item_add_bookmark(c: &Ctx, p: BookmarkParams) -> ApiResult {
     let thumb = parse_thumbnail(p.thumbnail.as_deref())?;
-    once(c, p.place.request_id.clone(), |req| {
+    once(c, p.place.request_id.clone(), skipped_fields(c, p.place.fields.as_ref())?, |req| {
         let (url, name) = (p.url, p.name);
         import_job(c, WRITE_WAIT, p.place, req, move |db, _, lp, style, folder| {
             let made = crate::core::import::import_link_with_thumb(db, lp, &url, name.as_deref(), folder, style, thumb.as_deref()).map(|id| (Some(id), None));

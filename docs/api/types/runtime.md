@@ -98,3 +98,13 @@ Standard acknowledgement returned by mutations that produce no additional payloa
 ```typescript
 type Done = { success: true };
 ```
+
+## Updated {#updated}
+
+Result returned by [`item.update`](../operations/item-metadata.md#item-update):
+
+```typescript
+type Updated = { success: true; skippedFields?: string[] };
+```
+
+- **`skippedFields`**: Keys in `fields` left out because those fields aren't indexed. The rest of the change is made.

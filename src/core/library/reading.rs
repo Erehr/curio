@@ -135,7 +135,7 @@ pub(crate) fn values(db: &Db, id: AssetId, key: &str) -> R<Vec<String>> {
 
 /// Sets a field of an item. A file grouped into another keeps what was read of it for when it is split off, as it says nothing of its item.
 fn set(db: &Db, id: AssetId, key: &str, value: &Value) -> R<()> {
-    let Some(field) = db.field_catalog().custom(key).cloned() else { return Ok(()) };
+    let Some(field) = db.field_catalog().custom(key).filter(|f| f.indexed).cloned() else { return Ok(()) };
     if !db.set_part_value(id, &field, (!value.is_null()).then(|| json_to_raw(value)).as_ref())? {
         edits::set_field(db, &[id], key, value)?;
     }

@@ -27,10 +27,10 @@ Update display name, notes, source URL, star rating, favorite/explicit flags or 
 | `rating` | `number` | Star rating `0`–`5`. |
 | `favorite` | `boolean` | Set or clear the Favorite heart flag. |
 | `explicit` | `boolean` | Set or clear the Explicit blur flag. |
-| `fields` | `Record<string, unknown>` | Map of custom field keys to values (`null` clears a field; writing to a file-reading field marks it as a manual override; writing to an unindexed field is refused). |
+| `fields` | `Record<string, unknown>` | Map of custom field keys to values (`null` clears a field; writing to a file-reading field marks it as a manual override; a value for an unindexed field is left out and named in `skippedFields`). |
 | `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
-**Returns** [`Done`](../types/runtime.md#done).
+**Returns** [`Updated`](../types/runtime.md#updated).
 
 **Example request**
 
@@ -66,7 +66,7 @@ Update display name, notes, source URL, star rating, favorite/explicit flags or 
 { "success": true }
 ```
 
-**Events and errors** Emits [`items.changed`](../events/items.md#items-changed) (`what: "metadata"`). Returns `400 bad_request` if neither `id` nor `ids` is provided or if a field fails validation/is unindexed; `404 not_found` if any item does not exist.
+**Events and errors** Emits [`items.changed`](../events/items.md#items-changed) (`what: "metadata"`). Returns `400 bad_request` if neither `id` nor `ids` is provided or if a field is unknown or doesn't accept its value; `404 not_found` if any item does not exist.
 
 ---
 

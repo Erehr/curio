@@ -39,7 +39,7 @@ The nearest attribute wins for each property independently. A gallery card or `<
 |---|---|---|
 | `data-curio-tags` | JSON array (`'["a","b"]'`) or comma-separated string (`"a, b"`) | Up to **50 tags**, merged with destination and site-rule tags. |
 | `data-curio-rating` | Integer string `0` to `5` | Sets the item's star rating. |
-| `data-curio-fields` | JSON object (`'{"artist":"M. Chen"}'`) | Populates custom fields that already exist in the target library; Send to Curio ignores unknown field keys. |
+| `data-curio-fields` | JSON object (`'{"artist":"M. Chen"}'`) | Populates custom fields that already exist in the target library; Send to Curio ignores unknown and unindexed field keys. |
 
 ## Destinations
 

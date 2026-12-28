@@ -48,5 +48,5 @@ Every SSE and plugin-bridge event shares the envelope `{ id, name, library, at, 
 | **Items and pages** | `Kind`, `Item`, `ItemMember`, `ItemWithFields`, `Page<T>`, `Added` | [Items and pages](item.md) |
 | **Libraries, storage and theme** | `Library`, `LibraryInfo`, `Location`, `Theme` | [Libraries, storage and theme](library.md) |
 | **Folders, tags and metadata** | `Folder`, `SmartFolder`, `Tag`, `TagGroup`, `Field`, `FieldCoverage`, `FieldFacets`, `Facets` | [Folders, tags and metadata](organizing.md) |
-| **Views, operations and jobs** | `View`, `Operation`, `Job`, `ProcessRun`, `Tool`, `Done` | [Views, operations and jobs](runtime.md) |
+| **Views, operations and jobs** | `View`, `Operation`, `Job`, `ProcessRun`, `Tool`, `Done`, `Updated` | [Views, operations and jobs](runtime.md) |
 | **Client and event types** | `Options`, `Client`, `Api`, `CurioError`, `EventFilter`, `Event`, `EventMap`, `Subscription` | [Client and event types](client.md) |

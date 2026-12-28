@@ -46,6 +46,15 @@ pub fn set_field(db: &Db, ids: &[AssetId], key: &str, value: &Value) -> DbResult
     Ok(Changed::items(ids))
 }
 
+/// Sets several fields, passing over any that isn't indexed so the rest is kept.
+pub fn set_fields(db: &Db, ids: &[AssetId], fields: Option<&serde_json::Map<String, Value>>) -> DbResult<()> {
+    let cat = db.field_catalog();
+    for (k, v) in fields.into_iter().flatten().filter(|(k, _)| cat.custom(k).is_none_or(|f| f.indexed)) {
+        set_field(db, ids, k, v)?;
+    }
+    Ok(())
+}
+
 pub fn set_rating(db: &Db, ids: &[AssetId], rating: i64) -> DbResult<Changed> {
     // a file grouped into an item stands for its item
     let ids = &db.items_of(ids)?;
