@@ -54,7 +54,7 @@ impl Deref for Front<'_> {
 }
 
 impl Front<'_> {
-    fn downloads(&self) -> R<Arc<Queue>> {
+    pub(super) fn downloads(&self) -> R<Arc<Queue>> {
         self.with_lib(|l| Ok(l.downloads(&self.host.data_dir(), self.host.events())))
     }
 }

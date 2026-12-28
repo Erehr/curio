@@ -396,6 +396,16 @@ pub(crate) fn update_config(f: impl FnOnce(&mut AppConfig)) -> Result<(), String
     })
 }
 
+/// Switches a downloader plugin, `<plugin>/<id>`, on or off for every library.
+pub(crate) fn switch_downloader(key: String, on: bool) -> Result<(), String> {
+    update_config(|cfg| {
+        cfg.disabled_downloaders.retain(|k| *k != key);
+        if !on {
+            cfg.disabled_downloaders.push(key);
+        }
+    })
+}
+
 /// As `update_config`, saving only when `f` answers true beside its result.
 pub(crate) fn try_update_config<T>(f: impl FnOnce(&mut AppConfig) -> Result<(T, bool), String>) -> Result<T, String> {
     let _g = CONFIG_LOCK.lock();

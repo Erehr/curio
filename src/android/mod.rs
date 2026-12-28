@@ -9,6 +9,7 @@ mod libraries;
 mod native;
 mod notices;
 mod phone;
+mod plugins;
 mod shares;
 mod storage;
 mod transfers;
@@ -172,6 +173,9 @@ fn run() {
             storage::storage_access,
             storage::storage_folders,
             storage::pick,
+            plugins::plugin_add,
+            plugins::plugin_settings_set,
+            plugins::downloader_toggle,
             phone::phone_look,
             phone::phone_fullscreen,
             phone::local_network,

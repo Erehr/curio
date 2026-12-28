@@ -7,7 +7,9 @@ use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 
+use crate::android::api::Front;
 use crate::android::libraries::announce_list;
+use crate::android::APP;
 use crate::core::api::{self, events::Hub as Events, Activity, ApiError, LibraryChange};
 use crate::core::config::{self, load_config};
 use crate::core::db::{connections, Db};
@@ -112,7 +114,14 @@ pub(super) fn begin() {
         open(&path)?;
         let inside = OPEN.lock().iter().find(|o| o.id == id).map(|o| o.inside.clone());
         inside.ok_or_else(|| "Another library is there now".into())
-    });
+    }, web_file);
+}
+
+/// A file of the window's. Asked for a name it lacks, the resolver gives index.html.
+fn web_file(path: &str) -> Option<Vec<u8>> {
+    let files = APP.get()?.asset_resolver();
+    let there = files.iter().any(|(name, _)| name.trim_start_matches('/') == path);
+    there.then(|| files.get(path.into())).flatten().map(|f| f.bytes)
 }
 
 pub(super) fn name_taken(name: &str) -> ApiError {
@@ -272,8 +281,9 @@ impl api::Host for Host {
         self.0.path()
     }
 
+    /// The library on show has the app's window.
     fn me(&self) -> Holder {
-        self.0.me.lock().clone()
+        Holder { background: self.library() != *SHOWN.lock(), ..self.0.me.lock().clone() }
     }
 
     fn read(&self, f: &mut dyn FnMut(&Db)) -> R<()> {
@@ -337,6 +347,11 @@ impl api::Host for Host {
 
     fn windows(&self) -> bool {
         false
+    }
+
+    /// The app's page does what only a window can.
+    fn window(&self, op: &str, args: serde_json::Value, ask: bool) -> Option<api::ApiResult> {
+        if api::Host::me(self).background { None } else { api::Host::window(&Front::default(), op, args, ask) }
     }
 
     fn start_holder(&self, library: &Path) -> R<()> {

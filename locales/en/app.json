@@ -926,6 +926,7 @@
         "cookies": "Use site cookies sent from the browser extension during downloads"
       },
       "addFolder": "Add plugin",
+      "addZip": "Add from ZIP file",
       "remove": "Remove plugin (keeps files on disk)",
       "example": "New example plugin",
       "reload": "Reload",
@@ -3592,6 +3593,20 @@
       "example": "New example plugin",
       "manage": "Manage plugins"
     },
+    "add": {
+      "title": "Add plugins",
+      "replaces": "{version}, replaces {here}",
+      "all": "Select all",
+      "ok": "Add",
+      "added": "{name} added",
+      "updated": "{name} updated",
+      "addedMany": "{count} plugins added"
+    },
+    "remove": {
+      "title": "Remove {name}?",
+      "body": "The plugin and its data on this phone are deleted. What it wrote to assets stays.",
+      "ok": "Remove"
+    },
     "builtin": {
       "builtin-format-archive": {
         "name": "Archives",
@@ -4533,7 +4548,9 @@
       "notEverything": "Only a copy of \"Everything\" can be converted to a local library."
     },
     "plugins": {
-      "disabled": "Plugin {plugin} was disabled after {count} failure | Plugin {plugin} was disabled after {count} failures"
+      "disabled": "Plugin {plugin} was disabled after {count} failure | Plugin {plugin} was disabled after {count} failures",
+      "noneInZip": "There is no plugin in this ZIP file",
+      "zip": "The ZIP file can't be read: {error}"
     },
     "watch": {
       "notFollowed": "A change made in the library's folder couldn't be followed: {error}"

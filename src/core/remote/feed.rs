@@ -6,6 +6,8 @@ use parking_lot::Mutex;
 use serde_json::Value;
 use tokio::sync::broadcast;
 
+use crate::core::system::phone;
+
 /// Events a connection may fall behind before it is closed; the window behind it then reads everything again.
 const BEHIND: usize = 256;
 
@@ -17,11 +19,12 @@ impl Default for Feed {
     }
 }
 
-/// What concerns a window elsewhere: not the plugin pages of this computer's window, nor notices meant for its Settings.
+/// What concerns a window elsewhere: not the plugin pages of this computer's window, nor notices meant for its Settings. The app's own window on a phone's library is one of these, and has its plugins' pages.
 fn for_devices(event: &Value) -> bool {
     match event["kind"].as_str() {
         Some("changed" | "thumbs" | "scan" | "status" | "downloads" | "downloaders" | "list") => true,
         Some("info" | "done" | "warn" | "error") => event["target"].is_null(),
+        Some("download-cancel") => phone::is_phone(),
         _ => false,
     }
 }

@@ -22,7 +22,7 @@ use crate::core::plugins::run::json_to_raw;
 use crate::core::session::media::{self, MediaError};
 use crate::core::session::routes::Found;
 use crate::core::session::Session;
-use crate::core::system::net;
+use crate::core::system::{net, phone};
 
 type R<T> = Result<T, String>;
 
@@ -97,10 +97,10 @@ pub(crate) fn plugin(s: &Session, id: &str) -> R<Plugin> {
     }
 }
 
-/// Whether a plugin's pages may show on the person's other devices: one that starts programs or reads files outside the library works with this computer itself.
+/// Whether a plugin's pages may show on the person's other devices: one that starts programs or reads files outside the library works with this computer itself. A phone shows its own libraries' pages the same way, and shares them with no device.
 pub(crate) fn elsewhere(p: &Plugin) -> bool {
     const HERE_ONLY: [Perm; 2] = [Perm::Exec, Perm::FilesOutside];
-    p.source == Source::Native && p.active() && p.manifest.has_pages() && !HERE_ONLY.iter().any(|h| p.has(h.name()))
+    p.source == Source::Native && p.active() && p.manifest.has_pages() && (phone::is_phone() || !HERE_ONLY.iter().any(|h| p.has(h.name())))
 }
 
 /// The window that shows a page, which does what only a window can.

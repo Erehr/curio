@@ -16,6 +16,7 @@ import AutoTransferDialog from '../library/AutoTransferDialog.vue'
 import NetworkAdd from '../library/NetworkAdd.vue'
 import OfflineDialog from '../library/OfflineDialog.vue'
 import PhoneFolders from '../library/PhoneFolders.vue'
+import PluginChoice from '../plugins/PluginChoice.vue'
 import { allFiles, folderPlace } from '../library/phoneStorage.js'
 import ShareAdd from '../library/ShareAdd.vue'
 import { refreshSidebar } from '../sidebar/sidebar.js'
@@ -130,7 +131,7 @@ function pickIcon(name) {
 // Create an example plugin: the kinds src/core/plugins/mod.rs can write
 const EXAMPLE_KINDS = computed(() => [['window', 'app-window'], ['view', 'layout-grid'], ['widget', 'layout-sidebar-right'], ['viewer', 'file-text'], ['program', 'terminal-2'], ['url', 'link'], ['downloader', 'world-download']].map(([value, icon]) => ({ value, icon, label: t(`app.example.kinds.${value}.label`), hint: t(`app.example.kinds.${value}.hint`) })))
 async function makeExample() {
-  const msg = await run('plugin_op', { op: 'example', kind: S.dialogs.examplePlugin.kind }).catch(() => '')
+  const msg = await run('plugin_example', { kind: S.dialogs.examplePlugin.kind }).catch(() => '')
   if (!msg) return
   S.dialogs.examplePlugin = null
   toast(msg)
@@ -191,6 +192,7 @@ async function makeExample() {
   <AutoTransferDialog v-if="S.dialogs.autoTransfer" />
   <NetworkAdd v-if="S.dialogs.network" />
   <PhoneFolders v-if="S.dialogs.phoneFolders" />
+  <PluginChoice v-if="S.dialogs.pluginChoice" />
   <OfflineDialog v-if="S.dialogs.offline" />
 
   <Dialog :visible="!!S.dialogs.libName" @update:visible="(v) => !v && (S.dialogs.libName = null)" modal :header="S.dialogs.libName?.mode === 'rename' ? $t('app.libName.rename') : $t('app.libName.new')" :style="{ width: '32.17rem' }">

@@ -8,6 +8,7 @@ import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.TransactionTooLargeException
 import android.provider.DocumentsContract
 import android.provider.MediaStore
@@ -181,6 +182,35 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         val picked = result.data?.data ?: return invoke.resolve(JSObject())
         val path = Storage.path(activity, picked) ?: return invoke.reject("Only a folder on the phone or its memory card can be chosen")
         invoke.resolve(JSObject().put("path", path))
+    }
+
+    /** A ZIP file the person picks, copied to where the engine can read it. */
+    @Command
+    fun pickZip(invoke: Invoke) = activity.runOnUiThread {
+        // some apps have no name of their own for the kind
+        val zip = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+        // where browsers put what they download
+        Storage.document(activity, Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS))?.let { zip.putExtra(DocumentsContract.EXTRA_INITIAL_URI, it) }
+        try {
+            startActivityForResult(invoke, zip, "zipPicked")
+        } catch (e: ActivityNotFoundException) {
+            invoke.reject("This phone has no app to choose a file with")
+        }
+    }
+
+    @ActivityCallback
+    fun zipPicked(invoke: Invoke, result: ActivityResult) {
+        val picked = result.data?.data ?: return invoke.resolve(JSObject())
+        thread {
+            val copy = File.createTempFile("picked", ".zip", activity.cacheDir)
+            try {
+                activity.contentResolver.openInputStream(picked)!!.use { from -> copy.outputStream().use { from.copyTo(it, 1 shl 20) } }
+                invoke.resolve(JSObject().put("path", copy.path))
+            } catch (e: Exception) {
+                copy.delete()
+                invoke.reject(e.message ?: e.toString())
+            }
+        }
     }
 
     @Command

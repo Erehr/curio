@@ -155,6 +155,21 @@ A notice shows the progress. If the computer is off or the phone isn't at home, 
 
 A shared link needs a connection to the library's computer, which then saves it: a web page as a link, a direct address as a file and a video or gallery with a [downloader plugin](../customize/plugins.md) that is on there. While the computer can't be reached, Curio keeps the link and asks again.
 
+## Plugins
+
+Libraries of a computer or server bring [their own plugins](sharing.md#plugins-on-a-device). Those on the phone use the ones added in the app:
+
+1. Download a plugin as a ZIP file. For the [official plugins](https://github.com/Erehr/curio-plugins) choose **Code › Download ZIP** on their page, which has all of them.
+2. Open a library on the phone and tap **Add from ZIP file** in **Settings › Plugins**.
+3. If the file has several plugins, choose which ones to add.
+
+- An added plugin is on in every library on the phone. Each library can switch it off and change its permissions there.
+- Windows and views open from **Main menu › Plugins**, and for selected assets from **Plugins** in their menu.
+- To update a plugin, add its newer ZIP file. Its settings, data and permissions stay.
+- Plugins read files and make thumbnails while Curio is on the screen. What is left goes on when it is opened again.
+- Plugins that run programs don't load, such as Downloader with yt-dlp and gallery-dl: Android lets apps add no programs. Save such links to a library of a computer or [server](server.md#programs-for-plugins) that has the plugin.
+- Uninstalling the app removes them.
+
 ## Open in other apps
 
 - **Open with default app** in the menu of an asset opens its file in the app Android has for that type. Without a default, Android asks which one to use. The other app can read the file but not change it. Files of a computer's library are downloaded first.
@@ -196,7 +211,7 @@ While Curio isn't on the screen, Android shows what was added or couldn't be: fi
 
 - Settings of a computer's library, its locations and backups are changed on the computer.
 - A library on the phone can't be shared with other devices. [Copy or move](#copy-and-move-to-another-library) its assets to a computer's library instead.
-- [Plugins](sharing.md#plugins-on-a-device) work in libraries of a computer or server, not in those on the phone. Export, **Replace file**, importing from Eagle, MCP, following a theme file and separate windows are only in Curio on a computer. Downloads save web pages as links and direct files as files.
+- Export, **Replace file**, importing from Eagle, MCP, following a theme file, [plugins](#plugins) that run programs and separate windows are only in Curio on a computer. Downloads save web pages as links and direct files as files, unless a plugin handles the site.
 - The layout of a phone's screen can't be edited, while a tablet's can.
 - A computer's library that isn't [kept on the phone](#use-a-library-offline) can't be opened without a connection to it.
 - Videos in formats the phone can't play aren't converted, as they are on a computer.

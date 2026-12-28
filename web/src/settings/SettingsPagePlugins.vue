@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import Button from 'openvue/button'
 import Checkbox from 'openvue/checkbox'
 import ToggleSwitch from 'openvue/toggleswitch'
@@ -10,6 +10,7 @@ import { refreshSidebar } from '../sidebar/sidebar.js'
 import { S } from '../app/state.js'
 import { saveUi } from '../app/preferences.js'
 import { run, toast } from '../app/notify.js'
+import { addPlugins } from '../plugins/adding.js'
 import { localizePlugins } from '../plugins/pluginText.js'
 import { call } from '../platform/ipc.js'
 import { playerCodecs } from '../platform/player.js'
@@ -26,7 +27,8 @@ async function reloadPlugins() {
   saveUi()
 }
 const PLUGIN_TABS = [['format', 'file-code'], ['widget', 'layout-sidebar-right'], ['window', 'app-window'], ['downloader', 'world-download']]
-const tabs = computed(() => [...PLUGIN_TABS.map(([value, icon]) => ({ value, label: t(`settings.plugins.tabs.${value}`), icon, count: pluginsOf(value).length })), { value: 'tools', label: t('settings.plugins.tabs.tools'), icon: 'tool' }])
+// a phone runs no programs for plugins
+const tabs = computed(() => [...PLUGIN_TABS.map(([value, icon]) => ({ value, label: t(`settings.plugins.tabs.${value}`), icon, count: pluginsOf(value).length })), ...(S.can.files ? [{ value: 'tools', label: t('settings.plugins.tabs.tools'), icon: 'tool' }] : [])])
 const pluginTab = ref('format')
 const pluginOpen = ref(null)
 // a plugin's settings page is as tall as it says it is
@@ -52,6 +54,23 @@ async function pluginOp(op, extra = {}) {
   } finally {
     await reloadPlugins()
   }
+}
+async function add() {
+  const added = await addPlugins()
+  if (!added.length) return
+  await reloadPlugins()
+  // what was just added is shown, under Formats only when it is nothing else, as Curio's own come first there
+  const p = plugins.value.find((x) => x.id === added[0].id)
+  if (!p) return
+  pluginTab.value = p.types.find((type) => type !== 'format') || 'format'
+  pluginOpen.value = p.id
+  await nextTick()
+  document.querySelector('.s-exp-item.open')?.scrollIntoView({ block: 'nearest' })
+}
+// on a computer its folder stays where it is, and the app for Android has a copy of its own
+function remove(p) {
+  if (S.can.files) return pluginOp('remove', { id: p.id })
+  S.dialogs.confirm = { title: t('plugins.remove.title', { name: p.name }), body: t('plugins.remove.body'), okLabel: t('plugins.remove.ok'), ok: () => pluginOp('remove', { id: p.id }) }
 }
 function readAllAgain(p) {
   S.dialogs.confirm = { title: t('settings.plugins.rescan.title', { name: p.name }), body: t('settings.plugins.rescan.body'), okLabel: t('settings.plugins.rescan.ok'), ok: () => pluginOp('read-again', { id: p.id, kind: 'all' }) }
@@ -83,9 +102,9 @@ const refused = (p) => (p.enabled && !p.blocked && !p.waitingApproval ? PERMS.fi
   <div class="s-toolbar">
     <AppSegments v-model="pluginTab" :options="tabs" />
     <div class="s-actions">
-      <Button :label="$t('settings.plugins.addFolder')" severity="secondary" size="small" @click="pluginOp('add-dir')"><template #icon><AppIcon name="folder-plus" :size="15" /></template></Button>
-      <Button severity="secondary" text size="small" v-tooltip.bottom="$t('settings.plugins.example')" :aria-label="$t('settings.plugins.example')" @click="S.dialogs.examplePlugin = { kind: 'window' }"><template #icon><AppIcon name="file-plus" :size="17" /></template></Button>
-      <Button severity="secondary" text size="small" v-tooltip.bottom="$t('settings.plugins.reload')" :aria-label="$t('settings.plugins.reload')" @click="pluginOp('reload')"><template #icon><AppIcon name="refresh" :size="17" /></template></Button>
+      <Button :label="S.can.files ? $t('settings.plugins.addFolder') : $t('settings.plugins.addZip')" severity="secondary" size="small" @click="add"><template #icon><AppIcon :name="S.can.files ? 'folder-plus' : 'file-zip'" :size="15" /></template></Button>
+      <Button v-if="S.can.files" severity="secondary" text size="small" v-tooltip.bottom="$t('settings.plugins.example')" :aria-label="$t('settings.plugins.example')" @click="S.dialogs.examplePlugin = { kind: 'window' }"><template #icon><AppIcon name="file-plus" :size="17" /></template></Button>
+      <Button v-if="S.can.files" severity="secondary" text size="small" v-tooltip.bottom="$t('settings.plugins.reload')" :aria-label="$t('settings.plugins.reload')" @click="pluginOp('reload')"><template #icon><AppIcon name="refresh" :size="17" /></template></Button>
     </div>
   </div>
 
@@ -128,7 +147,7 @@ const refused = (p) => (p.enabled && !p.blocked && !p.waitingApproval ? PERMS.fi
             <span class="s-desc" :class="{ ellipsis: pluginOpen !== p.id }">{{ p.description }}</span>
           </div>
           <div class="s-ctrl" @click.stop>
-            <Button v-if="p.removable" severity="secondary" text size="small" v-tooltip.bottom="$t('settings.plugins.remove')" :aria-label="$t('settings.plugins.remove')" @click="pluginOp('remove', { id: p.id })"><template #icon><AppIcon name="unlink" :size="16" /></template></Button>
+            <Button v-if="p.removable" severity="secondary" text size="small" v-tooltip.bottom="S.can.files ? $t('settings.plugins.remove') : $t('plugins.menu.remove')" :aria-label="S.can.files ? $t('settings.plugins.remove') : $t('plugins.menu.remove')" @click="remove(p)"><template #icon><AppIcon :name="S.can.files ? 'unlink' : 'trash'" :size="16" /></template></Button>
             <AppIcon v-if="p.locked" name="lock" :size="15" class="faint" v-tooltip.bottom="$t('settings.plugins.builtIn')" />
             <ToggleSwitch v-else :modelValue="p.enabled && !p.blocked" :disabled="p.blocked" :aria-label="p.name" @update:modelValue="(v) => togglePlugin(p, v)" />
           </div>
@@ -140,8 +159,8 @@ const refused = (p) => (p.enabled && !p.blocked && !p.waitingApproval ? PERMS.fi
             <div class="s-desc">{{ $t('settings.plugins.more.plays', { codecs: codecs('plays') }) }}</div>
             <div v-if="codecs('not')" class="s-desc">{{ $t('settings.plugins.more.notPlays', { codecs: codecs('not') }) }}</div>
           </template>
-          <div v-if="p.id === 'builtin.format.video'" class="s-actions">
-            <Button :label="$t('settings.plugins.more.ffmpegFolder')" severity="secondary" size="small" @click.stop="pluginOp('ffmpeg-folder', { id: p.id })" />
+          <div v-if="p.id === 'builtin.format.video' && S.can.files" class="s-actions">
+            <Button :label="$t('settings.plugins.more.ffmpegFolder')" severity="secondary" size="small" @click.stop="run('ffmpeg_folder')" />
             <Button :label="$t('settings.plugins.more.ffmpegDownload')" severity="secondary" text size="small" @click.stop="call('open_url', { url: 'https://ffmpeg.org/download.html' })" />
           </div>
           <Message v-if="p.problem" severity="warn" :closable="false">{{ p.problem }}</Message>
@@ -150,7 +169,7 @@ const refused = (p) => (p.enabled && !p.blocked && !p.waitingApproval ? PERMS.fi
           <div v-if="p.waitingApproval" class="s-actions">
             <Button :label="$t('settings.plugins.more.allow')" severity="secondary" size="small" @click.stop="pluginOp('set', { id: p.id, enabled: true, granted: p.granted.length ? p.granted : p.requested })" />
           </div>
-          <div v-if="p.windows?.length && p.enabled && !p.problem" class="s-actions">
+          <div v-if="p.windows?.length && p.enabled && !p.problem && S.can.windows" class="s-actions">
             <Button v-for="w in p.windows" :key="w.id" :label="$t('settings.plugins.more.open', { title: w.title })" severity="secondary" size="small" @click.stop="run('plugin_window', { plugin: p.id, window: w.id, items: null, run: null })"><template v-if="w.icon" #icon><AppIcon :name="w.icon" :size="15" /></template></Button>
           </div>
           <div v-if="p.urls?.length" class="s-desc">{{ $t('settings.plugins.more.urls', { list: urlsText(p) }) }}</div>

@@ -19,6 +19,7 @@ Open **Settings › Plugins** to manage built-in format families, add external p
 
 - **Add an external plugin folder**: Click **Add plugin** in **Settings › Plugins** and choose the plugin directory itself (it must contain `plugin.json` directly). Curio registers the path for every library and turns the plugin on with the permissions it asks for.
 - **App-level & per-library folders**: Plugins can also be placed in Curio's app plugins folder (`%APPDATA%\Curio\plugins` on Windows, `~/.local/share/Curio/plugins` on Linux, `~/Library/Application Support/Curio/plugins` on macOS) or inside a library's `<Library>.curio/plugins/` folder, which has to be created when needed.
+- **On a phone**: The Android app adds plugins [from ZIP files](../libraries/android.md#plugins).
 - **Automatic cleanup**: When an externally added plugin folder is moved, renamed or deleted from disk, Curio removes its stale entry on open or reload.
 
 ## Permissions

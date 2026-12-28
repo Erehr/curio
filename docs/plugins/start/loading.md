@@ -14,10 +14,13 @@ External plugins load after built-in plugins in this order:
 2. **Application plugins directory**: `%APPDATA%\Curio\plugins\<folder>\plugin.json` (Windows), `~/.local/share/Curio/plugins/<folder>/plugin.json` (Linux), `~/Library/Application Support/Curio/plugins/<folder>/plugin.json` (macOS) or `Curio data\plugins\` (portable mode). Available to every library on the computer.
 3. **Per-library plugins directory**: `<Library>.curio/plugins/<folder>/plugin.json`. Travels with the `.curio` library folder and requires per-computer approval before running on a new machine.
 
+The Android app has no folder to add. It unpacks a ZIP file into a plugins directory of its own, for every library on the phone. The ZIP file has `plugin.json` at its top or in a folder up to three deep, and may have several plugins.
+
 ## Validation
 
 - **ID collisions**: Every plugin must declare a unique `id` (reverse-domain or dot-separated lowercase identifier, such as `com.example.tool` or `curio.reader`; `curio` is reserved). If two plugins share an `id`, Curio keeps the first one loaded in the discovery order above and marks later duplicates inactive with a problem banner.
 - **`api` and `min_curio`**: `api` must not exceed Curio's supported manifest API version (`1`), and `min_curio` (if set) must be satisfied by the running Curio version. Plugins that fail either check load as inactive with a problem banner.
+- **Android**: A plugin that asks for the `exec` permission doesn't load in the Android app, as Android lets apps add no programs.
 - **`dependencies`**: Map of required plugin IDs to version constraints (`{ "curio.reader": ">=0.7" }`). Curio resolves dependencies iteratively until the active set stabilizes; any plugin whose dependency is missing, inactive or out of range stays inactive with an explicit message in **Settings › Plugins**.
 - **Format overrides**: When an active external plugin declares an extension already handled by a built-in format plugin, the external plugin overrides the built-in viewer and thumbnailer while enabled. **Settings › Plugins** displays an override notice on the overridden built-in entry.
 
@@ -46,7 +49,7 @@ Every background runner enforces a hard timeout:
 
 | Data | When disabled or unlinked |
 |---|---|
-| Plugin files on disk | Never deleted by Curio (unlinking removes only the config entry). |
+| Plugin files on disk | A linked folder is never deleted, as unlinking removes only the config entry. The Android app deletes the copy it unpacked. |
 | Custom field definitions & extracted values | Stay readable in SQLite; inspect and remove orphaned values via **Settings › Fields › Clean up** ([`field.cleanup`](../../api/operations/field.md#field-cleanup)). |
 | Private `plugin.state` & `plugin.itemState` | Retained in SQLite so re-enabling the plugin restores bookmarks, reading positions and saved state. |
 | Files in `plugin.cache` | Kept while the plugin is disabled. Unlinking deletes those of the open library. |

@@ -26,7 +26,7 @@ Each open library runs in its own OS process. The first Curio process to bind th
 
 The API answers only programs on the device it runs on:
 
-- **Android app**: Off until **Settings › API › Enable API** is turned on, and then the app [keeps running](../../features/libraries/android.md#in-the-background). It serves the libraries kept on the phone to browser extensions and other programs there. The phone has no MCP and no plugins, and operations on windows need the app's window.
+- **Android app**: Off until **Settings › API › Enable API** is turned on, and then the app [keeps running](../../features/libraries/android.md#in-the-background). It serves the libraries kept on the phone to browser extensions and other programs there. The phone has no MCP, and operations on windows need the app's window.
 - **Server**: `curio-server` has no HTTP API and no MCP for other programs. Run operations with [`curio-server call`](../../features/libraries/server.md#commands), which has every permission.
 - **Network libraries**: Take new items through the API of the device that lists them. See [Network libraries](#network-libraries).
 

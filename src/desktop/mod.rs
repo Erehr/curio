@@ -38,8 +38,6 @@ use tauri::Manager;
 
 use crate::core::api;
 use crate::core::library::instance;
-use crate::core::db::Db;
-use crate::core::library::changes::Changed;
 use crate::core::system::logging;
 use crate::core::remote::client::Door;
 use crate::core::remote::network::{self as network_store, Place};
@@ -177,25 +175,6 @@ impl std::ops::Deref for AppState {
 
     fn deref(&self) -> &Session {
         &self.session
-    }
-}
-
-impl AppState {
-    /// Run an edit on the writer and wait for its result without blocking an async worker thread.
-    async fn write_wait_async<T: Send + 'static>(&self, f: impl FnOnce(&mut Db) -> R<T> + Send + 'static) -> R<T> {
-        let slot = Arc::new(Mutex::new(None));
-        let put = slot.clone();
-        let done = self.with_lib(|lib| {
-            lib.write(move |db, _| {
-                *put.lock() = Some(f(db));
-                Ok(Changed::default())
-            });
-            Ok(lib.after_writes())
-        })?;
-        let lost = || "The library closed before the edit was saved".to_string();
-        tauri::async_runtime::spawn_blocking(move || done.recv()).await.map_err(|e| e.to_string())?.map_err(|_| lost())?;
-        let r = slot.lock().take();
-        r.ok_or_else(lost)?
     }
 }
 
@@ -529,10 +508,6 @@ pub fn run(mut opts: StartOptions) {
             tools::tool_window,
             tools::tool_window_info,
             plugin_pages::theme_shown,
-            media::page_jobs,
-            media::page_job_done,
-            plugin_pages::page_reads,
-            plugin_pages::page_read_done,
             settings::window_look,
             media::clipboard_thumbnail,
             media::video_frame_op,
@@ -549,10 +524,7 @@ pub fn run(mut opts: StartOptions) {
             settings::ui_settings_changed,
             reads::items_at_paths,
             import::pick,
-            downloads::downloads_page_claim,
-            downloads::downloads_page_unopened,
             downloads::downloader_toggle,
-            downloads::downloads_concurrency_set,
             import::import_clipboard,
             import::import_dot_library,
             import::relink,
@@ -560,9 +532,10 @@ pub fn run(mut opts: StartOptions) {
             reads::paths_of,
             maintenance::export,
             maintenance::backup_restore,
-            plugin_manager::plugin_list,
-            plugin_manager::plugin_op,
-            plugin_manager::plugin_settings_get,
+            plugin_manager::plugin_add,
+            plugin_manager::plugin_example,
+            plugin_manager::plugin_reveal,
+            plugin_manager::ffmpeg_folder,
             plugin_manager::plugin_settings_set,
             files::save_text,
             files::pick_text_file,

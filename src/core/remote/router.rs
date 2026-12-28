@@ -53,7 +53,7 @@ pub(crate) trait Hub: api::Host {
 pub(crate) const CONTRACT: u32 = 1;
 pub(super) const PREFIX: &str = "/r/v1";
 /// Where plugins' pages are, and what they share: `curio.js` and the styles of `web/src/shared/curio.css`.
-const PAGES: &str = "/curio/page/";
+pub(super) const PAGES: &str = "/curio/page/";
 /// Where Curio on the device itself passes requests on from (`client::Door`), which is the address a plugin's page has there.
 pub(super) const DOOR: HeaderName = HeaderName::from_static("x-curio-door");
 /// The largest body passed on: a call's arguments (`service::MAX_CALL`).

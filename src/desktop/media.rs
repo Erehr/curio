@@ -1,4 +1,4 @@
-//! Video and sound: frames as thumbnails, codecs and the media engine, the pages' thumbnail jobs and subtitles, answered by `core::session::media`.
+//! Video and sound: frames as thumbnails, codecs and the media engine, and subtitles, answered by `core::session::media`.
 
 use crate::desktop::R;
 use crate::desktop::AppState;
@@ -29,18 +29,6 @@ pub(super) fn media_engine_info() -> serde_json::Value {
         Some(p) => serde_json::json!({ "engine": "ffmpeg", "path": p.display().to_string().replace(r"\\?\", "") }),
         None => serde_json::json!({ "engine": "off", "path": null }),
     }
-}
-
-/// Items whose thumbnails plugin pages make, while a window is open (see web/src/plugins/pageJobs.js).
-#[tauri::command]
-pub(super) async fn page_jobs(state: tauri::State<'_, AppState>, limit: i64, skip: Option<Vec<i64>>) -> R<Vec<serde_json::Value>> {
-    media::page_jobs(&state, limit, &skip.unwrap_or_default())
-}
-
-/// A plugin page's thumbnail, or none: the system's thumbnailer then gets a try.
-#[tauri::command]
-pub(super) async fn page_job_done(app: tauri::AppHandle, id: i64, uid: String, ver: Option<i64>, image: Option<String>, width: Option<i64>, height: Option<i64>) -> R<()> {
-    tauri::async_runtime::spawn_blocking(move || media::page_thumb_done(&app.state::<AppState>(), id, &uid, ver, image, width, height)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

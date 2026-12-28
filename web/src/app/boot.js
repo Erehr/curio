@@ -11,7 +11,7 @@ import { dropAction } from './drops.js'
 import { carryHere } from '../library/transfers.js'
 import { S, folderOpen, isMainWindow, smartOpen, rootOpen } from './state.js'
 import { onPageDrops, onPagePaste, ownFiles } from '../platform/pageFiles.js'
-import { android, arrive, browser, onStartAnew, remote } from '../platform/webBridge.js'
+import { android, arrive, browser, onStartAnew, remote, runsPages } from '../platform/webBridge.js'
 import { installBackButton } from './backButton.js'
 import { toast } from './notify.js'
 import { clearSelection, loadDetail, selectOnly } from '../library/selection.js'
@@ -328,7 +328,7 @@ export async function boot(mounted = Promise.resolve()) {
       else S.scanning[ev.location] = true
     } else if (ev.kind === 'downloads') {
       if (S.tool?.tool === 'downloads') refreshDownloads()
-      else if (isMainWindow() && !remote) refreshDownloads().then(claimPageDownloads)
+      else if (isMainWindow() && runsPages) refreshDownloads().then(claimPageDownloads)
       // the status tells a window on another computer's library what runs; while something does it is asked for often anyway
       else if (isMainWindow() && !S.status.jobs?.length) pollStatus()
     } else if (ev.kind === 'download-cancel') {

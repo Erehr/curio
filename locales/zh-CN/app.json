@@ -923,6 +923,7 @@
         "cookies": "下载时使用浏览器扩展程序发送的站点 Cookie"
       },
       "addFolder": "添加插件",
+      "addZip": "从 ZIP 文件添加",
       "remove": "移除插件（保留磁盘上的文件）",
       "example": "新建示例插件",
       "reload": "重新加载",
@@ -3420,6 +3421,20 @@
       "example": "新建示例插件",
       "manage": "管理插件"
     },
+    "add": {
+      "title": "添加插件",
+      "replaces": "{version}，替换 {here}",
+      "all": "全选",
+      "ok": "添加",
+      "added": "已添加 {name}",
+      "updated": "已更新 {name}",
+      "addedMany": "已添加 {count} 个插件"
+    },
+    "remove": {
+      "title": "移除 {name}？",
+      "body": "插件及其在此手机上的数据会被删除。它写入项目的内容会保留。",
+      "ok": "移除"
+    },
     "builtin": {
       "builtin-format-archive": {
         "name": "压缩包",
@@ -4327,7 +4342,9 @@
     },
     "more": "（另有 {count} 项，详见 curio.log）",
     "plugins": {
-      "disabled": "插件 {plugin} 在失败 {count} 次后已停用"
+      "disabled": "插件 {plugin} 在失败 {count} 次后已停用",
+      "noneInZip": "此 ZIP 文件中没有插件",
+      "zip": "无法读取 ZIP 文件：{error}"
     },
     "watch": {
       "notFollowed": "无法同步资料库文件夹中的变动：{error}"

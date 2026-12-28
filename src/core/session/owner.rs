@@ -1,4 +1,4 @@
-//! The commands only a library's own window has, on the computer or phone that keeps it: its settings, locations, files and upkeep. Another device never reaches them; `calls` has those every front end shares.
+//! The commands only a library's own window has, on the computer or phone that keeps it: its settings, locations, files, plugins and upkeep. Another device never reaches them; `calls` has those every front end shares.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
+use crate::core::api::operations::plugin_data::read_plugin_settings;
 use crate::core::api::ApiError;
 use crate::core::config::update_config;
 use crate::core::db::pictures::UNSETTLED;
@@ -16,7 +17,8 @@ use crate::core::library::{backup, edits, upkeep, LibEvent};
 use crate::core::model::installation_id;
 use crate::core::said::Said;
 use crate::core::session::calls::{self, Answer, Runs};
-use crate::core::session::Session;
+use crate::core::session::pages::{self, ReadAnswer};
+use crate::core::session::{media, plugins, Session};
 use crate::core::store::orphans;
 use crate::core::store::transfer::{self, Mode};
 use crate::core::system::{filesystem, logging, phone};
@@ -97,6 +99,23 @@ calls! {
         l.run_auto_import_watch(id);
         Ok(())
     })?);
+    plugin_list(f) Beside => json(plugins::list(f)?);
+    plugin_op(f, op: String, id: Option<String>, enabled: Option<bool>, granted: Option<Vec<String>>, ids: Option<Vec<i64>>, kind: Option<String>) Waiting => json(plugins::op(f, &op, id, enabled, granted, ids, kind)?);
+    plugin_settings_get(f, plugin: String) Beside => json(read_plugin_settings(&f.host.plugin_settings_dir(), &plugin));
+    // the work plugins' pages do in the window (web/src/plugins/pageJobs.js): thumbnails, files to read and downloads
+    page_jobs(f, limit: i64, skip: Option<Vec<i64>>) Beside => json(media::page_jobs(f, limit, &skip.unwrap_or_default())?);
+    // without `image` the system's thumbnailer gets a try
+    page_job_done(f, id: i64, uid: String, ver: Option<i64>, image: Option<String>, width: Option<i64>, height: Option<i64>) Waiting => json(media::page_thumb_done(f, id, &uid, ver, image, width, height)?);
+    page_reads(f, limit: usize, skip: Option<Vec<(i64, String)>>) Beside => json(pages::reads(f, limit, &skip.unwrap_or_default(), &Default::default())?);
+    page_read_done(f, id: i64, uid: String, reader: String, mode: i64, values: Option<Map<String, Value>>, error: Option<String>, timed_out: bool) Beside => json(pages::read_done(f, ReadAnswer { id, uid, reader, mode, values, error, timed_out })?);
+    downloads_page_claim(f, fresh: Option<bool>) Beside => json(f.downloads()?.claim_page(fresh.unwrap_or(false)));
+    downloads_page_unopened(f, id: String) Beside => json(f.downloads()?.page_unopened(&id));
+    // how many downloads run at once
+    downloads_concurrency_set(f, limit: usize) Beside => {
+        let limit = limit.clamp(1, 6);
+        update_config(|cfg| cfg.max_concurrent_downloads = Some(limit))?;
+        json(f.downloads()?.set_concurrency(limit))
+    };
 }
 
 fn watched(s: &Session) -> R<Value> {

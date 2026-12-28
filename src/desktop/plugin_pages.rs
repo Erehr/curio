@@ -14,7 +14,7 @@ use crate::core::api;
 use crate::core::plugins;
 use crate::desktop::protocol::APP_ORIGIN;
 use crate::core::session::media::MediaError;
-use crate::core::session::pages::{self, Ended, Following, PageHost, PageWindow, ReadAnswer, FILE_POLICY, UNUSED_TTL};
+use crate::core::session::pages::{self, Ended, Following, PageHost, PageWindow, FILE_POLICY, UNUSED_TTL};
 use crate::core::session::routes::Found;
 use crate::desktop::protocol::serve_file_for;
 use crate::core::library::control::new_token;
@@ -336,17 +336,4 @@ pub(super) fn serve_plugin(app: &tauri::AppHandle, host: &str, path: &str, range
         Some(plugins::pages::page_csp(&format!("{origin}/{id}/"), &format!("{origin}/curio/ui/"), network, APP_ORIGIN))
     };
     page_response(200, mime, body, csp)
-}
-
-/// Files waiting for a plugin page that reads them, while a window is open (web/src/plugins/pageJobs.js).
-#[tauri::command]
-pub(super) async fn page_reads(state: tauri::State<'_, AppState>, limit: usize, skip: Option<Vec<(i64, String)>>) -> R<Vec<serde_json::Value>> {
-    pages::reads(&state, limit, &skip.unwrap_or_default(), &Default::default())
-}
-
-/// What a plugin page read from a file, or why it couldn't.
-#[tauri::command]
-#[allow(clippy::too_many_arguments)]
-pub(super) async fn page_read_done(state: tauri::State<'_, AppState>, id: i64, uid: String, reader: String, mode: i64, values: Option<serde_json::Map<String, serde_json::Value>>, error: Option<String>, timed_out: bool) -> R<()> {
-    pages::read_done(&state, ReadAnswer { id, uid, reader, mode, values, error, timed_out })
 }

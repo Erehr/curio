@@ -53,7 +53,7 @@ Windows, views, widgets and viewers also show on [another device](../../features
 - **On the computer only**: Operations that use the computer itself answer `not_allowed`, such as `process.run`, `dialog.*`, `item.reveal`, `item.open` with `how: "app"` and `download.*`. Hidden pages, settings pages and program actions run only there.
 - **Typed options**: [`plugin.settings`](state.md) leaves out what is typed into an option of the plugin's [downloader](../contributions/downloaders.md), such as an API key, and refuses to set it. Choices and switches work as usual. Keep a key there and not under another name, which Curio can't recognize as private. Use it in a hidden page or a program, which run on the computer.
 - **Servers**: A [server](../../features/libraries/server.md#what-needs-a-desktop) has no window, so hidden pages such as thumbnailers and page extractors wait until the library is open in Curio on a computer. Command extractors and thumbnailers run on the server.
-- **Phone libraries**: Libraries kept in the Android app have no plugins.
+- **Phone libraries**: Libraries kept in the Android app have [plugins of their own](../../features/libraries/android.md#plugins). Their pages have no origin either, but they show in the library's own window: hidden pages, settings pages, `download.*` and typed options work as on a computer. Files can't be opened in other apps, and a plugin that asks for `exec` isn't loaded.
 - **Small screens**: Lay the page out for a width of 360 px. The [`.tool-page` layout](appearance.md) does so by itself below 620 px, with its side column behind an **Options** button in the footer.
 
 ## Connecting

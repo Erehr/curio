@@ -10,9 +10,10 @@ use crate::core::plugins::PLUGIN_API_VERSION;
 use crate::core::plugins::manifest::WidgetDecl;
 use crate::core::plugins::manifest::Manifest;
 use crate::core::plugins::manifest::Plugin;
+use crate::core::system::phone;
 
 /// Shown for a plugin that arrived inside a library folder and hasn't been allowed on this computer.
-pub const WAITING_APPROVAL: &str = "Came with this library. Allow it to run on this computer.";
+pub const WAITING_APPROVAL: &str = "Came with this library. Allow it to run on this device.";
 
 fn plugin_files(dir: &Path, root: Option<&Path>, rel: &str, visited: &mut HashSet<PathBuf>, out: &mut Vec<(String, PathBuf, bool)>) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
@@ -422,6 +423,8 @@ pub fn compatibility_problem(m: &Manifest, source: Source) -> Option<String> {
         Some(format!("the id '{RESERVED_ID}' belongs to Curio itself"))
     } else if m.has_pages() && !page_id_ok(&m.id) {
         Some("a plugin with pages needs an id of letters, digits, dots, dashes and underscores".into())
+    } else if phone::is_phone() && source == Source::Native && m.permissions.iter().any(|p| p == "exec") {
+        Some("needs programs, which apps on Android can't add".into())
     } else {
         None
     }

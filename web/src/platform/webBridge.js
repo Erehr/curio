@@ -21,6 +21,8 @@ const place = door ? given.get('network')?.match(/^([\w-]+)\.([\w-]+)$/) : null
 export const remote = browser || android || !!place
 /** Whether the library is one the app keeps on its phone (src/android/host.rs), whose owner this window is. */
 export const onPhone = android && place?.[1] === 'here'
+/** Whether plugins' hidden pages do their work in this window (plugins/pageJobs.js): those of a library kept on this computer or phone. */
+export const runsPages = !remote || onPhone
 
 /** The library this page shows, in a browser from its address (`/l/<library>/`); without one the page signs in or offers the libraries. */
 const library = (place ? place[2] : browser && location.pathname.match(/^\/l\/([\w-]+)\//)?.[1]) || null
@@ -268,7 +270,7 @@ const own = {
     const c = await command('contributions')
     await pages.find(c.elsewhere)
     const here = (x) => ownPage(x) || !!pages.base(x.plugin)
-    const shown = { ...c, windows: c.windows.filter(here), actions: c.actions.filter((a) => a.opens && here(a)), downloaders: downloadersHere(c.downloaders), views: c.views.filter(here), viewers: c.viewers.filter(here), viewerTools: c.viewerTools.filter(here), viewerKeys: c.viewerKeys.filter(here), widgets: c.widgets.filter((w) => !w.page || here(w)) }
+    const shown = { ...c, windows: c.windows.filter(here), actions: c.actions.filter((a) => a.opens && here(a)), downloaders: onPhone ? c.downloaders : downloadersHere(c.downloaders), views: c.views.filter(here), viewers: c.viewers.filter(here), viewerTools: c.viewerTools.filter(here), viewerKeys: c.viewerKeys.filter(here), widgets: c.widgets.filter((w) => !w.page || here(w)) }
     pluginsShown = pages.plugins(shown)
     return shown
   },
@@ -320,7 +322,7 @@ const pages = pagesFor({
   connect,
   library,
   opened: () => opened,
-  addresses: async (plugins) => (onPhone ? {} : request(`${ROOT}/pages/${library}?plugins=${encodeURIComponent(plugins)}`)),
+  addresses: (plugins) => request(`${ROOT}/pages/${library}?plugins=${encodeURIComponent(plugins)}`),
   uids: async (ids) => (ids.length ? (await command('item_summaries', { ids })).map((r) => r.uid) : []),
   refused: leaveIfOver,
   unreachable,
@@ -489,10 +491,10 @@ const hereAs = place && `network:${place[0]}`
 // ------------------------------------------------------------------ in the app for Android
 
 /** What the app's shell does (src/android/); anything else about the device is done as in a browser. */
-const PHONE = new Set(['startup_painted', 'app_config', 'api_token_op', 'api_window_ready', 'ui_settings_load', 'ui_settings_save', 'library_list', 'library_order', 'open_library', 'new_library', 'delete_library', 'move_library', 'open_library_folder', 'backup_restore', 'network_libraries', 'network_op', 'network_copy', 'network_transfer', 'auto_transfer', 'network_save', 'share', 'open_item', 'open_url', 'phone_look', 'phone_fullscreen', 'local_network', 'app_settings', 'qr_read', 'shared_list', 'shared_send', 'shared_links', 'shared_drop', 'sending_state', 'sending_op', 'storage_access', 'storage_folders', 'pick', 'media_codecs_found'])
+const PHONE = new Set(['startup_painted', 'app_config', 'api_token_op', 'api_window_ready', 'ui_settings_load', 'ui_settings_save', 'library_list', 'library_order', 'open_library', 'new_library', 'delete_library', 'move_library', 'open_library_folder', 'backup_restore', 'network_libraries', 'network_op', 'network_copy', 'network_transfer', 'auto_transfer', 'network_save', 'share', 'open_item', 'open_url', 'phone_look', 'phone_fullscreen', 'local_network', 'app_settings', 'qr_read', 'shared_list', 'shared_send', 'shared_links', 'shared_drop', 'sending_state', 'sending_op', 'storage_access', 'storage_folders', 'pick', 'media_codecs_found', 'plugin_add', 'plugin_settings_set', 'downloader_toggle'])
 
 /** What it does for a library of the phone alone, whose window this is (src/core/session/owner.rs). */
-const OWNER = new Set(['library_settings', 'maintenance', 'backup_list', 'managed_orphans', 'file_ops', 'transfer', 'location_dir_op', 'root_op', 'import_clashes', 'cancel_import', 'auto_import_get', 'auto_import_save', 'auto_import_allow', 'auto_import_run'])
+const OWNER = new Set(['library_settings', 'maintenance', 'backup_list', 'managed_orphans', 'file_ops', 'transfer', 'location_dir_op', 'root_op', 'import_clashes', 'cancel_import', 'auto_import_get', 'auto_import_save', 'auto_import_allow', 'auto_import_run', 'plugin_list', 'plugin_op', 'plugin_settings_get', 'page_jobs', 'page_job_done', 'page_reads', 'page_read_done', 'downloads_page_claim', 'downloads_page_unopened', 'downloads_concurrency_set'])
 
 const inPhone = {
   // before a library is there the shell alone has something to say

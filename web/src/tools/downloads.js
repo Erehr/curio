@@ -1,7 +1,7 @@
 // Downloads queue state, client-side URL route preview, IPC actions, and hidden Page downloader host (main window).
 import { reactive } from 'vue'
 import { call, errorText } from '../platform/ipc.js'
-import { remote } from '../platform/webBridge.js'
+import { runsPages } from '../platform/webBridge.js'
 import { S } from '../app/state.js'
 import { toast, run } from '../app/notify.js'
 import { acquireFrame, frameKey, frameRef, releaseFrame } from '../plugins/pageJobs.js'
@@ -222,7 +222,7 @@ export function refreshDownloads() {
 
 /** Claims waiting `Page`-backed downloads and dispatches each to its plugin's hidden runner frame (main window only). */
 export async function claimPageDownloads() {
-  if (!S.libOpen || remote || S.prefsWindow || S.itemWindow || S.pluginWindow || S.toolWindow) return
+  if (!S.libOpen || !runsPages || S.prefsWindow || S.itemWindow || S.pluginWindow || S.toolWindow) return
   if (claiming) {
     claimAgain = true
     return
@@ -266,7 +266,7 @@ export function notifyPageCancel(items) {
 }
 
 export function startDownloads() {
-  if (started || remote) return
+  if (started || !runsPages) return
   started = true
   refreshDownloads().then(claimPageDownloads)
 }

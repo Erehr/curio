@@ -38,6 +38,8 @@ use tower_service::Service;
 
 use crate::core::api::tokens::same;
 use crate::core::api::ApiError;
+#[cfg(feature = "android")]
+use crate::core::plugins::pages::page_id_ok;
 use crate::core::remote::away::{self, Away};
 use crate::core::remote::copies::too_old;
 #[cfg(feature = "android")]
@@ -46,6 +48,8 @@ use crate::core::remote::network::{self, id_ok, Computer, Place, Shared};
 use crate::core::remote::opened::{Later, Opening};
 use crate::core::remote::outbox;
 use crate::core::remote::replica::Replica;
+#[cfg(feature = "android")]
+use crate::core::remote::router::PAGES;
 use crate::core::remote::router::{back, text, wants_websocket, CONTRACT, DOOR, NOT_PASSED, PREFIX};
 use crate::core::remote::service::TOKEN;
 use crate::core::remote::tls::Wire;
@@ -1063,7 +1067,11 @@ async fn room(State(d): AtDoor, Path((secret, computer, _)): Path<(String, Strin
     let path = path.splitn(4, '/').nth(3).map(|p| format!("/{p}")).unwrap_or_default();
     #[cfg(feature = "android")]
     if computer == here::HERE && same(&secret, &d.secret) {
-        return at_home(&path, req).await;
+        let asked = path.strip_prefix(PREFIX).and_then(|p| p.strip_prefix("/pages/")?.split_once('?')).filter(|(library, _)| id_ok(library));
+        return match asked {
+            Some((library, query)) => page_addresses(&d, library, query),
+            None => at_home(&path, req).await,
+        };
     }
     let link = d.links.lock().get(&computer).cloned();
     let (Some(link), true) = (link, same(&secret, &d.secret)) else { return StatusCode::NOT_FOUND.into_response() };
@@ -1084,13 +1092,37 @@ async fn at_home(path: &str, mut req: Request) -> Response {
     let (Some(library), Ok(uri)) = (library, inner.parse()) else { return StatusCode::NOT_FOUND.into_response() };
     let library = library.to_string();
     *req.uri_mut() = uri;
-    // what the door's own route found in the address would be counted with what the library's finds
+    here::answer(library, without_route(req)).await
+}
+
+/// As `router::page_addresses`, for a library kept on this device.
+#[cfg(feature = "android")]
+fn page_addresses(d: &Rooms, library: &str, query: &str) -> Response {
+    let asked = url::form_urlencoded::parse(query.as_bytes()).find(|(k, _)| k == "plugins").map(|(_, v)| v.into_owned()).unwrap_or_default();
+    let at = |id: &str| json!(format!("{PAGES}{library}/{}/{id}", here::page_key(&d.secret, library, id)));
+    Json(asked.split(',').filter(|id| page_id_ok(id)).map(|id| (id.to_string(), at(id))).collect::<serde_json::Map<_, _>>()).into_response()
+}
+
+/// What the door's own route found in the address would be counted with what the library's finds.
+#[cfg(feature = "android")]
+fn without_route(mut req: Request) -> Request {
     let upgrade = req.extensions_mut().remove::<OnUpgrade>();
     req.extensions_mut().clear();
     if let Some(u) = upgrade {
         req.extensions_mut().insert(u);
     }
-    here::answer(library, req).await
+    req
+}
+
+/// A page of a plugin in a library kept on this device; `path` is `<library>/<key>/<plugin>/<file>`.
+#[cfg(feature = "android")]
+async fn page_at_home(d: &Rooms, path: &str, req: Request) -> Response {
+    let mut parts = path.splitn(3, '/');
+    let (Some(library), Some(key), Some(rest)) = (parts.next().filter(|l| id_ok(l)), parts.next(), parts.next()) else { return StatusCode::NOT_FOUND.into_response() };
+    let known = same(key, &here::page_key(&d.secret, library, rest.split('/').next().unwrap_or("")));
+    let base = HeaderValue::from_str(&format!("{}{PAGES}{library}/{key}", d.origin.to_str().unwrap_or("")));
+    let (true, Ok(base)) = (known, base) else { return StatusCode::NOT_FOUND.into_response() };
+    here::page(library, rest, base, without_route(req)).await
 }
 
 /// What a request asks of one library.
@@ -1139,10 +1171,21 @@ impl Rooms {
 /// A plugin's page. Its address says which device it is for, and with that whose it is.
 async fn page(State(d): AtDoor, Path(path): Path<String>, req: Request) -> Response {
     let device = path.split('/').nth(1).and_then(|key| key.split('.').next()).unwrap_or("").to_string();
+    #[cfg(feature = "android")]
+    if device == here::HERE {
+        // as it was sent, since a name may have a sign that means something in an address
+        let path = req.uri().path_and_query().map_or("", |p| p.as_str()).strip_prefix(PAGES).unwrap_or("").to_string();
+        return framed(&d, page_at_home(&d, &path, req).await);
+    }
     let link = d.links.lock().values().find(|l| l.computer.lock().device == device && !device.is_empty()).cloned();
     let Some(link) = link else { return StatusCode::NOT_FOUND.into_response() };
     let path = req.uri().path_and_query().map_or("", |p| p.as_str()).to_string();
-    let mut res = through(&d, &link, path, req, None).await;
+    let res = through(&d, &link, path, req, None).await;
+    framed(&d, res)
+}
+
+/// A page is told that the address it has may show it, which isn't the one the window has.
+fn framed(d: &Rooms, mut res: Response) -> Response {
     let own = format!("frame-ancestors {}", d.origin.to_str().unwrap_or(""));
     let policy = text(res.headers(), header::CONTENT_SECURITY_POLICY).filter(|p| p.contains(&own)).and_then(|p| HeaderValue::from_str(&p.replace(&own, WINDOWS)).ok());
     if let Some(p) = policy {
@@ -1153,6 +1196,10 @@ async fn page(State(d): AtDoor, Path(path): Path<String>, req: Request) -> Respo
 
 /// What plugins' pages share comes from the computer they do.
 async fn kit(State(d): AtDoor, req: Request) -> Response {
+    #[cfg(feature = "android")]
+    if d.current.lock().as_deref() == Some(here::HERE) {
+        return here::kit(req.uri().path().strip_prefix("/curio/ui/").unwrap_or(""));
+    }
     let link = d.current.lock().as_ref().and_then(|c| d.links.lock().get(c).cloned());
     let Some(link) = link else { return StatusCode::NOT_FOUND.into_response() };
     let path = req.uri().path_and_query().map_or("", |p| p.as_str()).to_string();

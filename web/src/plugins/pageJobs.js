@@ -1,6 +1,7 @@
 // Work plugin pages do for the library in hidden frames: thumbnails (`formats[].thumbnail_page`) and fields read from files (`extractors[].page`). The main window runs each such page and hands it the items the library left for it, a few at a time.
 import { nextTick, reactive } from 'vue'
 import { call, invoke } from '../platform/ipc.js'
+import { onPhone } from '../platform/webBridge.js'
 import { S } from '../app/state.js'
 import { drawFontThumb } from '../formats/fontThumb.js'
 import { drawModelThumb } from '../models/modelThumb.js'
@@ -160,7 +161,8 @@ export function startPageJobs() {
       let busy = false
       try {
         follow()
-        if (S.libOpen) busy = await work()
+        // out of sight a phone rests, and what is left waits until the app is back
+        if (S.libOpen && !(onPhone && document.hidden)) busy = await work()
       } catch {
         /* the library closed meanwhile */
       }

@@ -23,6 +23,7 @@ use crate::core::plugins::pages::{page_csp, page_file, page_mime};
 use crate::core::remote::service::{file, found, Service, Shares, Using, OPERATIONS, PING, SEND};
 use crate::core::session::pages::{self, Arriving, Ended, Following, PageHost, PageWindow, FILE_POLICY};
 use crate::core::session::routes::is_active;
+use crate::core::system::phone;
 
 /// What a page may call there besides `OPERATIONS`: what its plugin keeps, the bytes of items, the sites it may read, and the window that shows it.
 const PAGE_OPERATIONS: &[&str] = &[
@@ -83,7 +84,7 @@ impl PageWindow for Elsewhere {
     }
 
     fn elsewhere(&self) -> bool {
-        true
+        !phone::is_phone()
     }
 
     fn open_address(&self, url: &str) -> Result<(), String> {
@@ -114,13 +115,15 @@ enum Answer {
 
 /// A page's call: `{ok}`, `{error}`, `{ask: {op, args}}` for the window, or a file.
 pub(super) async fn call(State(s): State<Service>, Path((_, id)): Path<(String, String)>, Json(asked): Json<Asked>) -> Response {
-    let Some(op) = OPERATIONS.iter().chain(PAGE_OPERATIONS).copied().find(|o| *o == asked.op) else {
+    // the app's own window on a phone's library asks here too, and does for its plugins what a computer's does
+    let own = api::find(&asked.op).filter(|_| phone::is_phone()).map(|o| o.name);
+    let Some(op) = own.or_else(|| OPERATIONS.iter().chain(PAGE_OPERATIONS).copied().find(|o| *o == asked.op)) else {
         return Json(ApiError::new("not_allowed", format!("{} works only on the computer with the library", asked.op)).json()).into_response();
     };
     if op == "item.open" && asked.args["how"] == "app" {
         return Json(ApiError::new("not_allowed", "Files open in other apps only on the computer with the library").json()).into_response();
     }
-    let slots = if PAGE_SLOW.contains(&op) { &s.slow } else { s.slots(op) };
+    let slots = if PAGE_SLOW.contains(&op) || op.starts_with("download.") { &s.slow } else { s.slots(op) };
     let answer = s.work(slots, move |host| {
         let p = page_plugin(host, &id)?;
         let window = Elsewhere { answers: asked.answers, selection: asked.selection, ..Default::default() };
