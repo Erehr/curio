@@ -12,7 +12,7 @@ The plugin activates with two background extractors, two Inspector widgets, thre
 
 ## Parameters
 
-Curio reads embedded PNG text chunks, EXIF UserComment and WebP or JPEG metadata (from Automatic1111, ComfyUI, Forge, SwarmUI, NovelAI, InvokeAI and similar tools). Supported extensions are `.png`, `.jpg`, `.jpeg`, `.jfif`, `.tif`, `.tiff`, `.webp`, `.heic`, `.heif`, `.avif`, `.dng`, `.nef`, `.cr2` and `.arw`:
+Curio reads embedded PNG text chunks, EXIF UserComment and WebP or JPEG metadata (from Automatic1111, ComfyUI, Forge, Fooocus, SwarmUI, NovelAI, InvokeAI and similar tools). Supported extensions are `.png`, `.jpg`, `.jpeg`, `.jfif`, `.tif`, `.tiff`, `.webp`, `.heic`, `.heif`, `.avif`, `.dng`, `.nef`, `.cr2` and `.arw`:
 
 | Field | Type | Notes |
 |---|---|---|
