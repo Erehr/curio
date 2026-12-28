@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 
 use crate::core::api::ApiError;
 use crate::core::config::load_config;
+use crate::core::import::auto_import::{delay_ms, interval_ms};
 use crate::core::library::instance;
 use crate::core::model::{new_uid, now_ms, uid_bytes};
 use crate::core::remote::carrier::{self, said, ByItself, End, Left, Library, Run};
@@ -38,6 +39,10 @@ const IMPORTING: Duration = Duration::from_secs(600);
 const AWAY: Duration = Duration::from_secs(30);
 const NOTHING_WAITS: Duration = Duration::from_secs(300);
 const TROUBLE: Duration = Duration::from_secs(120);
+/// An entry that is on waits so long after it was changed, as every choice in Settings counts at once and the next may follow.
+const EDITED: Duration = Duration::from_secs(30);
+/// How often it is asked which assets have been there for the entry's delay.
+const RESTING: Duration = Duration::from_secs(60);
 /// How many names are told of assets that wait for an answer.
 const NAMES: usize = 5;
 
@@ -90,7 +95,10 @@ pub(crate) struct Entry {
     folders: bool,
     /// Whether what is there already goes too.
     old: bool,
-    /// What was there before then is that.
+    /// When it goes and how long an asset must have been there, as `auto_import::Watch` has them.
+    interval: String,
+    delay: String,
+    /// What was there before then is that; 0 until it is on for the first time.
     since: i64,
     /// When it was last changed, and when the person last had it run.
     saved: i64,
@@ -149,6 +157,15 @@ impl Entry {
             Kind::Smart => said("not_there", "errors.autoTransfer.smart", json!({"name": name}), format!("The smart folder {name} no longer exists. Edit this Auto-Transfer to choose another.")),
             Kind::All | Kind::Folder => said("not_there", "errors.autoTransfer.folder", json!({"name": name}), format!("The folder {name} no longer exists. Edit this Auto-Transfer to choose another.")),
         }))
+    }
+
+    /// When the schedule has it go next, 0 for at once and None for never by itself. `ran` is when it last did.
+    fn turn(&self, ran: i64) -> Option<i64> {
+        match interval_ms(&self.interval) {
+            // also after the clock was set back
+            Some(gap) => Some(if ran > now_ms() { 0 } else { ran + gap }),
+            None => (self.interval != "manual").then_some(0),
+        }
     }
 
     fn goes_where(&self, o: &Entry) -> bool {
@@ -338,6 +355,9 @@ struct Status {
     /// When assets last went, and how many.
     at: i64,
     count: usize,
+    /// When the schedule last had its turn, and when it has the next while assets wait for it.
+    ran: i64,
+    next: i64,
     /// New ones that didn't go yet, why, and whether that passes by itself.
     waiting: usize,
     why: Option<ApiError>,
@@ -385,6 +405,10 @@ struct Live {
     goes: Vec<(String, Vec<String>)>,
     /// Since when there are any.
     since: Option<Instant>,
+    /// Some of them wait out the entry's delay.
+    rests: bool,
+    /// When the person changed it while it was on.
+    edited: Option<Instant>,
     /// `Found::stamp` of the last look at them.
     last: Option<String>,
     /// The person said so: nothing more is waited for.
@@ -493,7 +517,8 @@ async fn step(entry: &Entry, live: &mut Live, status: &mut Status) {
     // new here, or changed by the person
     if live.entry.id.is_empty() || (live.entry.saved, live.entry.asked, live.entry.on) != (entry.saved, entry.asked, entry.on) {
         let known = !live.entry.id.is_empty();
-        *live = Live { now: known && live.entry.asked != entry.asked, retry: true, shown: live.shown, ..Default::default() };
+        let edited = (live.entry.on && live.entry.saved != entry.saved).then(Instant::now);
+        *live = Live { now: known && live.entry.asked != entry.asked, retry: true, shown: live.shown, edited, ..Default::default() };
     }
     live.entry = entry.clone();
     for (id, run) in carrier::by_themselves() {
@@ -519,9 +544,16 @@ async fn step(entry: &Entry, live: &mut Live, status: &mut Status) {
         (status.waiting, status.why) = (0, None);
         return;
     }
+    if !live.now && live.edited.is_some_and(|t| t.elapsed() < EDITED) {
+        return;
+    }
     let mark = std::fs::read(sources().join(entry.from.library.to_ascii_lowercase())).unwrap_or_default();
     // another computer says nothing by itself, and is asked as often as for a copy of its library
-    let every = entry.from.computer.as_ref().map(|c| if keeper::is_shown(&Place::new(c, &entry.from.library)) { keeper::OPEN } else { keeper::CLOSED });
+    let every = entry.from.computer.as_ref().map(|c| {
+        let every = if keeper::is_shown(&Place::new(c, &entry.from.library)) { keeper::OPEN } else { keeper::CLOSED };
+        let every = interval_ms(&entry.interval).map_or(every, |gap| every.min(Duration::from_millis(gap as u64)));
+        if live.rests { every.min(NOTHING_WAITS) } else { every }
+    });
     // out of sight no computer is asked by the clock
     let quiet = rest::out_of_sight();
     let due = match (live.looked, live.again, live.unreached) {
@@ -578,6 +610,9 @@ fn take_in(entry: &Entry, run: &Run, live: &mut Live, status: &mut Status) -> R<
     if trouble.is_some() {
         (status.why, status.passes) = (trouble, false);
         live.again = soon(TROUBLE);
+        // the turn, or the person who had it run, still has these to go
+        status.ran = 0;
+        live.now = entry.interval == "manual";
     }
     Ok(())
 }
@@ -615,14 +650,38 @@ async fn look(entry: &Entry, live: &mut Live, status: &mut Status) -> Result<(),
     }
     rename(entry, &from, &to, found.name, None);
     status.waiting = live.new.len() + live.goes.len();
+    (live.rests, status.next) = (false, 0);
+    // a look is a little earlier or later than its turn
+    let due = entry.turn(status.ran).is_some_and(|t| t <= now_ms() + SETTLE.as_millis() as i64);
     if status.waiting == 0 {
         (live.since, live.last, live.now, live.retry, status.why) = (None, None, false, false, None);
+        if due { had_turn(entry, live, status) } else { wait_for_turn(entry, live, status) }
+        return Ok(());
+    }
+    if !live.now && !due {
+        status.why = None;
+        wait_for_turn(entry, live, status);
         return Ok(());
     }
     let since = *live.since.get_or_insert_with(Instant::now);
     let same = live.last.replace(found.stamp.clone()) == Some(found.stamp);
     if !live.now && !(same && !found.busy) && since.elapsed() < if found.busy { IMPORTING } else { UNSETTLED } {
         live.again = soon(SETTLE);
+        return Ok(());
+    }
+    let delay = delay_ms(&entry.delay);
+    let ready: Vec<String> = if live.now || delay == 0 {
+        live.new.clone()
+    } else {
+        let rested: HashSet<String> = entry.finds(&source, Some(now_ms() - delay), None).await?.uids.into_iter().flatten().collect();
+        live.new.iter().filter(|uid| rested.contains(*uid)).cloned().collect()
+    };
+    if ready.is_empty() && live.goes.is_empty() {
+        (live.rests, status.why) = (true, None);
+        if entry.from.computer.is_none() {
+            live.again = soon(RESTING);
+        }
+        had_turn(entry, live, status);
         return Ok(());
     }
     if carrier::costs(&from, &to) {
@@ -633,7 +692,7 @@ async fn look(entry: &Entry, live: &mut Live, status: &mut Status) -> Result<(),
     rename(entry, &from, &to, None, there["into"].as_str());
     // those the person answered for go by themselves, as only they may lose values
     let (items, drop_fields) = if live.goes.is_empty() {
-        (live.new.clone(), vec![])
+        (ready, vec![])
     } else {
         let fields: HashSet<String> = live.goes.iter().flat_map(|g| g.1.iter().cloned()).collect();
         (live.goes.iter().map(|g| g.0.clone()).collect(), fields.into_iter().collect())
@@ -642,7 +701,9 @@ async fn look(entry: &Entry, live: &mut Live, status: &mut Status) -> Result<(),
     let by_itself = Some(ByItself { entry: entry.id.clone(), saved: entry.saved, tags: entry.tags.clone(), folders: entry.folders, rule: Some(entry.rule()) });
     match carrier::begin(carrier::Asked { from, to, items: Some(items), folders: vec![], into, moving: entry.moving, drop_fields, by_itself }).await {
         Ok(_) => {
-            (status.why, status.total) = (None, count);
+            (status.why, status.total, status.ran) = (None, count, now_ms());
+            // what comes after these wasn't meant
+            live.now &= !live.goes.is_empty();
             (live.since, live.last, live.retry) = (None, None, false);
         }
         // all of them were deleted just now
@@ -650,6 +711,25 @@ async fn look(entry: &Entry, live: &mut Live, status: &mut Status) -> Result<(),
         Err(e) => return Err(e),
     }
     Ok(())
+}
+
+/// The schedule had its turn, and the next is a whole interval away.
+fn had_turn(entry: &Entry, live: &mut Live, status: &mut Status) {
+    if interval_ms(&entry.interval).is_some() {
+        status.ran = now_ms();
+        wait_for_turn(entry, live, status);
+    }
+}
+
+/// Looks again when the schedule has its next turn. What another computer has is asked for by `step`.
+fn wait_for_turn(entry: &Entry, live: &mut Live, status: &mut Status) {
+    let Some(turn) = entry.turn(status.ran).filter(|t| *t > 0) else { return };
+    if status.waiting > 0 {
+        status.next = turn;
+    }
+    if entry.from.computer.is_none() {
+        live.again = soon(Duration::from_millis((turn - now_ms()).max(0) as u64));
+    }
 }
 
 /// Tells of what was found what is new, what the person answered for and what waits for an answer.
@@ -743,7 +823,11 @@ pub(crate) async fn asked(what: Asked) -> Result<Value, ApiError> {
                 forget(&id);
                 rest
             }
-            Asked::Switch { id, on } => change_one(&id, |e| e.on = on)?,
+            Asked::Switch { id, on } => match load()?.into_iter().find(|e| e.id == id) {
+                // on for the first time, it begins now
+                Some(e) if on && e.since == 0 => save(Entry { on, ..e }).await?,
+                _ => change_one(&id, |e| e.on = on)?,
+            },
             Asked::Run { id } => change_one(&id, |e| e.asked = now_ms())?,
             Asked::Answer { id, asks, goes, drop_fields } => {
                 // it may be gone meanwhile
@@ -789,11 +873,12 @@ fn shown(entries: Vec<Entry>) -> Value {
     }).collect()
 }
 
+/// Keeps an entry as the person has it now. One that is off may lack something still.
 async fn save(mut e: Entry) -> Result<Vec<Entry>, ApiError> {
-    if e.from.is(&e.to) {
+    if !e.from.library.is_empty() && e.from.is(&e.to) {
         return Err(said("bad_request", "errors.autoTransfer.same", Value::Null, "Choose two different libraries.".into()));
     }
-    if e.from.library.is_empty() || e.to.library.is_empty() || (e.what.kind != Kind::All && e.what.uid.is_none()) {
+    if e.on && (e.from.library.is_empty() || e.to.library.is_empty() || (e.what.kind != Kind::All && e.what.uid.is_none())) {
         return Err(said("bad_request", "errors.autoTransfer.incomplete", Value::Null, "Choose what to transfer and a destination library.".into()));
     }
     let before = read()?.entries.into_iter().find(|b| b.id == e.id);
@@ -805,15 +890,20 @@ async fn save(mut e: Entry) -> Result<Vec<Entry>, ApiError> {
     e.saved = now_ms();
     e.asked = before.as_ref().map_or(0, |b| b.asked);
     e.tags.retain(|t| !t.trim().is_empty());
-    let anew = before.as_ref().is_none_or(|b| !b.goes_where(&e) || b.old != e.old);
-    e.since = if anew { e.saved } else { before.as_ref().map_or(e.saved, |b| b.since) };
-    if before.is_some() && anew && e.old {
+    let anew = before.as_ref().is_none_or(|b| b.since == 0 || !b.goes_where(&e) || b.old != e.old);
+    e.since = match &before {
+        Some(b) if !anew => b.since,
+        _ if e.on => e.saved,
+        _ => 0,
+    };
+    let begins = anew && e.on;
+    if before.is_some() && begins && e.old {
         // what was there goes now, but nothing a second time to the same library
         let kept: Vec<Line> = Memory::read(&e.id, &e.to.library)?.of.into_values().filter(|l| !matches!(l, Line::Old(_))).collect();
         let _one = lock()?;
         filesystem::write_whole(&log(&e.id, &e.to.library), text_of(&kept).as_bytes()).map_err(|e| format!("Auto-Transfer not changed: {e}"))?;
     }
-    if anew && !e.old {
+    if begins && !e.old {
         // everything that comes from now on is new, whatever the clock of its computer says; a library that can't be asked now is asked by `look`
         let there = async {
             let from = e.from.there()?;

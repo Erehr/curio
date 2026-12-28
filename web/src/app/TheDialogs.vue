@@ -12,7 +12,6 @@ import { run, toast } from './notify.js'
 import { openPicker, tagTint } from '../tags/tags.js'
 import { pickFolder, refreshLibraries } from '../library/lifecycle.js'
 import { android, startAnew } from '../platform/webBridge.js'
-import AutoTransferDialog from '../library/AutoTransferDialog.vue'
 import NetworkAdd from '../library/NetworkAdd.vue'
 import OfflineDialog from '../library/OfflineDialog.vue'
 import PhoneFolders from '../library/PhoneFolders.vue'
@@ -189,7 +188,6 @@ async function makeExample() {
   </Dialog>
 
   <ShareAdd v-if="S.dialogs.share" :key="S.dialogs.share.id" />
-  <AutoTransferDialog v-if="S.dialogs.autoTransfer" />
   <NetworkAdd v-if="S.dialogs.network" />
   <PhoneFolders v-if="S.dialogs.phoneFolders" />
   <PluginChoice v-if="S.dialogs.pluginChoice" />

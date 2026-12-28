@@ -542,8 +542,6 @@
     "autoTransfer": {
       "title": "Auto-Transfers",
       "add": "Add",
-      "new": "New Auto-Transfer",
-      "edit": "Edit Auto-Transfer",
       "delete": "Delete",
       "empty": "Automatically copies or moves new assets to another library, such as photos from phone to computer.",
       "oneLibrary": "Auto-Transfer needs two libraries. Create another one or add a network library.",
@@ -558,17 +556,29 @@
         "smart": "Smart folders",
         "choose": "Choose what to transfer"
       },
-      "how": "Copy or move",
       "copy": "Copy",
       "move": "Move",
       "moveHint": "Assets are removed from the source library once their transfer is verified. Files in locations are kept.",
       "moveHintPhone": "Assets are removed from the source library once their transfer is verified. Files in locations with \"Full\" access move to Android's trash for 30 days, other linked files are kept.",
       "moveHintNetwork": "Assets move to the source library's trash once their transfer is verified.",
-      "tags": "Add tags",
-      "folders": "Keep folder structure",
-      "foldersHint": "Creates missing folders in the destination.",
-      "old": "Include existing assets",
-      "oldHint": "When off, only assets added from now on are transferred.",
+      "options": {
+        "folder": "Destination",
+        "tags": "Tags",
+        "folders": "Folder structure",
+        "old": "Existing assets",
+        "interval": "Schedule",
+        "delay": "Transfer delay"
+      },
+      "optionsDefault": "Using defaults: no folder, new assets only, transfer live.",
+      "noDelay": "No wait",
+      "folders": {
+        "off": "Ignore",
+        "on": "Keep and create missing folders"
+      },
+      "old": {
+        "off": "Skip",
+        "on": "Include"
+      },
       "does": {
         "old": "New and existing assets",
         "new": "New assets",
@@ -578,6 +588,7 @@
       "last": "Last transfer: {count} asset, {date}. | Last transfer: {count} assets, {date}.",
       "going": "Transferring {done} of {total}.",
       "waiting": "{count} asset waiting. | {count} assets waiting.",
+      "next": "Next transfer: {date}.",
       "problem": "Problem",
       "on": "Auto-Transfer from {from} to {to}",
       "run": "Run now",
