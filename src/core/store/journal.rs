@@ -440,12 +440,19 @@ pub fn finish_replace(db: &mut Db, op: &FileOp, dest: &Path) -> DbResult<Option<
     let st = filesystem::stat(dest).map_err(|e| e.to_string())?;
     let id = op.asset_uid.as_deref().and_then(|u| db.asset_by_uid(u));
     let renewal = renewal_of(op);
-    // read here, as not every picture's thumbnail tells its size
+    // read here, as not every picture's thumbnail tells its size, nor a video's that was chosen
     let ext = filesystem::ext_of(renewal.name.as_deref().map_or(dest, Path::new));
-    let dims = if kind_for_ext(&ext) == AssetKind::Image { probe_dims(dest, &ext) } else { None };
+    let (dims, duration) = match kind_for_ext(&ext) {
+        AssetKind::Image => (probe_dims(dest, &ext), None),
+        AssetKind::Video => crate::core::media::reader::probe(dest).map_or((None, None), |p| (p.width.zip(p.height), p.duration)),
+        _ => (None, None),
+    };
     db.tx(|db| {
         if let Some(id) = id {
             db.file_rewritten(id, dims, st.size as i64, st.mtime)?;
+            if let Some(d) = duration {
+                db.set_duration(id, d)?;
+            }
             if let Some(name) = &renewal.name {
                 db.set_file_name(id, name)?;
             }

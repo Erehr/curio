@@ -245,6 +245,11 @@ fn drawn_by_cover(db: &Db, item: AssetId) -> Option<Cover> {
     db.conn.query_row(sql, [item], |r| Ok(Cover { id: r.get(0)?, uid: r.get(1)?, root: r.get(2)?, rel: r.get(3)?, ext: r.get(4)?, kind: r.get(5)? })).ok()
 }
 
+/// A video whose size nobody has read since its file was changed: drawing its thumbnail does that, unless one was chosen.
+fn unmeasured(db: &Db, id: AssetId) -> bool {
+    db.conn.query_row("SELECT kind = 'video' AND width IS NULL AND status = 0 FROM assets WHERE id = ?", [id], |r| r.get(0)).unwrap_or(false)
+}
+
 fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow, shutdown: &AtomicBool) -> (Option<WriterJob>, bool) {
     let ThumbRow { root, rel, ext, kind, uid, ver, state, status, source_url } = row;
     if let Some(now) = thumbs::thumb_here(&ctx.paths.thumbs, &uid, ver).filter(|_| state == 1) {
@@ -256,7 +261,10 @@ fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow, shutdown: &AtomicB
     if let Some(chosen) = db.artwork_of(&ctx.paths.artwork, &uid) {
         match thumbs::from_artwork(&chosen, &dest) {
             // a picture or video keeps its own shape
-            Ok(r) => return (Some(WriterJob::ThumbDone { id, ver, uid, ok: true, dims: None, aspect: r.aspect.filter(|_| !matches!(kind.as_str(), "image" | "video")), palette: r.palette, look: r.look, duration: None, title: None, opening: false }), false),
+            Ok(r) => {
+                let probe = unmeasured(db, id).then(|| crate::core::media::reader::probe(&filesystem::db_to_abs(&root, &rel)).ok()).flatten().unwrap_or_default();
+                return (Some(WriterJob::ThumbDone { id, ver, uid, ok: true, dims: probe.width.zip(probe.height), aspect: r.aspect.filter(|_| !matches!(kind.as_str(), "image" | "video")), palette: r.palette, look: r.look, duration: probe.duration, title: None, opening: false }), false);
+            }
             Err(e) => logging::warn(&format!("the thumbnail chosen for {rel}: {e}")),
         }
     }

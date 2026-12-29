@@ -93,7 +93,7 @@ impl Db {
         Ok(id)
     }
 
-    /// File content changed in place: keep identity and user metadata, invalidate derived data.
+    /// File content changed in place: keep identity and user metadata, invalidate derived data. A scan doesn't measure videos, so theirs comes with the thumbnail again.
     pub fn update_scanned(&self, id: AssetId, f: &ScannedFile) -> DbResult<()> {
         let aspect = match (f.width, f.height) {
             (Some(w), Some(h)) if w > 0 && h > 0 => Some(w as f64 / h as f64),
@@ -101,8 +101,8 @@ impl Db {
         };
         self.conn
             .execute(
-                "UPDATE assets SET size = ?, mtime = ?, ctime = COALESCE(?, ctime), width = COALESCE(?, width),
-                    height = COALESCE(?, height), aspect = COALESCE(?, aspect), duration = COALESCE(?, duration), quick_hash = ?,
+                "UPDATE assets SET size = ?, mtime = ?, ctime = COALESCE(?, ctime), width = COALESCE(?, CASE WHEN kind <> 'video' THEN width END),
+                    height = COALESCE(?, CASE WHEN kind <> 'video' THEN height END), aspect = COALESCE(?, aspect), duration = COALESCE(?, duration), quick_hash = ?,
                     file_key = COALESCE(?, file_key), animated = ?, content_hash = NULL, status = 0,
                     thumb_state = CASE WHEN thumb_state = 0 THEN 0 ELSE 3 END, thumb_ver = thumb_ver + 1, meta_state = 0
                  WHERE id = ?",
