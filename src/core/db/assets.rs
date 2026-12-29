@@ -17,10 +17,18 @@ use crate::core::model::*;
 use crate::core::query::fields::FieldCatalog;
 use crate::core::db::search::not_in_roots;
 
-const ASSET_COLS: &str = "a.id, uid_text(a.uid), a.root_id, a.rel_path, a.name, a.ext, a.mime, a.kind, a.size, \
-    a.width, a.height, a.aspect, a.duration, a.ctime, a.mtime, a.added_at, a.modified_at, a.rating, a.annotation, \
-    a.source_url, a.palette, a.quick_hash, a.content_hash, a.status, a.deleted, a.thumb_state, a.thumb_ver, r.path, \
-    a.part_of, a.part_role, (SELECT count(*) FROM assets m WHERE m.part_of = a.id), a.favorite, a.explicit";
+macro_rules! source_url {
+    () => {
+        "CASE WHEN a.kind = 'link' AND a.part_of IS NOT NULL THEN COALESCE(json_extract(a.part_saved, '$.url'), '') ELSE a.source_url END"
+    };
+}
+/// The address of asset `a`. A grouped link leads to its own, which is kept with what it had as an item.
+pub(crate) const SOURCE_URL: &str = source_url!();
+
+const ASSET_COLS: &str = concat!("a.id, uid_text(a.uid), a.root_id, a.rel_path, a.name, a.ext, a.mime, a.kind, a.size, \
+    a.width, a.height, a.aspect, a.duration, a.ctime, a.mtime, a.added_at, a.modified_at, a.rating, a.annotation, ", source_url!(), ", \
+    a.palette, a.quick_hash, a.content_hash, a.status, a.deleted, a.thumb_state, a.thumb_ver, r.path, \
+    a.part_of, a.part_role, (SELECT count(*) FROM assets m WHERE m.part_of = a.id), a.favorite, a.explicit");
 
 /// Rows inserted or updated by the scanner.
 #[derive(Clone, Debug)]
@@ -528,7 +536,7 @@ impl Db {
                             (SELECT count(*) FROM assets m WHERE m.part_of = a.id), (SELECT m.part_role FROM assets m WHERE m.part_of = a.id ORDER BY CASE m.part_role WHEN 'motion' THEN 0 WHEN 'raw' THEN 1 WHEN 'jpeg' THEN 1 ELSE 2 END, m.id LIMIT 1), a.solo,
                             (SELECT m.id FROM assets m WHERE m.part_of = a.id AND m.part_role = 'motion' AND m.status = 0 ORDER BY m.id LIMIT 1),
                             (SELECT m.id FROM assets m WHERE m.part_of = a.id AND m.part_role IN ('raw', 'jpeg') AND m.status = 0 ORDER BY m.id LIMIT 1),
-                            a.favorite, a.explicit, CASE WHEN a.kind = 'link' THEN a.source_url ELSE '' END, a.part_of
+                            a.favorite, a.explicit, CASE WHEN a.kind = 'link' THEN {SOURCE_URL} ELSE '' END, a.part_of
                      FROM assets a LEFT JOIN roots r ON r.id = a.root_id WHERE a.id IN ({ph})"
                 ))
                 .map_err(e)?;

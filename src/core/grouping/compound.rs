@@ -240,7 +240,7 @@ impl Db {
         Ok((named.len() > stem.len() && named.is_char_boundary(stem.len()) && named[..stem.len()].to_lowercase() == stem).then(|| named[stem.len()..].to_string()))
     }
 
-    /// Make a file grouped by hand the item of its group: it takes the tags, folders, rating, notes, address, values set by hand and place in the lists of the item so far, which becomes one of its files. Every file keeps its own id. Returns the item so far.
+    /// Make a file grouped by hand the item of its group: it takes the tags, folders, rating, notes, address (unless one of the two is a link, whose address is its content), values set by hand and place in the lists of the item so far, which becomes one of its files. Every file keeps its own id. Returns the item so far.
     pub fn set_main(&self, member: AssetId) -> DbResult<AssetId> {
         let (item, role, rule, status): (Option<AssetId>, Option<String>, Option<String>, i64) = self.conn.query_row("SELECT part_of, part_role, part_rule, status FROM assets WHERE id = ?", [member], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).map_err(e)?;
         let item = item.ok_or("That file isn't grouped into an item")?;
@@ -263,12 +263,16 @@ impl Db {
         atomic(self, |db| {
             let read: HashSet<String> = db.known_readers().into_iter().flat_map(|r| r.keys).collect();
             let saved = db.saved_of(item, &read)?;
+            let own: Option<String> = db.conn.query_row("SELECT json_extract(m.part_saved, '$.url') FROM assets m JOIN assets i ON i.id = ?2 WHERE m.id = ?1 AND 'link' IN (m.kind, i.kind)", params![member, item], |r| r.get(0)).optional().map_err(e)?.flatten();
             db.conn
                 .execute(
                     "UPDATE assets SET part_of = NULL, part_role = NULL, part_rule = NULL, part_suffix = NULL, part_saved = NULL, part_cover = 0, meta_state = 0, (rating, annotation, source_url, favorite, explicit, added_at) = (SELECT rating, annotation, source_url, favorite, explicit, added_at FROM assets WHERE id = ?2) WHERE id = ?1",
                     params![member, item],
                 )
                 .map_err(e)?;
+            if let Some(url) = own.filter(|u| !u.is_empty()) {
+                db.conn.execute("UPDATE assets SET source_url = ? WHERE id = ?", params![url, member]).map_err(e)?;
+            }
             for sql in [
                 "INSERT OR IGNORE INTO asset_tags(tag_id, asset_id) SELECT tag_id, ?1 FROM asset_tags WHERE asset_id = ?2",
                 "INSERT OR IGNORE INTO asset_folders(folder_id, asset_id, position) SELECT folder_id, ?1, position FROM asset_folders WHERE asset_id = ?2",

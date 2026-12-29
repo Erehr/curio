@@ -169,7 +169,7 @@ fn run_thumb(db: &Db, ctx: &Ctx, id: AssetId, shutdown: &AtomicBool) -> (Option<
     let row: Option<ThumbRow> = db
         .conn
         .query_row(
-            "SELECT r.path, a.rel_path, a.ext, a.kind, uid_text(a.uid), a.thumb_ver, a.thumb_state, a.status, a.source_url FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id = ?",
+            &format!("SELECT r.path, a.rel_path, a.ext, a.kind, uid_text(a.uid), a.thumb_ver, a.thumb_state, a.status, {} FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id = ?", crate::core::db::assets::SOURCE_URL),
             [id],
             |r| Ok(ThumbRow { root: r.get(0)?, rel: r.get(1)?, ext: r.get(2)?, kind: r.get(3)?, uid: r.get(4)?, ver: r.get(5)?, state: r.get(6)?, status: r.get(7)?, source_url: r.get(8)? }),
         )
