@@ -1,7 +1,7 @@
 // The query the filters, the search field and the scope make, in the query language (docs/api/query/syntax.md).
 import { language, t } from '../shared/i18n.js'
 import { S, COLOR_ACCURACY } from '../app/state.js'
-import { fieldName, quote, wordClause, wordsOf, pairedField, withRange } from './smartRules.js'
+import { fieldName, quote, wordClause, pairedField, withRange } from './smartRules.js'
 
 // ------------------------------------------------------------------ queries
 
@@ -240,21 +240,21 @@ export const searchableFields = () => indexedFields().filter((f) => ['text', 'si
 /** Non-empty search box text kept as recent searches. */
 export const plainWords = (text) => !!text.trim()
 
-/** Search box text is always treated as plain words (with optional "quoted phrases") across the ticked search scopes. */
+/** Search box text is always treated as plain words and "quoted phrases" across the ticked search scopes, and a `-` before one leaves out what has it. */
 export function scopedSearch(text) {
-  if (!text) return ''
-  const terms = wordsOf(text).map((raw) => raw.replace(/^"|"$/g, '')).filter(Boolean)
+  // a quote still open is a phrase being typed, and a `-` alone a word to come
+  const typed = String(text || '').match(/-?"[^"]*"|-"[^"]*$|\S+/g) || []
+  const terms = typed.map((raw) => ({ not: /^-(?!-)/.test(raw), word: raw.replace(/^-(?!-)/, '').replace(/^"|"$/g, '') })).filter((x) => x.word.trim())
   if (!terms.length) return ''
   const on = (k) => S.ui.searchScope?.[k] !== false
   const chosen = SEARCH_SCOPES.filter(([k]) => on(k)).map(([k]) => k)
   const fields = searchableFields().filter((f) => on('field:' + f.key)).map((f) => fieldName(f.key))
   const all = (!chosen.length && !fields.length) || (chosen.length === SEARCH_SCOPES.length && fields.length === searchableFields().length)
-  const groups = terms.map((term) => {
+  const groups = terms.map(({ not, word }) => {
+    const w = quote(word)
     // everything ticked: the fast full-text index, plus what it doesn't hold
-    if (all) return wordClause(term)
-    const w = quote(term)
-    const parts = [...chosen, ...fields].map((k) => `${k} CONTAINS ${w}`)
-    return `(${parts.join(' OR ')})`
+    const clause = all ? wordClause(word) : `(${[...chosen, ...fields].map((k) => `${k} CONTAINS ${w}`).join(' OR ')})`
+    return not ? `NOT ${clause}` : clause
   })
   return groups.join(' AND ')
 }

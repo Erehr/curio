@@ -1,6 +1,6 @@
 # Query syntax
 
-Curio uses one query language across filter bar chips, smart folders, plugin filters, [`item.query`](../operations/item-reads.md#item-query), [`item.count`](../operations/item-reads.md#item-count), [`query.validate`](../operations/query.md#query-validate), [`query.facets`](../operations/query.md#query-facets) and MCP `item_query`. Every query compiles directly to parameterized SQL, so nothing is filtered in memory. (The desktop search box always searches plain words and `"quoted phrases"` across the ticked search scopes.)
+Curio uses one query language across filter bar chips, smart folders, plugin filters, [`item.query`](../operations/item-reads.md#item-query), [`item.count`](../operations/item-reads.md#item-count), [`query.validate`](../operations/query.md#query-validate), [`query.facets`](../operations/query.md#query-facets) and MCP `item_query`. Every query compiles directly to parameterized SQL, so nothing is filtered in memory. (The desktop search box takes only plain words and `"quoted phrases"`, with a `-` before those to leave out, and searches the ticked search scopes.)
 
 ```text
 model = "Anima" AND steps <= 12 AND cfg = 1

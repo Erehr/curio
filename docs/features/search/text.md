@@ -11,6 +11,7 @@ Results narrow while typing:
 - **Beginnings of words**: `land` finds `landscape`, `landing` and `land_01.png`.
 - **Several words**: An asset has to match all of them.
 - **Phrases**: `"blue sky"` finds the words in this order, next to each other.
+- **Words to leave out**: `-draft` leaves out assets that `draft` would find, and `-"blue sky"` those with the phrase. To search for a word that starts with a hyphen, put it in quotes.
 
 ## Search fields
 

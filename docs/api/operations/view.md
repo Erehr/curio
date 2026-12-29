@@ -132,7 +132,7 @@ Navigate the target window to a quick view, folder, smart folder, tag or locatio
   <span class="curio-badge">MCP: view_setSearch</span>
 </div>
 
-Set the text in the target window's search box (plain words and optional `"quoted phrases"`, searched across the ticked search scopes). Pass `""` to clear.
+Set the text in the target window's search box (plain words and `"quoted phrases"`, searched across the ticked search scopes, with a `-` before those to leave out). Pass `""` to clear.
 
 **Parameters**
 
