@@ -1,6 +1,6 @@
 # Install
 
-Curio runs locally on Windows, Linux, macOS and Android, and on Linux servers without a desktop. No account, cloud connection or administrator privileges are required.
+Curio runs locally on Windows, Linux, macOS and Android, and on Linux servers without a desktop. It needs no account and works without an internet connection.
 
 ## Windows
 
@@ -99,7 +99,7 @@ Pass flags to `Curio.exe` (Windows), `curio` (Linux) or `/Applications/Curio.app
 
 ## Updates
 
-Curio keeps application settings and library data separate from the program binary, so upgrading or reinstalling never overwrites libraries or preferences. Each library's database, thumbnails, backups and managed files live inside its `<Name>.curio` folder:
+Settings and libraries are kept apart from the program, so upgrading or reinstalling doesn't touch them. Each library is a `<Name>.curio` folder with its database, thumbnails, backups and copied files. Settings and libraries made without choosing a folder are here:
 
 | Platform | Settings, themes, API tokens & `curio.log` | Default libraries & app-level plugins |
 |---|---|---|
@@ -114,18 +114,17 @@ Curio keeps application settings and library data separate from the program bina
 
 ## Portable mode
 
-Portable mode stores Curio configuration, themes, tokens, plugins and recent-library paths beside the executable for USB drives or synced tool folders.
+Portable mode keeps settings, themes, API tokens, plugins and the library list in a `Curio data` folder beside the executable, so Curio can run from a USB drive.
 
 ### Enable
 
-Use either method:
+Do one of these:
 
-1. Create an empty folder named `Curio data` in the same folder as `Curio.exe` (Windows) or the `.AppImage` / binary (Linux).
-2. Start Curio once with `--portable` to create `Curio data` automatically.
+- Create an empty folder named `Curio data` in the same folder as `Curio.exe` (Windows) or the `.AppImage` / binary (Linux).
+- Start Curio once with `--portable`, which creates that folder.
 
 ### Moving
 
-- Curio stores all settings, themes, API tokens and app-level plugins inside `Curio data/`.
 - Any `.curio` library on the **same drive** as the portable executable is recorded with a **relative path**. When a USB drive receives a different drive letter on another Windows computer (for example `E:\` instead of `G:\`), Curio resolves the library without asking to relocate it.
 - Libraries on another drive keep absolute paths and appear offline while that drive is absent.
 

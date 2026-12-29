@@ -358,7 +358,7 @@ Restore trashed items back to the library and their previous folders.
   <span class="curio-badge">MCP: item_purge</span>
 </div>
 
-Permanently remove trashed items from the library (or empty the entire Trash). Managed copies owned by Curio are sent to the system trash / Recycle Bin; linked location originals on disk are never deleted.
+Permanently remove trashed items from the library (or empty the entire Trash). Managed copies owned by Curio are sent to the system trash / Recycle Bin; files of locations are never deleted.
 
 **Parameters**
 

@@ -50,7 +50,7 @@ To block DNS rebinding from remote websites, Curio checks the `Host` header on e
 
 ## GET /api/v1/ping
 
-`GET /api/v1/ping` checks whether Curio is listening on the port. It needs no token, allows any origin (`Access-Control-Allow-Origin: *`) and returns a small JSON payload revealing nothing beyond what a port check shows.
+`GET /api/v1/ping` checks whether Curio is listening on the port. It needs no token, allows any origin (`Access-Control-Allow-Origin: *`) and returns only the name `Curio` and the API version.
 
 === "HTTP"
 

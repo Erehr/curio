@@ -1,6 +1,6 @@
 # Files
 
-Add assets to a library through file dialogs, drag and drop, clipboard paste, watched folders, browser capture or the API. Every method keeps original file contents unchanged and queues thumbnails, color palettes and enabled metadata readers in the background.
+Add assets to a library through file dialogs, drag and drop, clipboard paste, watched folders, browser capture or the API. Thumbnails, color palettes and metadata are then made in the background.
 
 To add files from another device, see [Add files from a device](../libraries/sharing.md#add-files-from-a-device). On a phone they can also be [shared with Curio](../libraries/android.md#send-files-from-other-apps).
 
@@ -27,7 +27,7 @@ Drag files or folders from Windows Explorer, Finder, a Linux file manager or ano
 | **A `.curio` library folder** | Opens that library instead of importing its files. |
 | **An Eagle `.library` folder** | Imports the Eagle library into managed storage with its folders, tags and supported smart folders (see [Bring an Eagle library into Curio](eagle.md)). |
 
-Drops never overwrite or move files into an indexed location directory on disk. Use **Storage › Move to folder on disk** for disk moves into writable locations. See [Drag and drop reference](../organize/drag-drop.md) for modifier keys, drop preview labels and cross-window drag rules.
+Files from other programs can't be dropped onto a location. Copy them into its folder on disk, or import them and use **Storage › Move to folder on disk**. See [Drag and drop reference](../organize/drag-drop.md) for modifier keys, drop preview labels and cross-window drag rules.
 
 ## Folder trees
 
@@ -35,7 +35,7 @@ When a directory tree is copied into Curio through **Import folder**, drag and d
 
 - Each subdirectory becomes a matching Curio folder nested under the drop target, or at the top level of **Folders**.
 - Existing folders with the same name at that level are reused instead of duplicated.
-- Inside `<Library>.curio/files/`, managed files mirror that folder hierarchy so browsing `files/` in a file manager shows the same tree.
+- `<Library>.curio/files/` gets the same folders on disk.
 
 ## Clipboard paste
 
@@ -54,7 +54,7 @@ Press ++ctrl+v++ anywhere in the main window (outside text inputs) to import fro
 
 ## Progress
 
-Large imports run on the library's background worker so browsing can continue while files copy and index:
+Files are imported in the background, so browsing can continue meanwhile:
 
 - **Progress toasts**: Active imports and background jobs appear as persistent toasts with a progress bar and a **Cancel** button. Up to three non-error toasts stack at once.
 - **Background work**: Thumbnails and metadata still being made after an import show as a toast with a progress bar once the work takes more than a few seconds. **Hide** removes the toast until that work finishes.

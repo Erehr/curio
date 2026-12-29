@@ -1,6 +1,6 @@
 # Locations
 
-A **location** is an existing folder on the computer, an external drive or a mounted network share that Curio indexes in place. Files stay where they are on disk while gaining Curio's search, tags, ratings, custom fields, library folders and smart folders.
+A **location** is an existing folder on the computer, an external drive or a mounted network share that Curio indexes in place. Its files can be searched, tagged, rated and put in library folders without being copied.
 
 ## Add location
 
@@ -14,7 +14,7 @@ Add a location in any of these ways:
 The location appears under **Locations** in the sidebar with a spinning icon during its first scan. Assets stream into the library in batches as the directory tree is walked so browsing works right away. Thumbnails and metadata extraction follow once the scan completes so directory traversal stays fast.
 
 !!! note "Locations vs. Uncategorized"
-    Assets indexed inside a full location already live in their own disk directory tree, so they are excluded from **Uncategorized**. The **Uncategorized** view lists only managed assets and individually linked files that belong to no Curio folder.
+    Assets of a location already have a folder on disk, so **Uncategorized** leaves them out. It lists only managed assets and individually linked files that are in no library folder.
 
 Reorder locations by dragging them in the sidebar, pin a location to **Pinned** with **Pin** in its context menu or customize its icon and color dot.
 

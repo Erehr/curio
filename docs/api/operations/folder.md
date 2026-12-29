@@ -574,7 +574,7 @@ Moves a folder (with its entire subtree) under another folder or to the top leve
   <span class="curio-badge">MCP: folder_update</span>
 </div>
 
-Updates a folder's visual styling (`color`, `icon`) and/or its automatic tags (`autoTags`). Omitted properties are left unchanged. Passing an empty string `""` for `color` or `icon` clears that property; passing an empty array `[]` for `autoTags` clears all automatic tags. Note that `autoTags` are joined with commas internally, so individual tag names must not contain commas; automatic tags apply to items added to the folder afterward and do not retroactively tag existing items.
+Updates a folder's visual styling (`color`, `icon`) and/or its automatic tags (`autoTags`). Omitted properties are left unchanged. Passing an empty string `""` for `color` or `icon` clears that property; passing an empty array `[]` for `autoTags` clears all automatic tags. New automatic tags are also given to the items already in the folder. Tags taken off the list stay on the items.
 
 **Parameters**
 
@@ -583,7 +583,7 @@ Updates a folder's visual styling (`color`, `icon`) and/or its automatic tags (`
 | `id` *(required)* | `number` | Folder ID to update. |
 | `color` | `string` | CSS color value (for example `"#3b9160"`); pass `""` to clear. Folder colors can be queried with `folder_color`. Default: Unchanged. |
 | `icon` | `string` | Tabler icon name (for example `"palette"`); pass `""` to clear. Default: Unchanged. |
-| `autoTags` | `string[]` | Tag names automatically applied whenever an item is added to this folder; pass `[]` to clear. Default: Unchanged. |
+| `autoTags` | `string[]` | Tag names given to the items in this folder and to every item added to it; pass `[]` to clear. Default: Unchanged. |
 | `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
@@ -645,7 +645,7 @@ Updates a folder's visual styling (`color`, `icon`) and/or its automatic tags (`
   <span class="curio-badge">MCP: folder_setCover</span>
 </div>
 
-Sets a custom cover image for a folder from an existing library item's thumbnail, a picture file on disk, or base64-encoded image bytes, or clears the custom cover so the folder uses an automatic cover again. Covers are resized to fit 512 px and stored in the library's thumbnail cache. Passing `path` also requires `files.outside`, unless the file was created by a plugin program run.
+Sets a custom cover image for a folder from an existing library item's thumbnail, a picture file on disk, or base64-encoded image bytes, or clears the custom cover so the folder uses an automatic cover again. Covers are resized to fit 512 px and stored in the library's `artwork/` folder. Passing `path` also requires `files.outside`, unless the file was created by a plugin program run.
 
 **Parameters**
 

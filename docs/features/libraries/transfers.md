@@ -2,7 +2,7 @@
 
 Move files between managed storage and indexed locations, or transfer assets between separate libraries, while keeping metadata intact.
 
-## Import to managed
+## Into the library
 
 Select one or more linked-in-place assets, right-click and open the **Storage** submenu:
 
@@ -14,7 +14,7 @@ Bring in an entire location or any subdirectory inside it at once by right-click
 !!! note "Eagle locations use hard links on the same drive"
     When **Copy into the library** is run on assets from an Eagle `.library` added as a location, Curio uses hard links whenever the Eagle library and the `.curio` library share a volume, taking no extra disk space.
 
-## Move to disk
+## To a folder on disk
 
 Right-click selected assets and choose **Storage › Move to folder on disk**. Use this to move managed files into an indexed location or move linked files between disk directories.
 
@@ -28,7 +28,7 @@ Pick a destination folder inside one of the library's existing locations. The de
 Curio journals every storage move in the database before touching files on disk:
 
 - **Same drive**: Curio performs an atomic rename and never overwrites an existing file.
-- **Across drives**: Curio copies the file to the destination, verifies the copy, updates the database record and then sends the original to the OS Recycle Bin or Trash. Where the original's drive has neither, as with network shares and some removable drives, Curio deletes the original. A folder of a location takes everything in it along, with assets in the Trash and files Curio does not list. Curio names the links and libraries inside it, which stay.
+- **Across drives**: Curio copies the file to the destination, verifies the copy, updates the database record and then sends the original to the OS Recycle Bin or Trash. Where the original's drive has neither, as with network shares and some removable drives, Curio deletes the original. Moving a folder of a location also takes along assets in the Trash and files Curio doesn't show. Links and libraries inside the folder stay where they are, and Curio names them.
 - **Crash recovery**: If Curio crashes or power fails mid-move, the next open inspects the journal and completes or rolls back the operation.
 - **Drive unplugged mid-move**: Files already copied and verified have moved. The rest stay where they were and don't join the library folder they were on their way to. Once the drive is back, Curio removes the originals of the moved files and any unfinished copy. Repeat the move for the rest.
 

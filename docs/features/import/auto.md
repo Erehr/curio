@@ -11,7 +11,7 @@
 
 1. Open **Settings › Auto-Import**, click **Add folder** and choose the directory on disk.
 2. Give the folder a **Name**, choose its **Action** (**Move into library**, **Copy, move originals to `.imported`**, or **Copy, move originals to Recycle Bin**), and add any **Options** to override (**Destination**, **Tags**, **Subfolders**, **File types**, **Ignore**, **Schedule** or **Import delay**).
-3. Add optional **Rules**, then switch the watched folder on. Changes save automatically. Use the play button on a folder row to check it immediately on demand.
+3. Add optional **Rules**, then switch the watched folder on. Changes save automatically. Use the play button on a folder row to check it now.
 
 By default, a watched folder moves files into the library with no destination folder, flattens subfolders, accepts all supported file types and checks live.
 
@@ -83,9 +83,9 @@ To index files without moving or copying them, add the folder as a [Location](..
 Each watched folder can override how often Curio checks it and how long new files must sit untouched before importing:
 
 - **Schedule**:
-  - **Live** (default): Checks continuously every few seconds, throttled on large trees to stay within `5%` of elapsed wall time.
-  - **Every 5 minutes / 15 minutes / 30 minutes / hour / 6 hours / day**: Runs on a fixed interval whose last-run time is persisted per library across restarts. Useful for NAS shares, sleeping drives or batched output folders.
-  - **When connected**: Lightweight availability check without walking the folder while mounted. Runs once when the drive or network share connects (or when the library opens while already connected), then stays quiet until it disconnects and returns. Shows as **Disconnected** instead of an error while unmounted.
+  - **Live** (default): Checks every few seconds, less often when a check of a large folder takes long.
+  - **Every 5 minutes / 15 minutes / 30 minutes / hour / 6 hours / day**: Checks at that interval, also counted across restarts of Curio. Useful for NAS shares, sleeping drives or batched output folders.
+  - **When connected**: Runs once when the drive or network share connects, or when the library opens while it is connected, and again only after it was disconnected. Meanwhile the folder shows as **Disconnected** instead of an error.
   - **Manual only**: Never runs automatically; imports only through **Check folder now** on the watch row or a **Run Auto-Import** [Action](../organize/actions.md).
 - **Import delay**: Optional wait (`1 minute` to `1 day`) from when Curio first sees a file unchanged before importing it, giving time to inspect, rename or delete files in folders like Downloads or Screenshots. Clicking **Check folder now** bypasses the configured import delay while keeping the safety settle check.
 

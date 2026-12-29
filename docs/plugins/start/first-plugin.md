@@ -32,7 +32,7 @@ Minimal working plugin:
   "version": "1.0.0",
   "api": 1,
   "description": "Lists the five newest items in the library.",
-  "author": "You",
+  "author": "Example",
   "icon": "sparkles",
   "permissions": ["metadata.read"],
   "windows": [
@@ -79,7 +79,7 @@ document.getElementById('list').replaceChildren(
 
 ## Permissions
 
-Expand the plugin's row in **Settings › Plugins** to review or toggle individual permissions (`metadata.read`, `metadata.write`, `organize`, `files.read`, `files.write`, `files.outside`, `ui`, `exec`, `network`). See [Permissions](permissions.md) for scope rules and library-local approval.
+Expand the plugin's row in **Settings › Plugins** to review or toggle individual permissions (`metadata.read`, `metadata.write`, `organize`, `files.read`, `files.write`, `files.outside`, `ui`, `exec`, `network`, `cookies`). See [Permissions](permissions.md) for scope rules and library-local approval.
 
 ## Reload & debug
 
@@ -94,4 +94,4 @@ Expand the plugin's row in **Settings › Plugins** to review or toggle individu
 - [Page runtime](../pages/runtime.md): Frame roles, origins, CSP and `Curio.connect()`.
 - [Permissions](permissions.md): Permission scopes, `exec` trust boundaries and library-local approval.
 - [`plugin.json` reference](../manifest/index.md): Top-level manifest keys and contribution schemas.
-- [Starter templates](../examples/starters.md): Overview of all six templates in **Settings › Plugins › New example plugin**.
+- [Starter templates](../examples/starters.md): Overview of all seven templates in **Settings › Plugins › New example plugin**.

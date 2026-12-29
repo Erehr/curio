@@ -1,8 +1,8 @@
 # Features
 
-What Curio does, from filesystem-first storage and browser capture to color browsing, smart folders, viewers, tools, workspace customization and use on other devices.
+Guides to Curio's features, by topic.
 
-## Import
+## Libraries & import
 
 <div class="grid cards" markdown>
 
@@ -76,7 +76,7 @@ What Curio does, from filesystem-first storage and browser capture to color brow
 
     ---
 
-    Browse quick views and folder trees in Grid, Masonry, Justified, List or **Spectrum** color space, combine prefix search with the [Query language](../api/query/syntax.md), save filter presets and build nested Smart Folders with virtual subfolders.
+    Browse quick views and folder trees in Grid, Masonry, Justified, List or **Spectrum** view, search and filter, save filter presets and build nested Smart Folders with automatic subfolders.
 
     [Browse scopes](browse/scopes.md) · [Views & Group by](browse/views.md) · [Spectrum](browse/spectrum.md) · [Search](search/text.md) · [Filters & presets](search/filters.md) · [Smart folders](search/smart-folders.md)
 
@@ -92,7 +92,7 @@ What Curio does, from filesystem-first storage and browser capture to color brow
 
     ---
 
-    Rename selections with token rules and undo, find exact and perceptual duplicates across five comparison modes and compare two pictures side by side, with a divider, overlay or pixel difference view.
+    Rename selections with token rules and undo, find exact and similar duplicates and compare two pictures side by side, with a divider, overlay or pixel difference view.
 
     [Batch rename](tools/rename.md) · [Find duplicates](tools/duplicates.md) · [Compare pictures](tools/compare.md)
 

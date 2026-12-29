@@ -39,7 +39,7 @@ Keep these folders apart, so each can be on the drive that suits it:
 |---|---|---|
 | `/data` | Settings, sign-ins and plugins | Small. Include it in backups |
 | `/libraries` | The libraries, with their databases and managed files | A drive of the server itself. The database can be damaged on a network share |
-| `/media/…` | Originals that stay where they are, added as [locations](locations.md) | Anywhere, also a network share. Add `:ro` to the line in `compose.yaml` if Curio should never write there |
+| `/media/…` | Folders indexed in place, added as [locations](locations.md) | Anywhere, also a network share. Add `:ro` to the line in `compose.yaml` if Curio should never write there |
 
 ## Install as a service
 
@@ -197,7 +197,7 @@ chmod +x yt-dlp gallery-dl deno
 
 ## What to back up
 
-The server backs up each library's database daily when it has changed, and keeps 10 backups in the library's folder. These hold tags, folders and notes, [not the files](backup.md#originals-plugins). Back up with a separate tool:
+The server backs up each library's database daily when it has changed, and keeps 10 backups in the library's folder. These hold tags, folders and notes, [not the files](backup.md#what-is-not-backed-up). Back up with a separate tool:
 
 - The data folder (`/data`, or `/var/lib/curio` for the service). Without it, every device has to sign in again.
 - The library folders. They hold the imported files, chosen thumbnails and the database backups.
@@ -241,4 +241,4 @@ Stopping the server saves what is under way. A device that was sending a file go
 
 - [Other devices](sharing.md): What a device can do, and how it signs in.
 - [Backup](backup.md): What a database backup holds, and what else to back up.
-- [Locations](locations.md): Files that stay where they are.
+- [Locations](locations.md): Folders indexed in place.

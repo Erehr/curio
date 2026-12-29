@@ -40,7 +40,7 @@ The top **Toolbar** holds common controls:
 - **Menu**: **Settings**, **Edit layout**, **Duplicates**, **Downloads**, **New window**, metadata export and **Quit Curio**.
 - **Back and forward** (++alt+left++ / ++alt+right++): Step through browsing history. While the viewer is open, **Back** closes it first.
 - **Breadcrumb**: Shows the current scope (such as a nested folder path or location directory). Click any parent segment to jump up the tree.
-- **Search** (++ctrl+f++): Accepts plain words, prefix queries and [Query language](../api/query/syntax.md) expressions, with a menu to choose which fields plain text searches.
+- **Search** (++ctrl+f++): Finds words in names, folders, tags, notes, links and fields, with a menu to choose where to look. See [Search](../features/search/text.md).
 - **Filters**, **Display** (Grid, Masonry, Justified, List, Spectrum, thumbnail size slider, captions, Sort by, Group by, Show subfolders and Show subfolder contents) and **Library / Inspector** toggles.
 
 Move, hide or add widgets (including plugin buttons) in [Arrange the window](../features/customize/layout.md).
@@ -51,7 +51,7 @@ The left **Library** sidebar is shared across browsing screens and organized int
 
 | Section | What it shows |
 |---|---|
-| **Browse** | **All**, **Favorites**, **Uncategorized** (assets in no library folder, excluding full in-place locations), **Untagged**, **Recently used**, **Random**, **All tags** (opens the Tag Manager), **Missing & offline** and **Trash**. |
+| **Browse** | **All**, **Favorites**, **Uncategorized** (assets in no library folder, without those of locations), **Untagged**, **Recently used**, **Random**, **All tags** (opens the Tag Manager), **Missing & offline** and **Trash**. |
 | **Pinned** | Drag-reorderable shortcuts to favorite folders, smart folders, tags and location directories. |
 | **Folders** | Hierarchical library folders with asset counts, optional icons and colors, auto-tags and drag-and-drop filing. |
 | **Smart Folders** | Saved live queries that can nest and optionally expand into virtual **Automatic subfolders**. |

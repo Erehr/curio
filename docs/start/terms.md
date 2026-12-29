@@ -1,6 +1,6 @@
 # Terms
 
-Curio uses distinct words for where files live, how assets are grouped, how windows are arranged and how plugins extend the app. Knowing these terms avoids surprises when managing files on disk, writing queries or calling the API.
+Words used in Curio, in this documentation and in the API.
 
 ## Library & assets
 
@@ -12,10 +12,10 @@ Curio uses distinct words for where files live, how assets are grouped, how wind
 
 | Term | What it is | Disk effect |
 |---|---|---|
-| **Folder** | A container inside Curio's **Folders** tree. One asset can belong to zero, one or many folders at once. | Curio mirrors every folder as a real directory inside `<Library>.curio/files/`. Managed assets live there as hard links; indexed location assets receive a hard link (or a copy across drives) inside `files/` while their originals stay untouched in their location. |
-| **Smart folder** | A saved live query built visually with rule groups or written in the [Query language](../api/query/syntax.md). Can nest inside another smart folder to narrow it and optionally generate **Automatic subfolders**. | None; computed from the database index. |
-| **Location** | An existing directory on the computer, an external drive or a mounted network share indexed **in place** without copying its files into the library. Has an access level (**Read**, **Edit** or **Full**). | Originals stay where they are. Curio watches for external changes and only edits, renames or moves location files when the access level allows it. |
-| **Directory** | A real filesystem subdirectory inside an indexed **Location** (shown when expanding a Location in the sidebar or viewing location subfolders). | Maps 1:1 to a folder on disk. |
+| **Folder** | A container inside Curio's **Folders** tree. One asset can belong to zero, one or many folders at once. | Curio mirrors every folder as a real directory inside `<Library>.curio/files/`. Managed assets live there as hard links; indexed location assets receive a hard link (or a copy across drives) inside `files/` while the file itself stays in its location. |
+| **Smart folder** | Rules saved as a folder that shows the assets matching them at any time. Can nest inside another smart folder to narrow it and optionally generate **Automatic subfolders**. | None; computed from the database index. |
+| **Location** | An existing directory on the computer, an external drive or a mounted network share indexed **in place** without copying its files into the library. Has an access level (**Read**, **Edit** or **Full**). | Files stay where they are. Curio watches for external changes and only edits, renames or moves location files when the access level allows it. |
+| **Directory** | A subfolder of an indexed **Location** (shown when expanding a Location in the sidebar or viewing location subfolders). | It is a folder on disk. Curio creates, renames, moves or deletes one only with **Full** access. |
 
 ## Devices
 
@@ -37,8 +37,8 @@ Curio uses distinct words for where files live, how assets are grouped, how wind
 Three separate features use the word *group* in Curio:
 
 1. **Grouped files (companions and manual groups)**: Multiple files on disk combined into **one asset** (such as RAW + JPEG, Live Photo HEIC + MOV, OBJ + MTL, model weight + `.civitai.info` + preview image or manually grouped files). Configured in **Settings › Grouped files**, plugin `formats[].companions` rules or `item.group` / `item.split`.
-2. **Display groups (`Group by`)**: Collapsible section headers in Grid, Masonry, Justified and List views that sort assets by Type, Extension, Date, Rating, Size, Name, Folder, Location or an indexed custom field. Plugins can add custom Type labels (such as `Books` or `Models`). Display grouping never changes files or asset identity.
-3. **Tag groups**: Buckets for organizing tags in the Tag Manager; unrelated to files or view grouping.
+2. **Display groups (`Group by`)**: Collapsible sections in Grid, Masonry, Justified and List views that gather assets by Type, Extension, Date, Rating, Size, Name, Folder, Location or an indexed custom field. Plugins can add custom Type labels (such as `Books` or `Models`). Display grouping never changes files or asset identity.
+3. **Tag groups**: Collections of tags in the Tag Manager. They don't group files or assets.
 
 ## Layout & widgets
 

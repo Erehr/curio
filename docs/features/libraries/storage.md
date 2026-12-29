@@ -4,7 +4,7 @@ A single Curio library can hold assets in two ways side by side: **copied into t
 
 ## Library structure
 
-Every library is an ordinary folder on disk named `<name>.curio`. Originals, caches, backups and the database live in separate subfolders:
+Every library is a folder named `<name>.curio`:
 
 ```text
 My Library.curio/
@@ -33,9 +33,9 @@ Move the thumbnail cache to another drive under **Settings › Storage › Libra
 
 | Aspect | Linked in place (Location) | Copied into the library (`files/`) |
 |---|---|---|
-| Where the original lives | Where it already is on disk, inside an added location | Inside `<library>.curio/files/` |
+| Where the file is | Where it was before, inside an added location | Inside `<library>.curio/files/` |
 | How assets are added | **Add location**, **Add Eagle library as location** or linking individual files | **Import folder**, **Import files**, drops and pastes, saved web links, **Auto-Import**, **Import Eagle library** |
-| Library folders | Original stays in its location; each library folder it joins gets a hard link in `files/` (or a copy across drives) | Real directories under `files/` mirroring the library folder tree |
+| Library folders | The file stays in its location; each library folder it joins gets a hard link in `files/` (or a copy across drives) | Real directories under `files/` mirroring the library folder tree |
 | Renaming an asset | Changes only the display name in Curio, unless the location is set to **Full** | Renames the file on disk while keeping its extension |
 | Asset in multiple folders | One asset record; a link in each folder under `files/` | One copy of the bytes on disk; a hard link in each folder under `files/` |
 | Independent copy (++ctrl++ + drag onto a folder, or **Duplicate**) | Creates a new managed asset with its own bytes | Creates a new managed asset with its own bytes |
@@ -45,7 +45,7 @@ Switch individual assets or whole locations between the two modes at any time wi
 
 ## Mirroring
 
-Opening `<library>.curio/files/` in Explorer, Finder or a Linux file manager shows the library's folders as real directories and assets under their own filenames. Picking a file from another program matches browsing it in Curio:
+`<library>.curio/files/` has the library's folders as real directories, with assets under their own filenames. A file is found there in the same folder as in Curio:
 
 - Importing a folder keeps its directory tree: `Shoot/day 1/IMG_0001.jpg` becomes `files/Shoot/day 1/IMG_0001.jpg`.
 - Every library folder gets a real directory in `files/` when created, even while empty.
@@ -135,7 +135,7 @@ A missing folder has a warning icon in the sidebar and is listed under **Missing
 
 ## Version compatibility
 
-Libraries work in both directions across Curio versions:
+Which versions of Curio can open a library:
 
 - **Newer builds opening older libraries**: Curio saves and verifies a pre-migration backup in `backups/`, then applies append-only schema migrations in a transaction.
 - **Older builds opening newer libraries**: Older builds can open and edit newer libraries down to the last version that introduced an incompatible schema change. Additive changes (new tables, columns or indexes) remain readable, and settings files keep unknown keys from newer builds.

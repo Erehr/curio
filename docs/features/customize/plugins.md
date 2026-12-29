@@ -11,7 +11,7 @@ Open **Settings › Plugins** to manage built-in format families, add external p
 
 **Settings › Plugins** groups entries into six tabs: **Formats**, **Widgets**, **Windows**, **Views**, **Downloaders** and **Tools**. Plugins that only add actions are under **Windows**:
 
-- **Built-in format plugins** (badged **core**): Ship inside Curio for images, RAW, video, audio, fonts, documents, code, design projects, books, PDFs, comics, 3D models, links and archives. They stay active automatically.
+- **Built-in format plugins** (badged **core**): Ship inside Curio for images, RAW, video, audio, fonts, documents, code, design projects, books, PDFs, comics, 3D models, links and archives. They are always on.
 - **Optional Curio plugins** ([**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins)):
     - **AI search** (`curio.ai-search`): finds assets by what they show and by the meaning of their texts, with a local model.
     - **Map** (`curio.map`): shows photos on a world map, also without internet.
@@ -54,7 +54,7 @@ Enabled plugins add their features to the matching areas of Curio:
 
 ## Rescan
 
-After turning on a format plugin on an existing library:
+After adding a format plugin to a library that has files for it already:
 
 - Expand the plugin row in **Settings › Plugins** and click **Rescan missing** (reads only files missing values or thumbnails) or **Rescan all** (rebuilds thumbnails and re-extracts metadata for matching files).
 - Failed reads can also be checked, and individual fields rescanned, in **Settings › Fields**.

@@ -1,13 +1,13 @@
 # Android app
 
-Keep a library on an Android phone or tablet, with its photos where they are, open the libraries of other computers, and read them without a connection. For those the app needs Curio on a computer, or [Server](server.md), with sharing turned on.
+The app keeps libraries on an Android phone or tablet, shows its photos without copying them, and opens libraries of other computers, also without a connection. Those need Curio on a computer with sharing turned on, or a [server](server.md).
 
 <figure class="curio-shot curio-shot--clear" markdown>
 ![The Android app with a folder's grid, and with a photo open above the strip](../../assets/screenshots/android-photos.png)
 <figcaption>The Android app: a folder's grid, and an open photo with the strip below it.</figcaption>
 </figure>
 
-It shows the same window as a [browser on a phone](sharing.md#on-a-phone-or-tablet) and does the same with a finger. Unlike a browser it:
+It shows the same window as a [browser on a phone](sharing.md#on-a-phone-or-tablet), with the same gestures. Unlike a browser it:
 
 - Encrypts the connection at home too, and stays signed in for longer than 30 days.
 - Lists the libraries of several computers together.
@@ -48,7 +48,7 @@ Files come into the library from **Import files** and **Import from links** in t
 
 Android has no [hard links](storage.md#hard-links), so an imported file is in only one of its library folders on the phone, while Curio shows it in all of them. A computer that opens the library adds the others.
 
-### Photos where they are
+### Add photo folders
 
 **Add location** lists the folders with photos and videos, such as Camera, Screenshots and Downloads, and **Other folder** takes any folder. The photos appear in the library and stay in their folders. Sorting them into library folders, tagging and rating them doesn't change the files or take up space.
 
@@ -76,7 +76,7 @@ Curio checks the folders while the app is [open or kept running](#in-the-backgro
 
 ### Videos and HEIC photos
 
-Android's own decoders draw thumbnails and read lengths, sizes and encodings, so videos and photos have what they have on a computer. Photos in HEIC open sharp and can be zoomed. If a library was on the phone before the app could do this, the missing thumbnails are made while the app is open.
+Android's own decoders draw thumbnails and read lengths, sizes and encodings, so videos and photos have the same details as on a computer. Photos in HEIC open in full resolution and can be zoomed.
 
 What the phone itself can't decode has a file icon instead of a thumbnail, such as `wmv` and `flv` videos on most phones and `exr` and `jxl` pictures. So do 3D models and fonts. Curio on the phone doesn't convert videos. One the player can't show says so, and **Download** saves it where another app can open it.
 
@@ -167,7 +167,7 @@ Libraries of a computer or server bring [their own plugins](sharing.md#plugins-o
 - Windows and views open from **Main menu › Plugins**, and for selected assets from **Plugins** in their menu.
 - To update a plugin, add its newer ZIP file. Its settings, data and permissions stay.
 - Plugins read files and make thumbnails while Curio is on the screen. What is left goes on when it is opened again.
-- Plugins that run programs don't load, such as Downloader with yt-dlp and gallery-dl: Android lets apps add no programs. Save such links to a library of a computer or [server](server.md#programs-for-plugins) that has the plugin.
+- Plugins that run programs don't load, such as Downloader with yt-dlp and gallery-dl, because Android doesn't let an app add programs. Save such links to a library of a computer or [server](server.md#programs-for-plugins) that has the plugin.
 - Uninstalling the app removes them.
 
 ## Open in other apps
@@ -215,5 +215,5 @@ While Curio isn't on the screen, Android shows what was added or couldn't be: fi
 - The layout of a phone's screen can't be edited, while a tablet's can.
 - A computer's library that isn't [kept on the phone](#use-a-library-offline) can't be opened without a connection to it.
 - Videos in formats the phone can't play aren't converted, as they are on a computer.
-- **Download** saves originals in the phone's **Downloads** folder.
+- **Download** saves files in the phone's **Downloads** folder.
 - **Import files** in the app takes files, not whole folders, and sends them only while the app is open. What is shared from another app goes on without it.

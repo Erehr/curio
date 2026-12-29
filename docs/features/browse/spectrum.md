@@ -1,6 +1,6 @@
 # Spectrum
 
-**Spectrum** is Curio's 2D color map view. It arranges assets radially by dominant hue and brightness so related palettes cluster together.
+**Spectrum** arranges assets on a color wheel, by hue around it and by lightness from the middle outward, so similar colors are close together.
 
 <figure class="curio-shot" markdown>
 ![Curio Spectrum 2D color map arranging photographs radially by dominant hue and lightness alongside the minimap](../../assets/screenshots/spectrum.png)
@@ -17,8 +17,8 @@ Switch to **Spectrum** from the **Display** popover or its toolbar shortcut in a
 
 ## Color map
 
-- **Angle (Hue)**: Assets arrange around 360° by primary palette hue (reds, oranges, yellows, greens, cyans, blues, violets and magentas).
-- **Radius (Lightness and saturation)**: Neutral, grayscale, dark and bright palettes separate from vivid hues.
+- **Direction**: The hue of an asset's palette, with red on the right. Strong colors count more than grays. Hues with many assets take up more of the wheel.
+- **Distance from the middle**: Lightness. The lightest assets are in the middle by default. To have the darkest there, choose **Dark in the middle** beside **Sort by** in the **Display** popover.
 - **Zoom and pan**:
   - **Mouse wheel**: Zooms around the pointer without holding ++ctrl++.
   - **Middle-click drag**: Drag with the middle button, drag empty canvas or use scrollbars to pan on both axes.
@@ -36,9 +36,9 @@ Spectrum supports the same selection, preview and drag-and-drop actions as Grid 
 
 ## Missing palettes
 
-Assets without an extracted color palette, and non-visual formats without a rendered preview, sit outside the color map or appear once thumbnail and palette workers finish.
+Assets without a color palette aren't shown. The **Spectrum map** in the Inspector says how many there are. Newly added assets appear once their thumbnails and palettes are made.
 
 ## Refresh
 
 - If an asset's thumbnail changed or its color position looks wrong, right-click it and choose **More › Refresh colors** (or call [`item.refreshPalette`](../../api/operations/item-files.md#item-refreshpalette)).
-- On libraries with tens of thousands of assets, narrow the view with **Types**, a **Folder**, a **Tag** or **Color** so Spectrum maps a focused subset.
+- On libraries with tens of thousands of assets, narrow the view with **Types**, a **Folder**, a **Tag** or **Color** filter.

@@ -1,17 +1,17 @@
 # Performance
 
-Curio uses one SQLite writer thread, concurrent reader connections and separate background worker pools so browsing large libraries stays responsive during imports and scans.
+Imports, scans, thumbnails and metadata run in the background, so a library can be browsed meanwhile.
 
 ## Background work
 
-Background tasks run in separate, non-blocking queues:
+Each kind of work has a queue of its own:
 
 | Queue | What it does | Impact while running |
 |---|---|---|
 | **Scanning & watching** | Walks indexed Locations for new, modified, moved or missing files and watches for filesystem events. | Assets appear in the grid as Curio discovers them. |
 | **Hashing** | Computes partial hashes and full BLAKE3 content hashes for move tracking and exact duplicate detection. | Runs in the background and caches results in SQLite. |
 | **Thumbnails & palettes** | Decodes images, RAWs, video frames, fonts, audio waveforms and plugin thumbnails, then extracts dominant colors for Spectrum and Color filters. | Visible assets in the viewport are generated first. |
-| **Metadata readers (fields)** | Runs built-in EXIF, audio, video and font readers alongside plugin extractors for enabled fields. | Fills custom fields progressively without blocking viewing. |
+| **Metadata readers (fields)** | Runs built-in EXIF, audio, video and font readers alongside plugin extractors for enabled fields. | Fields fill in one asset after another. |
 
 ## Workers
 

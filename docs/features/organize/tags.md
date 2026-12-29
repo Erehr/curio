@@ -1,6 +1,6 @@
 # Tags
 
-Tags describe assets across folder boundaries: subjects, styles, statuses, clients or anything else that cuts across the hierarchy. Tag groups organize tags into named collections with icons, descriptions and inherited colors. A single tag can belong to multiple groups at once.
+Tags describe assets whatever folder they are in, such as by subject, style, status or client. Tag groups organize tags into named collections with icons, descriptions and inherited colors. A single tag can belong to multiple groups at once.
 
 ## Assign & copy
 
@@ -43,7 +43,7 @@ Double-click any tag in the Tag Manager to filter the grid by that tag, or right
 
 ## Manager views
 
-While the Tag Manager is open, the toolbar provides controls for browsing large tag vocabularies:
+While the Tag Manager is open, the toolbar has these controls:
 
 - **Tags as grid or list**: Switch between a multi-column **Grid** and a single-column **List**.
 - **Sort tags**: Open the sort popover to choose:

@@ -4,7 +4,7 @@ Curio loads built-in format plugins first and then external plugins in folder or
 
 ## Built-in
 
-Curio includes 11 built-in format plugins compiled into the application (badged **core** in **Settings › Plugins**): `builtin.format.image`, `builtin.format.video`, `builtin.format.audio`, `builtin.format.document`, `builtin.format.code`, `builtin.format.link`, `builtin.format.design`, `builtin.format.archive`, `builtin.format.font`, `builtin.format.model` and `builtin.format.scene`. Built-in plugins stay always on and provide baseline format recognition, viewers and file readers.
+Curio includes 12 built-in format plugins compiled into the application (badged **core** in **Settings › Plugins**): `builtin.format.image`, `builtin.format.video`, `builtin.format.audio`, `builtin.format.document`, `builtin.format.book`, `builtin.format.code`, `builtin.format.link`, `builtin.format.design`, `builtin.format.archive`, `builtin.format.font`, `builtin.format.model` and `builtin.format.scene`. Built-in plugins stay always on and provide baseline format recognition, viewers and file readers.
 
 ## Discovery
 
@@ -18,10 +18,10 @@ A ZIP file has `plugin.json` at its top or in a folder up to three deep, and may
 
 ## Validation
 
-- **ID collisions**: Every plugin must declare a unique `id` (reverse-domain or dot-separated lowercase identifier, such as `com.example.tool` or `curio.reader`; `curio` is reserved). If two plugins share an `id`, Curio keeps the first one loaded in the discovery order above and marks later duplicates inactive with a problem banner.
+- **ID collisions**: Every plugin must declare a unique `id` (reverse-domain or dot-separated lowercase identifier, such as `com.example.tool`; `curio` is reserved). If two plugins share an `id`, Curio keeps the first one loaded in the discovery order above and marks later duplicates inactive with a problem banner.
 - **`api` and `min_curio`**: `api` must not exceed Curio's supported manifest API version (`1`), and `min_curio` (if set) must be satisfied by the running Curio version. Plugins that fail either check load as inactive with a problem banner.
-- **Android**: A plugin that asks for the `exec` permission doesn't load in the Android app, as Android lets apps add no programs.
-- **`dependencies`**: Map of required plugin IDs to version constraints (`{ "curio.reader": ">=0.7" }`). Curio resolves dependencies iteratively until the active set stabilizes; any plugin whose dependency is missing, inactive or out of range stays inactive with an explicit message in **Settings › Plugins**.
+- **Android**: A plugin that asks for the `exec` permission doesn't load in the Android app, because Android doesn't let an app add programs.
+- **`dependencies`**: Map of required plugin IDs to version constraints (`{ "com.example.tool": ">=1.2" }`). Curio resolves dependencies iteratively until the active set stabilizes; any plugin whose dependency is missing, inactive or out of range stays inactive with an explicit message in **Settings › Plugins**.
 - **Format overrides**: When an active external plugin declares an extension already handled by a built-in format plugin, the external plugin overrides the built-in viewer and thumbnailer while enabled. **Settings › Plugins** displays an override notice on the overridden built-in entry.
 
 ## Approvals

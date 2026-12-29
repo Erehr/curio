@@ -34,7 +34,7 @@ Declare widgets in `plugin.json` under `widgets[]` using either style:
     {
       "widgets": [
         {
-          "id": "curio.reader.series",
+          "id": "com.example.books.series",
           "title": "Series",
           "icon": "books",
           "page": "web/series.html",
@@ -48,7 +48,7 @@ Declare widgets in `plugin.json` under `widgets[]` using either style:
 
 ## Identity
 
-Prefix each widget `id` with the plugin ID (for example `curio.reader.book`) so saved layouts stay unique. Curio draws `title` as the collapsible heading above the widget; page widgets can change that heading at runtime by setting `document.title`, which `curio.js` relays to the host frame. Set `default_visible` to `false` for optional widgets that users add manually.
+Prefix each widget `id` with the plugin ID (for example `com.example.books.series`) so saved layouts stay unique. Curio draws `title` as the collapsible heading above the widget; page widgets can change that heading at runtime by setting `document.title`, which `curio.js` relays to the host frame. Set `default_visible` to `false` for optional widgets that users add manually.
 
 ## Selection
 

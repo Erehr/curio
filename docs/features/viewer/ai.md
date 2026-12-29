@@ -8,7 +8,7 @@ Curio's optional **AI generation** plugin (`curio.ai-generated`) extracts prompt
 2. Open **Settings › Plugins**, click **Add plugin › From ZIP file** and select the file.
 3. Run a rescan from **Settings › Fields** or **Settings › Plugins** to extract metadata from existing images, videos and model weights.
 
-The plugin activates with three background extractors, two Inspector widgets, three **Filter bar** presets (**AI-generated**, **AI models** and **≤ 12 steps**) and two **Sort by** options (**Steps** and **CFG**).
+The plugin adds metadata readers for pictures, videos and model files, Inspector widgets, three **Filter bar** presets (**AI-generated**, **AI models** and **≤ 12 steps**) and two **Sort by** options (**Steps** and **CFG**).
 
 ## Parameters
 
@@ -55,4 +55,4 @@ The plugin registers `.safetensors`, `.sft`, `.ckpt` and `.gguf` under the custo
 
 ## Matching images
 
-Double-clicking a model weight file (`.safetensors`, `.sft`, `.ckpt` or `.gguf`) does not open a blank binary viewer. Instead, Curio switches to **All** and filters by `lora` or `model` (whichever matches more assets), showing every image generated with that model.
+Double-clicking a model weight file (`.safetensors`, `.sft`, `.ckpt` or `.gguf`) switches to **All** and filters by `lora` or `model` (whichever matches more assets), showing every image generated with that model.

@@ -1,16 +1,14 @@
 # Fonts
 
-Curio includes built-in font inspection, script-aware thumbnails, a live specimen viewer with variable-axis controls, a List **Font sample** column and searchable typographic fields. **Fonts** is enabled by default in **Settings › Plugins**. Turning it off keeps font files in the library as plain files without font thumbnails, fields or the Font viewer.
+Curio includes built-in font inspection, script-aware thumbnails, a live specimen viewer with variable-axis controls, a List **Font sample** column and searchable typographic fields.
 
 ## Font files
 
-Curio parses only the required OpenType and TrueType tables from disk without loading full font files into memory.
-
-| Format | Extensions | How Curio reads it |
+| Format | Extensions | Notes |
 |---|---|---|
-| **TrueType and OpenType** | `.ttf`, `.otf` | Read directly |
+| **TrueType and OpenType** | `.ttf`, `.otf` | - |
 | **Font collections** | `.ttc`, `.otc` | First face used for thumbnail and library fields; every face selectable in the Font viewer |
-| **Web fonts** | `.woff`, `.woff2` | Decompressed and read directly |
+| **Web fonts** | `.woff`, `.woff2` | - |
 | **macOS font suitcases** | `.dfont` | First `sfnt` resource read for thumbnail, fields and viewer (not drawn in the List **Font sample** column) |
 
 Legacy PostScript Type 1 (`.pfb`, `.pfa`), Windows bitmap fonts (`.fon`, `.fnt`), Embedded OpenType (`.eot`) and SVG fonts are not rendered because the WebView cannot load them.
@@ -24,7 +22,7 @@ Opening a font switches to the **Fonts** viewer screen, which has its own layout
 
 - **Sample text** (++s++): Shows the family and style header, an editable title (1.8x size), a synced sample line and an editable body paragraph. Right-to-left layout applies automatically for RTL scripts.
 - **Waterfall** (++w++): Renders the active sample line across 16 fixed sizes from 120 px down to 10 px (`120`, `96`, `72`, `60`, `48`, `42`, `36`, `32`, `28`, `24`, `21`, `18`, `16`, `14`, `12`, `10`).
-- **Glyphs** (++y++): Shows every mapped character in a virtualized grid so large CJK fonts stay responsive. Click any cell to inspect a 120 px preview, Unicode code point, PostScript glyph name and a **Copy** button.
+- **Glyphs** (++y++): Shows every character of the font in a grid. Click any cell to inspect a 120 px preview, Unicode code point, PostScript glyph name and a **Copy** button.
 - **Details** (++i++): Lists full font metadata, including family, style, PostScript name, version, clickable designer and license URLs, format and glyph counts. It also shows scripts, category, weight, width, variable axes, named styles, OpenType features, color glyph tables, embedding rights and license text.
 
 Additional Font viewer toolbar controls:
@@ -49,7 +47,7 @@ Font thumbnails draw three lines dark-on-paper across both light and dark themes
 
 Curio also keeps a shared sample text string across the window:
 
-- Place the **Font sample text** widget in any toolbar or sidebar from the layout editor while **Fonts** is enabled.
+- Place the **Font sample text** widget in any toolbar or sidebar from the layout editor.
 - Typing in that widget, or editing the sample line inside **Sample text**, updates **Sample text**, **Waterfall** and every row of the List **Font sample** column together.
 - When left empty, the List column displays *"The quick brown fox jumps over the lazy dog"* while the Font viewer uses each font's script-appropriate pangram.
 

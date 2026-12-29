@@ -63,5 +63,5 @@ Pressing ++delete++ inside a folder affects only that folder when an asset belon
 | **Rotate / Replace file** | Updates file in `files/` across all folder links | Refused (**Read**); modifies file in place (**Edit** / **Full**) |
 | **Rename asset** | Renames file in `files/` | Index name only (**Read** / **Edit**); renames file on disk (**Full**) |
 
-!!! warning "Curio never deletes linked originals when emptying Trash"
-    Emptying Curio's Trash only sends library-owned copies inside `<library>.curio/files/` to the OS Recycle Bin or Trash and removes folder hard links. Original files in indexed locations are **never** deleted from disk by Trash or Purge.
+!!! warning "Emptying Trash never deletes files of locations"
+    Emptying Curio's Trash only sends library-owned copies inside `<library>.curio/files/` to the OS Recycle Bin or Trash and removes folder hard links. Files in indexed locations stay on disk. Only the Android app deletes them too, in locations with **Full** access: see [Deleting photos](../libraries/android.md#deleting-photos).

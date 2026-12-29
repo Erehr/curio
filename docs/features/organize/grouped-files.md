@@ -1,6 +1,6 @@
 # Grouped files
 
-Related files that belong together can live as **one asset** in Curio. Examples include Live Photos with motion clips, RAW + JPEG camera pairs, `.xmp` or `.aae` sidecars and 3D models with material or buffer files. AI model weights can also be grouped with previews and metadata, and several versions combined by hand.
+Files that belong together can be **one asset** in Curio. Examples include Live Photos with motion clips, RAW + JPEG camera pairs, `.xmp` or `.aae` sidecars and 3D models with material or buffer files. AI model weights can also be grouped with previews and metadata, and several versions combined by hand.
 
 ## Manual grouping
 
@@ -31,7 +31,7 @@ Curio includes built-in grouping rules in every library:
 | Rule | Primaries → Companions | Behavior |
 |---|---|---|
 | **Live Photo** | `.heic`, `.jpg`, `.jpeg` → `{stem}.mov` (verified by matching Live Photo metadata) | Plays motion video on hover and in the viewer while keeping photo and video together on disk. |
-| **Apple edits** | Photos → `{stem}.aae` | Travels with the photo so non-destructive Apple Photos edit sidecars stay paired. |
+| **Apple edits** | Photos → `{stem}.aae` | Keeps the edits made in Apple Photos with the photo. |
 | **XMP sidecars** | Images and RAW → `{stem}.xmp`, `{name}.xmp` | Keeps Lightroom and Adobe Bridge metadata sidecars attached to the asset. |
 | **RAW + JPEG** | Per library: **Off**, **Show JPEG** or **Show RAW** | Pairs matching camera RAW + JPEG files in the same directory so they appear once in the grid and toggle in the viewer. |
 
@@ -72,7 +72,7 @@ For automation and scripting, see the [Item grouping API](../../api/operations/i
 
 ## File operations
 
-Every asset operation keeps grouped files synchronized:
+Grouped files stay together in every operation:
 
 - **Rename**: Renaming a grouped asset renames the primary file and updates matching companion filenames (`{stem}.*`) where disk access allows. The `.mtl` and `.bin` files of a 3D model keep their names, because the model refers to them by name.
 - **Move and folders**: Moving a managed grouped asset between folders moves its primary and companion hard links together in `<library>.curio/files/`.

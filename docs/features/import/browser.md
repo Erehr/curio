@@ -1,6 +1,6 @@
 # Browser
 
-[**Send to Curio**](https://github.com/Erehr/curio-extension) is Curio's browser extension for Chrome, Edge, Chromium-based browsers and Firefox (142+). It talks locally to Curio's [Web API](../../api/connect/http.md) over `127.0.0.1` with no cloud relay.
+[**Send to Curio**](https://github.com/Erehr/curio-extension) is Curio's browser extension for Chrome, Edge, Chromium-based browsers and Firefox (142+). It talks only to Curio on the same device, through its [Web API](../../api/connect/http.md).
 
 ```mermaid
 sequenceDiagram

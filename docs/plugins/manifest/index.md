@@ -4,7 +4,7 @@ Top-level manifest schema for `plugin.json`. Place `plugin.json` at the root of 
 
 ## id {#id}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge">Required</span></div>
-Globally unique plugin identifier (for example `"curio.reader"` or `"com.example.converter"`). Used for per-plugin page origins (`plugin://` on Linux and macOS, `http://plugin.<id>.localhost/` on Windows), storage isolation, dependency matching and rule or reader IDs. Plugins that serve HTML pages must use only ASCII letters, digits, `.`, `-` and `_` (not starting with `.`).
+Globally unique plugin identifier (for example `"com.example.converter"`). Used for per-plugin page origins (`plugin://` on Linux and macOS, `http://plugin.<id>.localhost/` on Windows), storage isolation, dependency matching and rule or reader IDs. Plugins that serve HTML pages must use only ASCII letters, digits, `.`, `-` and `_` (not starting with `.`).
 
 ## name {#name}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge">Required</span></div>

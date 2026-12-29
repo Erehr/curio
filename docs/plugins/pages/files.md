@@ -1,6 +1,6 @@
 # Files
 
-Plugin pages can read and write item bytes through four mechanisms without exhausting memory or base64-encoding large files.
+How plugin pages read and write the files of items, large ones included.
 
 ## Blobs
 

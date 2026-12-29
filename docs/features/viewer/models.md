@@ -1,6 +1,6 @@
 # 3D models
 
-Curio opens 3D models in its built-in viewer, draws their thumbnails, keeps their material and buffer files with them and reads their geometry and size. No plugin is needed.
+Curio opens 3D models in its built-in viewer, draws their thumbnails, keeps their material and buffer files with them and reads their geometry and size.
 
 ## Formats
 

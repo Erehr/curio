@@ -7,7 +7,7 @@ description: Local-first digital asset manager for Windows, Linux, macOS and And
 
 # Curio
 
-<p class="curio-hero-lead">A local-first digital asset manager for Windows, Linux, macOS and Android. Organize images, video, audio, documents, books, fonts, 3D models, archives, code and web links while files stay where they are expected.</p>
+<p class="curio-hero-lead">A local-first digital asset manager for Windows, Linux, macOS and Android. Organize images, video, audio, documents, books, fonts, 3D models, archives, code and web links, indexed in place or copied into a library.</p>
 
 <div class="curio-hero-actions">
   <a class="md-button md-button--primary" href="start/install/">Install Curio</a>
@@ -19,7 +19,7 @@ description: Local-first digital asset manager for Windows, Linux, macOS and And
 </div>
 
 !!! warning "Early development"
-    Curio is made mainly for its author's own use. Plugins, the API, settings and layouts can change or reset in any release, noted in the release notes. Library data is kept: newer versions open older libraries and back them up before upgrading them.
+    Curio is made mainly for its author's own use. Plugins, the API, settings and layouts can change or reset in any release. The release notes name such changes. Library data is kept: newer versions open older libraries and back them up before upgrading them.
 
 <figure class="curio-shot curio-shot--clear" markdown>
 ![The same Curio library on a desktop monitor, in a tablet's browser and in the Android app on a phone](assets/screenshots/hero.png)
@@ -28,15 +28,15 @@ description: Local-first digital asset manager for Windows, Linux, macOS and And
 
 ## Why Curio
 
-Curio is an open-source (GNU GPL v3) alternative to proprietary asset managers such as Eagle, built on a Rust and SQLite engine with a Tauri 2 desktop window. Files stay accessible from any file manager.
+Curio is an open-source (GNU GPL v3) alternative to proprietary asset managers such as Eagle, built on a Rust and SQLite engine with a Tauri 2 desktop window.
 
 <div class="grid cards" markdown>
 
--   :lucide-hard-drive: **Filesystem-first storage**
+-   :lucide-hard-drive: **Indexed in place or copied**
 
     ---
 
-    Index existing folders where they live with **Read**, **Edit** or **Full** access, or copy files into managed storage whose `files/` tree mirrors library folders with real filenames and hard links.
+    Index existing folders in place with **Read**, **Edit** or **Full** access, or copy files into the library, where `files/` has the same folders and filenames as Curio.
 
     [Storage & locations](features/libraries/storage.md)
 
@@ -56,13 +56,13 @@ Curio is an open-source (GNU GPL v3) alternative to proprietary asset managers s
 
     [Views & Spectrum](features/browse/views.md)
 
--   :lucide-search: **Query language & Smart Folders**
+-   :lucide-search: **Search, filters & Smart Folders**
 
     ---
 
-    Combine prefix text search, filter chips, palette color matching, geographic `NEAR`/`INSIDE` queries, paired field filters (`WITH`) and nested Smart Folders with live **Automatic subfolders**.
+    Search while typing, filter by color, tags, dates or any field, and save rules as nested Smart Folders with **Automatic subfolders**. Scripts can use the query language behind them.
 
-    [Query language](api/query/syntax.md) · [Smart folders](features/search/smart-folders.md)
+    [Search](features/search/text.md) · [Smart folders](features/search/smart-folders.md) · [Query language](api/query/syntax.md)
 
 -   :lucide-eye: **Built-in viewers**
 
@@ -92,7 +92,7 @@ Curio is an open-source (GNU GPL v3) alternative to proprietary asset managers s
 
 ## Get started
 
-Curio has no account, cloud service or telemetry:
+Curio needs no account and has no cloud service or telemetry. Each release has packages for these platforms:
 
 | Platform | Packages | Runtime notes |
 |---|---|---|
@@ -106,7 +106,7 @@ Start with [Install](start/install.md) to set up an installed or portable copy, 
 
 ## Features
 
-The **Features** guide covers every workflow:
+The main topics of the **Features** guide:
 
 <div class="grid cards" markdown>
 
@@ -146,7 +146,7 @@ The **Features** guide covers every workflow:
 
     ---
 
-    Run Batch rename with token rules, find exact and perceptual duplicates across five methods, compare two pictures side by side, dock zones and customize themes and shortcuts.
+    Run Batch rename with token rules, find exact and similar duplicates, compare two pictures side by side, dock zones and customize themes and shortcuts.
 
     [Tools](features/tools/rename.md) · [Customize](features/customize/layout.md)
 
@@ -156,14 +156,14 @@ The **Features** guide covers every workflow:
 
 Scripts, browser extensions, plugins and AI assistants all call the same operations, with the same names, parameters and permission checks:
 
-- **HTTP API (`POST /api/v1/<namespace>/<method>`)**: Call more than 170 operations on `http://127.0.0.1:41733`, upload binaries and stream live updates over Server-Sent Events (`POST /api/v1/events`). See [Web API and service discovery](api/connect/http.md).
+- **HTTP API (`POST /api/v1/<namespace>/<method>`)**: Call Curio's operations on `http://127.0.0.1:41733`, upload binaries and stream live updates over Server-Sent Events (`POST /api/v1/events`). See [Web API and service discovery](api/connect/http.md).
 - **JavaScript & TypeScript client (`curio.js`)**: Served by the running app at `/api/v1/curio.js` with TypeScript definitions at `/api/v1/curio.d.ts`. Works in browsers, Node.js, browser extensions and plugin pages. See [JavaScript and TypeScript client](api/connect/client.md).
 - **Model Context Protocol (`POST /mcp`)**: Turn on the built-in Streamable HTTP MCP server in **Settings › MCP** and choose which tools and token permissions an AI assistant may use. See [Connect an MCP client](api/connect/mcp.md).
 - **Browser capture markup**: Add `data-curio-*` attributes or listen for `curio:collect` on web pages to pass high-resolution files and metadata to Send to Curio. See [Browser markup](api/connect/browser-markup.md).
 
 ## Plugins
 
-A plugin is a folder containing `plugin.json` plus any optional HTML pages or helper programs. A single plugin can combine declarative JSON and interactive code:
+A plugin is a folder with a `plugin.json` and, where needed, HTML pages or programs. One plugin can add several of these:
 
 - **Fields, readers, filters, sorts & columns**: Declare typed custom fields, extract metadata with PNG text chunks, regex, companion JSON pointers, hidden HTML pages or CLI commands, and use values in filters, sorts, Group by and list columns.
 - **UI surfaces**: Add Inspector or sidebar widgets, main-window views, standalone windows, custom format viewers with native toolbar controls and shortcuts, and Settings pages styled with Curio's theme tokens.

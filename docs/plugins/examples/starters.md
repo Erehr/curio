@@ -54,6 +54,6 @@ Intercepts dropped, pasted or captured `example.com` links (`urls[]` with `patte
 
 **Files**: `plugin.json`, `runner.html`, `runner.js`, `settings.html`, `settings.js`
 
-Registers a queue-integrated downloader (`downloaders[]` with `domains`, `page` and embedded `settings`) for `example.com`. Its hidden runner listens for `plugin.download` and `plugin.downloadCancel`, reports progress through `download.progress` and completes via `download.finish`, while `settings.html` renders inside the **Downloads** tab's sidebar.
+Registers a queue-integrated downloader (`downloaders[]` with `domains`, `page` and embedded `settings`) for `example.com`. Its hidden runner listens for `plugin.download` and `plugin.downloadCancel`, reports progress through `download.progress` and completes via `download.finish`, while `settings.html` shows in the **Downloads** window.
 
 - **Best starting point for**: Video, audio or gallery downloaders built around external tools (`yt-dlp`, `gallery-dl`) or custom scripts.

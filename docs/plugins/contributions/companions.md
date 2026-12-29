@@ -61,7 +61,7 @@ A companion named after the primary's stem follows the asset when it is renamed.
 
 - Curio evaluates rules in deterministic priority order across the files of one directory.
 - Items split manually by the user (`item.split`) stay ungrouped until the user calls `item.allowGrouping`.
-- Enabling a plugin applies its companion rules to new imports and rescans. Users can preview and apply new rules to existing library items in **Settings › Grouped files** (**Check existing files** → **Group existing files**).
+- Enabling a plugin applies its companion rules to new imports and rescans. Users can preview and apply new rules to existing library items in **Settings › Grouped files** (**Check**, then **Group existing**).
 
 ## Accessing parts
 

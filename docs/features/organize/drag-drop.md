@@ -1,6 +1,6 @@
 # Drag & drop
 
-Curio shows a live drop preview during a drag, which shows whether a drop will **link**, **move**, **copy**, **tag**, **restore** or **open** files. Dragging an indexed asset onto a folder never moves or renames its file on disk unless the location grants **Full** access and the change is confirmed.
+During a drag, Curio shows whether a drop will **link**, **move**, **copy**, **tag**, **restore** or **open** files. Dragging an indexed asset onto a folder never moves or renames its file on disk unless the location grants **Full** access and the change is confirmed.
 
 ## From desktop
 
@@ -12,7 +12,7 @@ Curio shows a live drop preview during a drag, which shows whether a drop will *
 | **One `.curio` library folder** → Curio window | Untouched | Opens that library |
 | **One Eagle `.library` folder** → Curio window or folder | Hard-linked on the same drive, or copied across drives | Imports its assets, folders, tags and smart folders |
 
-Indexed locations in the sidebar are not drop targets for desktop files. To add files into an indexed location on disk, copy or move them into that directory using the OS file manager (while Curio watches or rescans it), or use **Storage › Move to folder on disk** for existing assets.
+Indexed locations in the sidebar are not drop targets for desktop files. To add files to one, copy or move them into its folder in the file manager, or import them and use **Storage › Move to folder on disk**.
 
 ## From browser
 

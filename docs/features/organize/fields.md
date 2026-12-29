@@ -1,10 +1,10 @@
 # Fields
 
-Curio uses one unified typed field system for both custom metadata and properties read automatically from files by built-in and plugin readers. Every field has a stable key, a data type, an owner, visibility controls and an indexing switch under **Settings › Fields**.
+Fields hold values entered by hand and values read from files, such as a camera or an artist. Every field has a key, a type and a switch in **Settings › Fields**.
 
 ## Custom fields
 
-Open **Settings › Fields** (from the main menu › **Fields** or **Settings › Fields**). The top **Custom** card manages fields created by hand:
+Fields created by hand are in the **Custom** card at the top of **Settings › Fields**:
 
 1. Enter a **Label** (required).
 2. Optionally enter a **key**. If left blank, Curio derives one from the label using lowercase letters, digits, `_` and `.`.
@@ -19,7 +19,7 @@ Field keys cannot collide with built-in query properties (`name`, `tag`, `rating
 
 ## Field types
 
-Every field stores validated, typed values in SQLite so sorting, range queries and filters behave consistently:
+A field's type decides how its values are edited, sorted and filtered:
 
 | UI type label | API type key | Stored values and editor behavior |
 |---|---|---|
@@ -84,7 +84,7 @@ Plugins can declare two relationships between related fields (see [Field declara
 
 ## Indexing
 
-Every field card in **Settings › Fields** displays an on/off switch on every field row, including custom fields, manual plugin fields and file-reading fields. A card's heading shows how many fields are on (for example `9/14` when 5 are switched off).
+Every field has a switch in **Settings › Fields**. A card's heading shows how many fields are on (for example `9/14` when 5 are switched off).
 
 - **Switching a field on**: Custom fields and manual plugin fields turn on immediately. For file-reading fields, Curio asks whether to **Scan now** or **Later**. **Scan now** queues a background rescan for files missing that field and its pair. **Later** marks the field `Not scanned · Scan now` and indexes new and changed files automatically until existing files are backfilled.
 - **Switching a field off**: Curio lists everything referencing that field and its pair in a confirmation dialog: smart folders, plugin filters, plugin sorts, pinned filter chips, List view columns and the current sort order. Those references stay intact and **stored values stay in the database** so turning the field back on restores them immediately. Queries, filters, sorts and grouping cannot use a field while it is off.

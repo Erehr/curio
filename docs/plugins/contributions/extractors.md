@@ -80,7 +80,7 @@ Use `role` to pick the companion role, optional `file` to match a filename suffi
 
 When binary parsing, archive inspection or custom logic is needed:
 
-- **Page extractor (`page`)**: Requires `files.read`. Runs in a hidden frame while a window is open, receives [`plugin.extract`](../hooks/work.md#plugin-extract) with a Range-capable `fileUrl` and companion `parts[]` and replies via `curio.extractDone(request, values, error)` within 60 s (max 4 MB reply). Requires nothing installed outside the plugin. See [Complete a thumbnail or extraction request](../pages/completions.md).
+- **Page extractor (`page`)**: Requires `files.read`. Runs in a hidden frame, or [without a window](downloaders.md#without-a-window) where none is open, receives [`plugin.extract`](../hooks/work.md#plugin-extract) with a Range-capable `fileUrl` and companion `parts[]` and replies via `curio.extractDone(request, values, error)` within 60 s (max 4 MB reply). Requires nothing installed outside the plugin. See [Complete a thumbnail or extraction request](../pages/completions.md).
 - **Command extractor (`command`)**: Requires `files.read` and `exec`. Runs once per file (30 s timeout) with `{input}` and optional `{parts}` placeholders, printing a flat `{ "field_key": value }` JSON object to `stdout`. See [Extractor and thumbnail program contracts](../programs/file-handlers.md).
 
 ## Special fields

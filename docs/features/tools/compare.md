@@ -24,7 +24,7 @@ Compare loads 2048 px previews so large RAWs and high-resolution pictures zoom w
 
 ## Zoom & pan
 
-- Zoom and pan both pictures in lockstep to inspect corners and fine textures in alignment. Toggle **Link views** in the viewer bar to pan independently.
+- Both pictures zoom and pan together. Toggle **Link views** in the viewer bar to pan independently.
 - Rate side **A** or side **B** in the footer without losing the zoom or pan position. Ratings save to the library on each click.
 
 ## Metadata

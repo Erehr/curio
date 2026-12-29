@@ -11,10 +11,10 @@ Create a smart folder in one of two ways:
 
 ## Scope & nesting
 
-Smart folders can nest to arbitrary depth:
+Smart folders can be nested, up to 64 levels deep:
 
 - A top-level smart folder queries every non-trashed asset in the library.
-- A nested smart folder narrows its parent chain by evaluating `(parent query) AND (child query)` up to 64 levels deep. The dialog header displays the inherited path.
+- A nested smart folder narrows its parent chain by evaluating `(parent query) AND (child query)`. The dialog header displays the inherited path.
 
 ## Rule groups
 
@@ -57,18 +57,18 @@ Removing all rule groups shows an empty container card with an **Add a group of 
 
 ## Rule types
 
-Visual rule rows cover every searchable property in the library:
+Rules can use:
 
-- Names, filenames, extensions, MIME types, asset types, file paths, locations and status
+- Words anywhere, names, extensions, asset types, notes and URLs
 - Ratings, Favorite, Explicit, animated flag, pixel dimensions, shape, file size and duration
 - Relative and absolute dates (`within`, `before`, `after` and `on`)
-- Tags (**any of**, **all of**, **none of** and **exactly**), folders and folder colors
-- Palette color matching and geographic `NEAR` / `INSIDE` queries
+- Tags (**any of**, **all of**, **none of** and **exactly**), number of tags, folders and folder colors
+- Colors, and the kinds of files grouped into an asset
 - All enabled custom and plugin fields, including paired conditions
 
 ## Query text
 
-The rule editor compiles to [Query language](../../api/query/syntax.md) text and parses existing queries back into visual rows when reopened. Expressions beyond standard rows (such as nested boolean clauses, regexes or `WITH` paired clauses) remain editable query clauses beside the visual rows so nothing is lost.
+A smart folder is saved as a query in Curio's [Query language](../../api/query/syntax.md). One made through the API can hold conditions the rule editor has no row for, such as `NEAR` or a file path. The editor keeps those as they are, beside the rows it can show.
 
 ## Edit & diagnostics
 

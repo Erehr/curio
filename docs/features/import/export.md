@@ -8,7 +8,7 @@ Export asset files for other programs or save tags, folders, notes, ratings and 
 2. Right-click and choose **Export › Files** (++ctrl+shift+s++), or click **Export › Export files** in the Inspector.
 3. Pick a destination folder on disk.
 
-Curio copies the selected files into that destination without modifying the library or originals. Missing or offline assets are skipped and reported. To automate exports, call [`item.export`](../../api/operations/item-lifecycle.md#item-export) through the API.
+Curio copies the files there. Missing or offline assets are skipped and reported. To automate exports, call [`item.export`](../../api/operations/item-lifecycle.md#item-export) through the API.
 
 ## JSON & CSV
 
@@ -78,7 +78,7 @@ Curio can write one `.curio.json` sidecar file per asset using the `curio-metada
 
 ## Included fields
 
-**File export** copies the original file bytes under its filename without Curio metadata. **JSON / Sidecar** and **CSV** exports record file paths instead of file bytes and include:
+**File export** copies the files as they are, without Curio's metadata. **JSON / Sidecar** and **CSV** exports hold the path of each file and this metadata:
 
 | Metadata | JSON & Sidecar (`curio-metadata/1`) | CSV |
 |---|---|---|
@@ -90,4 +90,4 @@ Curio can write one `.curio.json` sidecar file per asset using the `curio-metada
 
 ## Backups
 
-Exports provide **portability, spreadsheets and archival interoperability**, not full library restoration. Use [Back up and restore](../libraries/backup.md) to preserve the complete library database. Backups keep folder hierarchy with icons, colors and auto-tags, smart folders, tag groups, library settings and plugin asset state.
+A library can't be restored from an export. Use [Back up and restore](../libraries/backup.md) for that. A backup also keeps the folder hierarchy with icons, colors and auto-tags, smart folders, tag groups, library settings and plugin asset state.

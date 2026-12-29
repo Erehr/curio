@@ -2,8 +2,8 @@
 
 Hidden worker pages (`formats[].thumbnail_page` and `extractors[].page`) generate thumbnails (WebGL, Canvas, `pdf.js`, `foliate-js`) and extract searchable metadata using browser APIs with no external executables installed. Both require the `files.read` permission.
 
-!!! note "Open window required"
-    Hidden worker pages run inside the desktop WebView and do not execute in headless background holders. Items added while a library runs only in a background holder remain queued until a desktop window opens for that library.
+!!! note "Without a window"
+    Thumbnail pages need a window to draw in. For items added while a library is open only in the background or on a server, they run once the library is open in a window. Extractor pages also run [without one](../contributions/downloaders.md#without-a-window), where fewer browser features are available.
 
 ## Thumbnail request
 

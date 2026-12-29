@@ -18,7 +18,7 @@ Each token secret uses the format `curio_<64 hex characters>` (two UUIDv4 hex st
 
 ## Permissions
 
-Curio defines **11 permissions**. Web and MCP tokens can hold **9 permissions**; `exec` and `network` apply only to plugins.
+Curio defines **12 permissions**. Web and MCP tokens can hold **9 permissions**; `exec`, `network` and `cookies` apply only to plugins.
 
 | Permission | Available to | What it allows |
 |---|---|---|
@@ -33,6 +33,7 @@ Curio defines **11 permissions**. Web and MCP tokens can hold **9 permissions**;
 | `ui` | Tokens, Plugins | Read and change window selection, scope, search, filters, font sample text and viewer state; open or reveal items; open external URLs; show notifications, prompts, confirmations, pickers, menus and file dialogs; read or write the clipboard; subscribe to window UI events. |
 | `exec` | Plugins only | Run bundled plugin programs or declared tools via [`process.run`](../operations/process.md#process-run), download the plugin's own copies of tools with [`tool.download`](../operations/tool.md#tool-download) and view resolved executable paths in [`tool.list`](../operations/tool.md#tool-list). |
 | `network` | Plugins only | Allow a plugin page's Content Security Policy to reach hosts listed in the plugin manifest's `network` field. |
+| `cookies` | Plugins only | Give a downloader plugin the site cookies sent along with a download. See [Permissions](../../plugins/start/permissions.md#cookies). |
 
 **Settings › API presets:**
 

@@ -1,10 +1,10 @@
 # Formats
 
-Curio indexes every file in a library, assigns a format family and selects a decoder or viewer for its extension. Individual built-in format families can be turned off in **Settings › Plugins**. Optional plugins can add viewers, thumbnails and metadata extractors, such as for AI generation metadata.
+Curio indexes every file in a library, assigns a format family and selects a decoder or viewer for its extension. Optional plugins can add viewers, thumbnails and metadata extractors, such as for AI generation metadata.
 
 ## By family
 
-Each built-in format family appears as a toggle in **Settings › Plugins**. Turning a family off stops Curio from generating thumbnails, extracting metadata or opening those extensions in built-in viewers while keeping the files indexed as plain files.
+The built-in format families are listed in **Settings › Plugins** and are always on. A plugin that reads the same extensions takes their place while it is on.
 
 | Family | Extensions | Built-in viewer |
 |---|---|---|
@@ -18,7 +18,7 @@ Each built-in format family appears as a toggle in **Settings › Plugins**. Tur
 | **Video** (converted) | `avi`, `wmv`, `mpg`, `mpeg`, `mts`, `m2ts`, `ts`, `flv`, `f4v`, `3gp`, `ogv`, `ogm` | Converted once to a cached MP4 (the video stays as it is if the player reads its codec, else H.264) |
 | **Audio** | `mp3`, `wav`, `flac`, `ogg`, `oga`, `opus`, `aac`, `m4a`, `aiff`, `aif`, `wma` | Audio player with cover art and cached waveform |
 | **Documents** | `txt`, `md`, `markdown`, `csv`, `tsv`, `log`, `srt`, `vtt`, `doc`, `docx`, `xls`, `xlsx`, `ppt`, `pptx`, `potx`, `odt`, `ods`, `odp`, `odg`, `rtf`, `key`, `pages`, `number`, `numbers`, `rst`, `adoc`, `tex`, `nfo`, `org` | Text files open in the text viewer; Office files open in the default app |
-| **Code** | `html`, `htm`, `mhtml`, `mht`, `xhtml`, `json`, `jsonc`, `json5`, `jsonl`, `ndjson`, `geojson`, `webmanifest`, `ipynb`, `xml`, `xsl`, `xslt`, `xaml`, `csproj`, `sln`, `js`, `mjs`, `cjs`, `jsx`, `ts`, `mts`, `cts`, `tsx`, `css`, `scss`, `sass`, `less`, `yaml`, `yml`, `toml`, `ini`, `cfg`, `conf`, `env`, `properties`, `diff`, `patch`, `bib`, `sh`, `bash`, `zsh`, `fish`, `bat`, `cmd`, `ps1`, `psm1`, `py`, `pyw`, `rs`, `c`, `h`, `cpp`, `cc`, `cxx`, `hpp`, `hh`, `cs`, `java`, `kt`, `kts`, `go`, `rb`, `php`, `lua`, `sql`, `r`, `swift`, `dart`, `scala`, `ex`, `exs`, `erl`, `hs`, `ml`, `zig`, `nim`, `vue`, `svelte`, `astro`, `glsl`, `wgsl`, `hlsl`, `dockerfile`, `makefile`, `cmake`, `gradle`, `proto`, `graphql`, `gql`, `m`, `mm`, `pl`, `pm`, `fs`, `fsx`, `vb`, `pas`, `asm`, `jl`, `clj`, `cljs`, `elm`, `groovy`, `tcl`, `coffee`, `tf`, `hcl`, `nix`, `v`, `sv`, `vhd`, `vhdl` | Text viewer with syntax colors; JSON opens as a tree, HTML and saved pages (`mhtml`, `mht`) render inert |
+| **Code** | `html`, `htm`, `mhtml`, `mht`, `xhtml`, `json`, `jsonc`, `json5`, `jsonl`, `ndjson`, `geojson`, `webmanifest`, `ipynb`, `xml`, `xsl`, `xslt`, `xaml`, `csproj`, `sln`, `js`, `mjs`, `cjs`, `jsx`, `ts`, `mts`, `cts`, `tsx`, `css`, `scss`, `sass`, `less`, `yaml`, `yml`, `toml`, `ini`, `cfg`, `conf`, `env`, `properties`, `diff`, `patch`, `bib`, `sh`, `bash`, `zsh`, `fish`, `bat`, `cmd`, `ps1`, `psm1`, `py`, `pyw`, `rs`, `c`, `h`, `cpp`, `cc`, `cxx`, `hpp`, `hh`, `cs`, `java`, `kt`, `kts`, `go`, `rb`, `php`, `lua`, `sql`, `r`, `swift`, `dart`, `scala`, `ex`, `exs`, `erl`, `hs`, `ml`, `zig`, `nim`, `vue`, `svelte`, `astro`, `glsl`, `wgsl`, `hlsl`, `dockerfile`, `makefile`, `cmake`, `gradle`, `proto`, `graphql`, `gql`, `m`, `mm`, `pl`, `pm`, `fs`, `fsx`, `vb`, `pas`, `asm`, `jl`, `clj`, `cljs`, `elm`, `groovy`, `tcl`, `coffee`, `tf`, `hcl`, `nix`, `v`, `sv`, `vhd`, `vhdl` | Text viewer with syntax colors; JSON opens as a tree, HTML and saved pages (`mhtml`, `mht`) without their scripts |
 | **Links** | `url`, `webloc` | Live web page in an isolated WebView, or embedded YouTube player |
 | **Design projects** | `xd`, `cdr`, `skp`, `dwg`, `clip`, `af`, `afpub`, `afdesign`, `afphoto`, `indd`, `indt`, `idml`, `prd`, `fig`, `sketch`, `pxd`, `skt`, `graffle`, `mindnode`, `xmind`, `eddx`, `emmx`, `ps`, `vectorcraft` | Default system app (thumbnail shown in viewer) |
 | **Books** | `pdf`, `epub`, `fb2`, `fbz`, `mobi`, `azw3`, `azw`, `prc`, `cbz`, `cb7` | Reader |
@@ -35,7 +35,7 @@ Each built-in format family appears as a toggle in **Settings › Plugins**. Tur
 
 ## Capabilities
 
-Every indexed file is searchable by name and path, taggable and assignable to folders. Beyond indexing, each asset can use up to four pipelines:
+Every indexed file can be searched by name and path, tagged and put in folders. Depending on its format it also gets:
 
 1. **Thumbnails**: Background workers generate thumbnails, prioritizing assets visible on screen. They are 512 px on the long side. Very tall or wide pictures (beyond 2:1) keep 256 px on the short side instead, up to 4096 px long.
 2. **Viewer previews**: Opening a picture shows its cached thumbnail at fitted dimensions first, then swaps in a preview sized in 256 px steps (up to 8192 px). Zooming requests sharper pixels on demand; JPEGs use scaled DCT decoding for speed.
@@ -56,7 +56,7 @@ Curio automatically groups Live Photo `.mov` clips, `.aae` edit files and `.xmp`
 
 Video files in `mp4`, `mov`, `m4v`, `webm` and `mkv` play directly when the player supports them and their codecs. The rest (`avi`, `wmv`, `flv`, `ts`, `mpg`, `ogv` and others) are remuxed or transcoded once by FFmpeg into a cached MP4. Audio files open in the built-in player with cover art, a cached waveform timeline and searchable audio tags. See [Play video and audio](media.md).
 
-Font files (`ttf`, `otf`, `ttc`, `otc`, `woff`, `woff2`, `dfont`) read their OpenType tables directly without loading the full file into memory. Curio draws three-line script-aware thumbnails and opens fonts in the built-in Font viewer with sample text, waterfall, glyphs and variable axis sliders. Legacy Type 1 (`pfb`, `pfa`), bitmap (`fon`, `fnt`), `eot` and SVG fonts are not rendered because the WebView cannot load them. See [Preview fonts](fonts.md).
+Font files (`ttf`, `otf`, `ttc`, `otc`, `woff`, `woff2`, `dfont`) get thumbnails with three lines in the font's own script and open in the built-in Font viewer with sample text, waterfall, glyphs and variable axis sliders. Legacy Type 1 (`pfb`, `pfa`), bitmap (`fon`, `fnt`), `eot` and SVG fonts are not rendered because the WebView cannot load them. See [Preview fonts](fonts.md).
 
 ## Docs & archives
 
@@ -70,11 +70,11 @@ Curio's built-in reader opens books, PDFs and comics:
 
 ## Text, code & 3D
 
-Curio separates prose documents (`.txt`, `.md`, `.markdown`, `.csv`, `.log`, `.srt`, `.vtt` under **Documents**) from source code and structured data (`.html`, `.json`, `.xml`, `.js`, `.ts`, `.css`, `.py`, `.rs` and similar formats under **Code**). Text and code files open in the built-in text viewer with line wrapping, line numbers, syntax colors, a JSON tree, rendered Markdown and inert web pages. See [Read text, code and web links](text-links.md).
+Curio separates prose documents (`.txt`, `.md`, `.markdown`, `.csv`, `.log`, `.srt`, `.vtt` under **Documents**) from source code and structured data (`.html`, `.json`, `.xml`, `.js`, `.ts`, `.css`, `.py`, `.rs` and similar formats under **Code**). Text and code files open in the built-in text viewer with line wrapping, line numbers, syntax colors, a JSON tree, rendered Markdown and web pages without their scripts. See [Read text, code and web links](text-links.md).
 
 Saved web links (`.url` and `.webloc`) belong to the **Links** asset type. Link previews are off by default so scanning links does not contact external sites; turn on **Settings › Preview › Web links › Link previews** to capture page screenshots and YouTube thumbnails.
 
-3D models (`glb`, `gltf`, `obj`, `stl`, `3mf`, `ply`, `fbx`, `3ds`, `dae`, `ifc`) and 3D scenes (`blend`, `c4d`) are separate format families so turning off 3D models keeps Blender and Cinema 4D thumbnails active. Files whose extension matches no built-in family or active plugin stay indexed under **Other** and open in their default app.
+3D models (`glb`, `gltf`, `obj`, `stl`, `3mf`, `ply`, `fbx`, `3ds`, `dae`, `ifc`) and 3D scenes (`blend`, `c4d`) are separate format families. Files whose extension matches no built-in family or active plugin stay indexed under **Other** and open in their default app.
 
 ## Fallbacks
 

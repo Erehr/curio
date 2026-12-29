@@ -43,4 +43,4 @@ Curio converts Eagle smart folder rules into Curio's [Query language](../../api/
 
 - **Folder name collisions**: Because Curio mirrors managed folders as real directories in `files/`, sibling Eagle folders with the same name cannot share one directory name. Curio appends a numeric suffix to the colliding sibling while keeping all asset memberships.
 - **Unsupported Eagle-only extras**: Features specific to Eagle's `.info` format (such as region comments or Eagle plugin data) are not imported. Curio never modifies or deletes the original `.library` folder.
-- **Verifying the result**: When import finishes, Curio reports counts of imported assets, folders, smart folders, skipped smart folders, unreadable files and already-present assets. Open **All**, spot-check a few folders and smart folders, and let background thumbnailing and color palette extraction finish.
+- **Result**: When the import finishes, Curio reports how many assets, folders and smart folders were imported, how many smart folders were skipped, and how many files were unreadable or already there.

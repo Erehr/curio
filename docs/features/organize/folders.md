@@ -1,6 +1,6 @@
 # Folders
 
-Folders organize assets into a nested hierarchy inside a library. An asset can belong to one folder, several folders or no folder. For managed assets copied into the library, Curio mirrors folders as real directories and hard links inside `<library>.curio/files/`. For assets linked in place from a location, the original file stays untouched in its location. When such an asset joins a library folder, Curio places a hard link (or a copy across drives) inside `<library>.curio/files/<folder>/`. See [Copied files and indexed locations](../libraries/storage.md) for how managed storage mirrors folders.
+Folders organize assets into a nested hierarchy inside a library. An asset can belong to one folder, several folders or no folder. For managed assets copied into the library, Curio mirrors folders as real directories and hard links inside `<library>.curio/files/`. The file of an asset linked in place stays in its location. When such an asset joins a library folder, Curio places a hard link (or a copy across drives) inside `<library>.curio/files/<folder>/`. See [Copied files and indexed locations](../libraries/storage.md) for how managed storage mirrors folders.
 
 ## Create
 

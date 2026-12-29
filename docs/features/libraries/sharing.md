@@ -1,8 +1,8 @@
 # Other devices
 
-Open libraries of this computer in a browser on a phone, tablet or another computer, in the [Android app](android.md) or in Curio on another computer. The library stays where it is: the other device shows Curio's own window, reads thumbnails and files as it needs them and sends edits and new files back. Every open window follows a change within a moment, on this computer and on the others.
+Open libraries of this computer in a browser on a phone, tablet or another computer, in the [Android app](android.md) or in Curio on another computer. The library stays where it is: the other device shows Curio's own window, reads thumbnails and files as it needs them and sends edits and new files back. A change shows within a moment in every open window, on this computer and on the others.
 
-Sharing is off until turned on. While it is off, Curio listens for nothing.
+Sharing is off until turned on. While it is off, no other device can connect.
 
 To have libraries available while this computer is off, keep them on a home server. See [Server](server.md).
 
@@ -57,7 +57,7 @@ A window on a network library does what a browser does, listed below, with its o
 
 - Drop files and folders on it from this computer, or paste them.
 - Copy or move assets and folders between it and other libraries, with their tags, folders, notes and fields. See [To and from another computer](transfers.md#to-and-from-another-computer).
-- Save the originals of several assets at once with **Download** in their menu.
+- Save the files of several assets at once with **Download** in their menu.
 - Open assets in windows of their own, and other libraries in windows beside it.
 
 If the other computer can't be reached, the window says so, tries again every few seconds and offers other libraries. Switching to a library that can't be reached or opened leaves the current one open and says why, unless [a copy](#keep-a-copy-of-a-network-library) of it is kept, which opens instead.
@@ -124,7 +124,7 @@ If the library was restored from a backup, or opened by another version of Curio
 
 ### Opened files
 
-Files opened from network libraries stay on this computer, so they open faster the next time. A video that only plays under the pointer isn't kept. When **Space for opened files** is full, the ones not opened for longest go first. Curio still asks the other computer whether a file has changed. Files kept offline don't count and are never removed this way. The space is 5 GB at first, or 1 GB on a phone.
+Files opened from network libraries stay on this computer, so they open faster the next time. Videos that were only previewed on hover aren't kept. When **Space for opened files** is full, the ones not opened for longest go first. Curio still asks the other computer whether a file has changed. Files kept offline don't count and are never removed this way. The space is 5 GB at first, or 1 GB on a phone.
 
 ### If the other computer is lost
 
@@ -143,7 +143,7 @@ The new library is in the `Libraries` folder of Curio's data, on a phone [in the
 | Download from links, find duplicates, rename many assets, compare pictures | Yes. The tools open over the library, or fill a small screen. See [Downloads from a device](#downloads-from-a-device) |
 | Use plugins' windows, views, widgets and viewers | Yes, for most plugins. See [Plugins on a device](#plugins-on-a-device) |
 | Copy or move assets to other libraries, with all their details | In a window of Curio, not in the browser. See [To and from another computer](transfers.md#to-and-from-another-computer) |
-| Save originals | Right-click one or more assets and choose **Download**. A browser may first ask whether several files are allowed. With a finger, open the asset and choose it from the menu at the end of the toolbar |
+| Save files | Right-click one or more assets and choose **Download**. A browser may first ask whether several files are allowed. With a finger, open the asset and choose it from the menu at the end of the toolbar |
 | Manage locations, backups, fields, plugins and settings of the library | On this computer |
 | Open files in other programs, show them in the file manager, export | On this computer |
 

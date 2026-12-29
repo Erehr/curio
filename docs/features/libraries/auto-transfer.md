@@ -29,7 +29,7 @@ Tags, folders, ratings, notes and fields are transferred too, [as with a manual 
 
 ### Photos from the phone
 
-1. In the app for Android [add the location Camera](android.md#photos-where-they-are) to a library on the phone, and [add the computer](android.md#add-a-computer).
+1. In the app for Android [add the location Camera](android.md#add-photo-folders) to a library on the phone, and [add the computer](android.md#add-a-computer).
 2. Choose **Add** in **Settings › Auto-Transfer**. The camera's photos and the computer's library are filled in.
 3. Switch the entry on.
 

@@ -1,6 +1,6 @@
 # Metadata
 
-Curio ships with six built-in metadata readers covering photos, fonts, audio tags, audio encoding, video encoding and web shortcuts. Plugin extractors run alongside them in the background metadata queue. Extraction is read-only: Curio never modifies source files while reading metadata.
+Curio ships with six built-in metadata readers covering photos, fonts, audio tags, audio encoding, video encoding and web shortcuts. Plugins can add more. All of them run in the background.
 
 ## Camera & EXIF
 
@@ -28,7 +28,7 @@ The EXIF reader extracts geographic coordinates whenever valid GPS tags are pres
 | **Longitude** (`gps_lon`) | Decimal number | Signed degrees (`W` negative), rounded to 6 decimal places |
 | **Altitude** (`gps_alt`) | Decimal number | Meters above sea level (`GPSAltitudeRef = 1` negative), rounded to 1 decimal place |
 
-Files with no GPS tags, `0, 0` placeholder coordinates or out-of-range values (`|lat| > 90` or `|lon| > 180`) leave `gps_lat`, `gps_lon` and `gps_alt` empty. Search by bounding box or presence using the [Query language](../../api/query/syntax.md):
+Files with no GPS tags, `0, 0` placeholder coordinates or out-of-range values (`|lat| > 90` or `|lon| > 180`) leave `gps_lat`, `gps_lon` and `gps_alt` empty. The [Query language](../../api/query/syntax.md) can search by them:
 
 ```text
 gps_lat >= 48.8 AND gps_lat <= 48.9 AND gps_lon >= 2.25 AND gps_lon <= 2.45
@@ -43,7 +43,7 @@ Two authorship fields are extracted from EXIF primary IFDs:
 - `artist` (**Artist**): Read from EXIF `Artist` on images and shared with the audio tag reader (`artist` on audio files).
 - `copyright` (**Copyright**): Read from EXIF `Copyright`.
 
-Curio's built-in EXIF reader does **not** convert embedded IPTC keywords, XMP subjects or Windows photo keywords into Curio tags. Embedded file metadata stays in typed fields, while Curio tags stay an explicit library taxonomy under manual control. Plugins that need extra EXIF tags beyond the built-in 12 fields can extract them into their own fields or tags.
+Curio's built-in EXIF reader does **not** convert embedded IPTC keywords, XMP subjects or Windows photo keywords into Curio tags. Plugins can read more EXIF tags than these 12 fields, into fields of their own or into tags.
 
 ## Audio & video
 
@@ -63,7 +63,7 @@ Three built-in readers extract audio and video metadata:
 
 ## Fonts
 
-The built-in font reader inspects the first face of `ttf`, `otf`, `ttc`, `otc`, `woff`, `woff2` and `dfont` files. To keep indexes lean, Curio enables the most filter-useful font fields by default and leaves the rest off until they are enabled in **Settings › Fields**:
+The built-in font reader inspects the first face of `ttf`, `otf`, `ttc`, `otc`, `woff`, `woff2` and `dfont` files. Fields marked *Off by default* can be turned on in **Settings › Fields**:
 
 | Field | Type | Notes |
 |---|---|---|
@@ -94,7 +94,7 @@ See [Register a metadata reader](../../plugins/contributions/extractors.md) to w
 
 ## Indexing & rescan
 
-Inspecting one file does not need every field indexed across the whole library:
+Fields can be read for one asset or indexed for the whole library:
 
 - **Inspect one asset on demand**: Selecting a single asset runs readers for switched-off fields on that file in memory and displays the results in the Inspector, marked **Not indexed**. Nothing is written to the database, and those values are not searchable until the field is turned on.
 - **Enable indexing for searches**: Toggle a field on in **Settings › Fields** and choose **Scan now** to backfill existing files, or **Later** to index only new and changed files going forward.

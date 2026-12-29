@@ -1,6 +1,6 @@
 # Windows
 
-Every main Curio window runs in its own operating-system process with its own open library. Keep several libraries open side by side, drag assets between them and isolate background work so a heavy scan in one library never slows another.
+Every main Curio window is a process of its own with one open library. Several libraries can be open side by side, with assets dragged between them.
 
 ## Open window
 
@@ -64,7 +64,7 @@ Window buttons belong to the window chrome, not the layout, so **Edit layout** d
 
 By default, closing a window with an open library keeps it running in the background so folder watching, scanning and Auto-Import continue. Change this under **Settings › General › Startup & system › On close**: choose **Minimize to tray** (Windows and Linux) or **Keep in menu bar** (macOS), or choose **Quit**. While [sharing](sharing.md#turn-on-sharing) is on, the last window with a library stays in the tray either way. A window showing the Welcome screen always closes immediately. On Linux desktops without a system tray indicator service (such as `libayatana-appindicator`), closing the window always quits.
 
-Curio shows one tray or menu bar icon regardless of how many windows are open. If the window holding the icon closes, another open window takes over within `2` seconds. The monochrome leaf icon adapts to light or dark taskbars and panels (white on dark, black on light) and draws at native taskbar DPI on Windows.
+Curio shows one tray or menu bar icon regardless of how many windows are open. If the window holding the icon closes, another open window takes over within `2` seconds. The icon is white on dark taskbars and panels and black on light ones.
 
 Under **Settings › General › Startup & system**, enable **Start with system** to launch Curio into the tray or menu bar at login (`--tray`). Curio writes a per-user autostart entry without requiring an installer: `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` on Windows, `~/.config/autostart/curio.desktop` on Linux and `~/Library/LaunchAgents/app.curio.desktop.autostart.plist` on macOS (listed under **System Settings › Login Items › Allow in the Background**).
 
