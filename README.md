@@ -23,7 +23,7 @@
 
 ## Data Ownership
 
-Curio runs on a native Rust and SQLite engine with a Tauri 2 desktop window. Originals remain ordinary files that any file manager can browse, edit or back up:
+Curio runs on a native Rust and SQLite engine with a Tauri 2 desktop window:
 
 - **Plain files and folders**: Index existing folders in place as **Locations** (**Read**, **Edit** or **Full** access), or copy assets into managed storage where `files/` mirrors the folder tree with real filenames and hard links.
 - **Local and offline**: No account, telemetry, subscription or cloud service. Everything runs on local devices.
