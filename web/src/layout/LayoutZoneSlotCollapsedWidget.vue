@@ -6,6 +6,7 @@ import { withKey } from '../app/shortcuts.js'
 import { registerCollapsed } from './arrangement.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { byTouch } from '../shared/touch.js'
+import { keepUnderMenus } from '../shared/overlays.js'
 
 // A widget with no room to show: its icon, opening the widget itself in a popup.
 // Below the icon in a toolbar; beside it in a sidebar of icons, away from the window's edge.
@@ -34,16 +35,13 @@ function besideRail() {
   el.style.top = Math.max(EDGE, r.top + h > innerHeight - EDGE ? r.bottom - h : r.top) + scrollY + 'px'
   return true
 }
-const NESTED_OVERLAY = ['p-contextmenu', 'p-select-overlay', 'p-datepicker-panel']
-const inNestedOverlay = (e) => !!e?.composedPath?.().some((n) => n?.classList && NESTED_OVERLAY.some((c) => n.classList.contains(c)))
 
 // the popover aligns itself again whenever its content changes size; beside a rail that alignment is this one
 watch(pop, (p) => {
   if (!p) return
   const own = p.alignOverlay
   p.alignOverlay = () => besideRail() || own()
-  const ownTarget = p.isTargetClicked
-  p.isTargetClicked = (e) => ownTarget.call(p, e) || inNestedOverlay(e)
+  keepUnderMenus(p)
 })
 
 // in a sidebar of icons it opens on hover when Settings › Layout says so, as the Library's menus do, and closes once the pointer has left both
@@ -151,6 +149,8 @@ let current = null
 .zone.rail .part-btn { flex: none; align-self: center; width: round(2.38rem, 1px); height: round(2.38rem, 1px); margin: 1px auto; }
 .part-pop .p-popover-content { padding: calc(0.7rem * var(--g)) 0; }
 .part-pop:has(.part-pop-body.flush) .p-popover-content { padding: 0; }
+/* a list of rows ending in a command keeps the edges of a menu */
+.part-pop:has(.pfoot) .p-popover-content { padding: calc(0.28rem * var(--g)) 0; }
 /* as wide as a sidebar, and never taller than the window */
 .part-pop-body { width: round(20.98rem, 1px); max-height: min(70vh, 44.76rem); overflow-y: auto; overflow-x: hidden; padding: 0 calc(0.7rem * var(--g)); }
 .part-pop-body.flush { width: round(26.57rem, 1px); padding: 0; overflow: hidden; display: flex; flex-direction: column; }

@@ -82,7 +82,9 @@ export const viewerFile = () => (S.viewer ? (S.viewer.file ?? S.viewer.id) : nul
 /** The files of the open item the viewer steps through; none unless files were grouped into it by hand. */
 export const itemFiles = () => (S.viewer && S.viewerFiles.item === S.viewer.id ? S.viewerFiles.ids : [])
 
-const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
+const names = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
+/** The files grouped into an item (`parts` of its detail) as they are listed and stepped through: those grouped by hand first, each by name. */
+export const inFileOrder = (parts) => [...parts].sort((a, b) => (b.rule === 'user') - (a.rule === 'user') || names.compare(a.name, b.name))
 // answers come in any order: one older than what is shown is set aside
 let filesAsked = 0
 let filesShown = 0
@@ -98,7 +100,7 @@ export async function loadViewerFiles(id, parts) {
   const d = await call('asset_detail', { id }).catch(() => null)
   if (seq < filesShown || S.viewer?.id !== id) return
   filesShown = seq
-  const own = (d?.parts || []).filter((p) => p.rule === 'user').sort((a, b) => byName.compare(a.name, b.name))
+  const own = inFileOrder((d?.parts || []).filter((p) => p.rule === 'user'))
   const ids = own.length ? [id, ...own.map((p) => p.id)] : []
   ensureItems(ids)
   S.viewerFiles = { item: id, ids }
@@ -111,6 +113,19 @@ export function stepFile(d) {
   if (!ids.length) return false
   let n = Math.max(0, ids.indexOf(viewerFile())) + d
   if (Math.abs(d) === 1) while (n >= 0 && n < ids.length && fileGone(ids[n])) n += d
-  if (d && n >= 0 && n < ids.length && !unreadable(ids[n])) S.viewer.file = ids[n] === S.viewer.id ? null : ids[n]
+  if (d && n >= 0 && n < ids.length) showFile(ids[n])
   return true
+}
+
+/** Shows one of the files the viewer steps through. */
+export function showFile(id) {
+  if (itemFiles().includes(id) && !unreadable(id)) S.viewer.file = id === S.viewer.id ? null : id
+}
+
+/** Opens an item of the results on a file grouped into it by hand. */
+export async function openFile(item, file) {
+  const index = S.results.ids.indexOf(item)
+  if (index < 0 || !openViewer(index, item) || S.viewer?.id !== item) return
+  await loadViewerFiles(item, S.items.get(item)?.parts)
+  if (S.viewer?.id === item) showFile(file)
 }

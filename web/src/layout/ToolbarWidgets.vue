@@ -30,6 +30,8 @@ import AppGroupedSelect from '../shared/AppGroupedSelect.vue'
 import PluginsMenu from '../plugins/PluginsMenu.vue'
 import AppMenu from '../shared/AppMenu.vue'
 import ItemMenu from '../library/ItemMenu.vue'
+import ItemWidgets from '../library/ItemWidgets.vue'
+import { keepUnderMenus } from '../shared/overlays.js'
 import { subfoldersApply } from '../sidebar/sidebar.js'
 import ActionButton from '../actions/ActionButton.vue'
 import { openTool } from '../tools/tools.js'
@@ -335,6 +337,12 @@ const viewedName = computed(() => {
 const fileAt = computed(() => itemFiles().indexOf(viewerFile()))
 const itemMenu = ref()
 const fileCount = computed(() => (itemFiles().length ? `${fileAt.value + 1} / ${itemFiles().length}` : '1 / 2'))
+// the Files widget under the counter; it closes on a phone, which has no room for both, and for a link, whose page only shows with nothing over it
+const filesPop = ref()
+const filesOpen = ref(false)
+watch(filesPop, keepUnderMenus)
+watch(viewerFile, (id) => (S.phone || S.items.get(id)?.kind === 'link') && filesPop.value?.hide())
+watch(() => itemFiles().length, (n) => n || filesPop.value?.hide())
 const someRenamable = computed(() => {
   void S.itemsVer
   return S.selected.some((id) => { const x = S.items.get(id); return !x || x.managed || x.organize })
@@ -457,8 +465,9 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
   <span v-else-if="id === 'v.name'" class="row tight title-wrap" :class="{ pad: stacked }"><span class="title ellipsis">{{ viewedName || $t('layout.parts.v.name.label') }}</span></span>
   <span v-else-if="id === 'v.group'" v-show="S.customize || itemFiles().length" class="row tight v-group">
     <button class="icon-btn file-btn" :disabled="fileAt <= 0" v-tooltip.bottom="withKey($t('layout.tips.previousFile'), 'viewer.fileBack')" :aria-label="$t('layout.tips.previousFile')" @click="stepFile(-1)"><AppIcon name="chevron-left" :size="18" /></button>
-    <span class="faint mono v-files" v-tooltip.bottom="$t('layout.tips.files')"><AppIcon name="files" :size="15" />{{ fileCount }}</span>
+    <button type="button" class="icon-btn mono v-files" :class="{ on: filesOpen }" v-tooltip.bottom="!filesOpen ? $t('layout.tips.files') : null" :aria-label="$t('layout.tips.files')" @click="itemFiles().length && filesPop.toggle($event)"><AppIcon name="files" :size="15" />{{ fileCount }}</button>
     <button class="icon-btn file-btn" :disabled="fileAt >= itemFiles().length - 1" v-tooltip.bottom="withKey($t('layout.tips.nextFile'), 'viewer.fileAhead')" :aria-label="$t('layout.tips.nextFile')" @click="stepFile(1)"><AppIcon name="chevron-right" :size="18" /></button>
+    <Popover ref="filesPop" class="part-pop" @show="filesOpen = true" @hide="filesOpen = false"><div class="part-pop-body"><ItemWidgets id="w.parts" popup /></div></Popover>
   </span>
   <span v-else-if="id === 'v.zoom'" v-show="showZoom" class="v-zoom">
     <button type="button" class="icon-btn" :disabled="zoomValue <= zoomSteps[0]" v-tooltip.bottom="withKey($t('layout.tips.zoomOut'), 'cards.smaller')" @click="zoomStep(-1)"><AppIcon name="minus" :size="18" /></button>
@@ -625,7 +634,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
 .sort-title { padding: calc(0.28rem * var(--g)) calc(0.56rem * var(--g)); }
 .v-count { margin-left: calc(0.42rem * var(--g)); white-space: nowrap; }
 .v-group { margin-left: calc(0.56rem * var(--g)); }
-.v-files { display: inline-flex; align-items: center; gap: calc(0.28rem * var(--g)); white-space: nowrap; }
+.v-files { gap: calc(0.28rem * var(--g)); white-space: nowrap; }
 .v-zoom { display: inline-flex; align-items: center; gap: 1px; }
 .v-raw { gap: calc(0.28rem * var(--g)); padding: 0 calc(0.42rem * var(--g)); }
 .v-raw-tag { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap; }

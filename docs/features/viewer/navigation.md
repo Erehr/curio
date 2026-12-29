@@ -42,7 +42,7 @@ The filmstrip keeps the active asset centered with the selection border.
 When multiple assets from one location are combined with **Group as one item**, Curio treats them as one library asset while every file can still be inspected inside the viewer:
 
 - The viewer opens on the primary file first, followed by manually grouped files sorted naturally by name.
-- Press ++page-up++ and ++page-down++, or use the **Files** stepper widget (`1 / N`) in the viewer toolbar, to move between files inside the asset.
+- Press ++page-up++ and ++page-down++, or use the **Files** stepper widget (`1 / N`) in the viewer toolbar, to move between files inside the asset. Click the counter to choose from the list of files.
 - Each file uses the viewer for its format. Stepping across an image, video, text file and PDF switches viewers while the Inspector stays focused on the parent asset.
 - The toolbar breadcrumb shows the parent asset followed by the active grouped file; click the parent crumb to return to the primary file.
 

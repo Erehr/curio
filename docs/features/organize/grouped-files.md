@@ -20,7 +20,9 @@ It isn't offered for members grouped by a rule, such as the RAW file of a photo 
 
 When a manually grouped asset is opened in the viewer:
 
-- Use the viewer's file switcher (or the Inspector **Files** widget) to step between the primary file and any manually grouped member without leaving the asset.
+- Use the arrows of the viewer's file switcher to step between the primary file and any manually grouped member without leaving the asset.
+- Click the switcher's counter for the list of files, or use the Inspector **Files** widget. Clicking a file shows it.
+- In the grid, double-clicking a file in the **Files** widget opens the asset at that file.
 - Each member opens in the viewer for its own file type, such as stepping from a finished PNG to a layered PSD or reference sketch.
 - Companion files grouped by automatic rules (such as `.xmp` sidecars or `.mtl` materials) stay attached in the background instead of appearing in the viewer carousel. Viewers use them only where relevant, such as Live Photo playback or RAW + JPEG switching.
 

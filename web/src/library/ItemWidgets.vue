@@ -17,6 +17,7 @@ import { ensureItems, requestSearch } from './results.js'
 import { run, toast } from '../app/notify.js'
 import { openItem, openLink, exportFiles } from './lifecycle.js'
 import { loadDetail } from './selection.js'
+import { inFileOrder, itemFiles, openFile, showFile, viewerFile } from '../viewer/session.js'
 import { call, errorText } from '../platform/ipc.js'
 import { copyText } from '../platform/clipboard.js'
 import { shortcutLabel, withKey } from '../app/shortcuts.js'
@@ -65,8 +66,14 @@ function toggleHistMode() {
 const HEADED = new Set(['w.histogram', 'w.tags', 'w.folders', 'w.properties', 'w.fields', 'w.file', 'w.parts'])
 const headed = computed(() => HEADED.has(type.value) || (!!info.value?.plugin && !info.value.headless) || !!info.value?.field)
 const heading = computed(() => (HEADED.has(type.value) ? t(`inspector.headings.${type.value.slice(2)}`) : info.value?.label))
-// the files grouped into the item, with the item's own file first
-const parts = computed(() => d.value?.parts || [])
+// the files grouped into the item, as the viewer steps through them
+const parts = computed(() => inFileOrder(d.value?.parts || []))
+const inViewer = computed(() => S.viewer?.id === a.value?.id && itemFiles().length > 0)
+const steppable = (p) => p.id === a.value?.id || p.rule === 'user'
+const shownFile = (p) => inViewer.value && viewerFile() === p.id
+// a click shows a file in the open viewer; elsewhere it takes a double click to open one, as in the grid
+const clickPart = (p, e) => inViewer.value && !e.target.closest('button') && showFile(p.id)
+const openPart = (p, e) => !S.viewer && steppable(p) && parts.value.some((x) => x.rule === 'user') && !e.target.closest('button') && (S.ui.doubleClick === 'app' && S.can.outside ? openItem(p.id, 'open') : openFile(a.value.id, p.id))
 const detachPart = (p) => run('item.detach', { id: p.id }, t('inspector.parts.detached', { name: p.name }))
 // a file a rule grouped belongs to its main file, and one that draws the item's thumbnail has to stay beside it
 const canBeMain = (p) => p.rule === 'user' && p.status === 'Ok' && a.value?.status === 'Ok' && !a.value.deleted && !parts.value.some((x) => x.cover)
@@ -352,7 +359,7 @@ const partTip = (p) => (p.status === 'Offline' ? t('inspector.parts.offline', { 
 
 <template>
   <div v-if="shown && !nothingToShow" class="item-widget" :class="['w-' + type.replace('.', '-'), { many }]">
-    <AppWidgetHeading v-if="headed" :title="heading" :collapsed="collapsed" :foldable="!popup" @toggle="toggleCollapsed" @contextmenu="type === 'w.tags' && ($event.preventDefault(), tagsCtx($event))">
+    <AppWidgetHeading v-if="headed && !(popup && type === 'w.parts')" :title="heading" :collapsed="collapsed" :foldable="!popup" @toggle="toggleCollapsed" @contextmenu="type === 'w.tags' && ($event.preventDefault(), tagsCtx($event))">
       <button v-if="type === 'w.histogram' && !collapsed" id="item-histogram-mode" type="button" class="icon-btn mini" v-tooltip.bottom="histModeTip" :aria-label="histModeTip" @click="toggleHistMode"><AppIcon :name="histMode === 'luma' ? 'contrast' : 'color-filter'" :size="14" /></button>
       <button v-else-if="type === 'w.tags'" id="item-tag" class="icon-btn mini" v-tooltip.bottom="withKey($t('inspector.newTag'), 'tags.pick')" @click="openPicker('tags', $event)"><AppIcon name="plus" :size="14" /></button>
       <button v-else-if="type === 'w.folders'" id="item-folder" class="icon-btn mini" v-tooltip.bottom="$t('inspector.addToFolders')" @click="openPicker('folders', $event)"><AppIcon name="plus" :size="14" /></button>
@@ -464,16 +471,19 @@ const partTip = (p) => (p.status === 'Offline' ? t('inspector.parts.offline', { 
       </div>
 
       <div v-else-if="type === 'w.parts'" class="props parts">
-        <div class="part">
+        <div class="part" :class="{ step: inViewer, current: shownFile(a) }" @click="clickPart(a, $event)" @dblclick="openPart(a, $event)">
           <span class="pname" v-tooltip.bottom="cutName === a.id ? a.name : undefined" @pointerenter="nameEntered($event, a.id)">{{ a.name }}</span><span class="meta faint">{{ $t('inspector.parts.item', { size: fmtSize(a.size) }) }}</span>
         </div>
-        <div v-for="p in parts" :key="p.id" class="part" :class="{ warn: p.status !== 'Ok' }" @pointerenter="partEntered(p, $event)" @pointerdown="dragPart(p, $event)">
+        <div v-for="p in parts" :key="p.id" class="part" :class="{ warn: p.status !== 'Ok', step: inViewer && steppable(p), current: shownFile(p) }" @pointerenter="partEntered(p, $event)" @pointerdown="dragPart(p, $event)" @click="clickPart(p, $event)" @dblclick="openPart(p, $event)">
           <span v-if="carriedPart?.id === p.id" class="carried" aria-hidden="true">
             <span class="carried-pic" :class="{ explicit: carriedPart.explicit, bare: !carriedPart.src }" :style="{ '--aspect': carriedPart.aspect }"><img v-if="carriedPart.src" :src="carriedPart.src" draggable="false" /><template v-else><AppIcon :name="carriedPart.icon" :size="26" /><span>{{ carriedPart.ext }}</span></template></span>
           </span>
           <span class="pname" v-tooltip.bottom="partTip(p)" @pointerenter="nameEntered($event, p.id)">{{ p.name }}</span>
           <span class="meta faint">{{ fmtSize(p.size) }}</span>
           <button class="icon-btn mini more" v-tooltip.bottom="$t('shared.menu.more')" :aria-label="$t('shared.menu.more')" @click="openPartMenu(p, $event)"><AppIcon name="dots" :size="16" /></button>
+        </div>
+        <div v-if="popup" class="pfoot">
+          <button type="button" class="psplit" @click="splitItem"><AppIcon name="arrows-split-2" :size="16" />{{ $t('library.menu.items.split') }}</button>
         </div>
       </div>
 
@@ -503,7 +513,10 @@ const partTip = (p) => (p.status === 'Offline' ? t('inspector.parts.offline', { 
 .pv-resize { height: 0.42rem; cursor: row-resize; margin-top: calc(-0.56rem * var(--g)); }
 .palette { display: flex; width: 100%; height: round(1.12rem, 1px); border-radius: calc(4px * var(--r)); overflow: hidden; outline: 1px solid color-mix(in srgb, var(--text) 10%, transparent); outline-offset: -1px; }
 .band { flex: 1 1 0; min-width: 0.21rem; cursor: pointer; }
-.parts .part { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'name more' 'meta more'; align-items: center; column-gap: calc(0.42rem * var(--g)); padding: calc(0.28rem * var(--g)) 0; }
+.parts .part { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'name more' 'meta more'; align-items: center; column-gap: calc(0.42rem * var(--g)); padding: calc(0.28rem * var(--g)) calc(0.42rem * var(--g)); margin-inline: calc(-0.42rem * var(--g)); border-radius: calc(6px * var(--r)); }
+.parts .part.step { cursor: pointer; }
+.parts .part.step:hover { background: var(--hover); }
+.parts .part.current { background: var(--active); }
 .parts .pname { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .parts .meta { grid-area: meta; font-size: 0.85rem; }
 .parts .more { grid-area: more; }
@@ -512,6 +525,10 @@ const partTip = (p) => (p.status === 'Offline' ? t('inspector.parts.offline', { 
 .carried-pic.bare { width: 7rem; aspect-ratio: 1; }
 .carried-pic img { width: 100%; height: 100%; object-fit: cover; }
 .carried-pic.explicit img { filter: blur(10px); transform: scale(1.06); }
+/* in a popup the list scrolls behind it */
+.pfoot { position: sticky; bottom: 0; margin: calc(0.28rem * var(--g)) calc(-0.7rem * var(--g)) 0; padding: calc(0.28rem * var(--g)) calc(0.28rem * var(--g)) 0; border-top: 1px solid var(--border); background: var(--surface); }
+.psplit { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); width: 100%; height: round(2.1rem, 1px); padding: 0 calc(0.42rem * var(--g)); border: 0; border-radius: calc(6px * var(--r)); background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.psplit:hover { background: var(--hover); }
 .parts .part.warn .pname { color: var(--warning); }
 .field { min-height: round(2.38rem, 1px); }
 .field[readonly] { color: var(--text-muted); }
