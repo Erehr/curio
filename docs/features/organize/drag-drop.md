@@ -67,7 +67,7 @@ Without a key, the default behavior above applies: a location acts like another 
 
 ## Drag out
 
-Drag any selection out of Curio's grid onto the OS file manager, Photoshop, Blender, Figma, Discord or any desktop application:
+Drag any selection out of Curio's grid, or the preview in the Inspector, onto the OS file manager, Photoshop, Blender, Figma, Discord or any desktop application:
 
 - Curio starts a native OS file drag referencing the original file paths on disk.
 - When Curio covers the whole screen, switch to the receiving window with ++alt+tab++ while holding the mouse button.

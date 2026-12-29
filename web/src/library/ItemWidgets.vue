@@ -11,6 +11,7 @@ import { L } from '../layout/arrangement.js'
 import { saveUi } from '../app/preferences.js'
 import { beginDrag, cancelDrag } from '../app/dragDrop.js'
 import { acceptItemDrop, itemDropText } from '../app/drops.js'
+import { dragItems } from '../app/itemDrag.js'
 import { edit } from './edits.js'
 import { setScope, filterByTag, filterByFolder } from './navigation.js'
 import { ensureItems, requestSearch } from './results.js'
@@ -114,6 +115,11 @@ function dragPart(p, e) {
     describe: (target) => itemDropText(target, 1, S.sidebar, { how: 'copy' }),
     onLeaveWindow: S.can.files && (() => call('start_drag', { ids: [p.id] }).catch((err) => (cancelDrag(), toast(errorText(err), 'error')))),
   })
+}
+// the preview is dragged as the cards are, which the viewer covers
+function dragPreview(e) {
+  const inside = e.currentTarget.querySelector.bind(e.currentTarget)
+  dragItems(e, ids, { lift: inside('.stack-card:not(.back)') || inside('.image-box, img') || e.currentTarget })
 }
 const splitItem = () => run('item.split', { ids: [a.value.id] }, t('inspector.parts.splitDone'))
 
@@ -369,7 +375,7 @@ const partTip = (p) => (p.status === 'Offline' ? t('inspector.parts.offline', { 
     <AppMenu v-if="type === 'w.tags'" ref="tagMenu" :model="() => tagMenuItems" />
     <div v-if="!headed || !collapsed" class="w-body" :class="{ list: !!info?.plugin, empty: (type === 'w.tags' && !tagList.length) || (type === 'w.folders' && !folderList.length) }">
       <template v-if="type === 'w.preview' && many">
-        <div class="stack">
+        <div class="stack" @pointerdown="dragPreview">
           <div v-for="c in stackCards" :key="c.id" class="stack-card" :class="{ back: c.back, explicit: c.explicit }" :style="{ transform: c.pose }">
             <img v-if="c.thumb" :src="c.thumb" class="stack-pic" :class="{ svg: c.svg }" draggable="false" @error="markStackBad(c.thumb)" />
             <div v-else class="stack-ph"><AppIcon :name="c.icon" :size="26" class="faint" /><span v-if="c.ext" class="faint">{{ c.ext }}</span></div>
@@ -379,7 +385,7 @@ const partTip = (p) => (p.status === 'Offline' ? t('inspector.parts.offline', { 
       </template>
       <template v-else-if="type === 'w.preview'">
         <div ref="pvBox" class="pv" :style="{ height: (state.height || 220) + 'px' }">
-          <div class="pv-pic"><ItemPreview :id="a.id" compact /></div>
+          <div class="pv-pic" @pointerdown="dragPreview"><ItemPreview :id="a.id" compact /></div>
           <span class="ext" :style="badgeStyle">{{ a.ext.toUpperCase() }}</span>
         </div>
         <div class="pv-resize" @pointerdown.prevent="resizePreview" />

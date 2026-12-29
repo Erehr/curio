@@ -54,7 +54,7 @@ Each property is also available as a standalone single-row widget in **Edit layo
 
 ## Preview & palette
 
-- **Preview**: Displays the selected asset with its file extension badge in the corner, or a fanned three-card stack for multiple selected assets. Drag the thin handle beneath the preview to resize its height between `80 px` and `800 px` (saved per layout).
+- **Preview**: Displays the selected asset with its file extension badge in the corner, or a fanned three-card stack for multiple selected assets. Drag the preview to a folder, tag or another program as from the grid, also while the viewer is open. Drag the thin handle beneath it to resize its height between `80 px` and `800 px` (saved per layout).
     - Animated GIF, WebP and APNG files show their static first-frame thumbnail with no hover playback, so hovering the Inspector does not disrupt playback in the viewer.
     - Video thumbnails display without a centered play-icon overlay.
     - Assets marked **Explicit** stay unblurred in the Inspector preview.

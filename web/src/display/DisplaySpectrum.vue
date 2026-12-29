@@ -12,8 +12,8 @@ import { isDirectSvg, thumbOf } from '../formats/index.js'
 import { originalUrl } from '../platform/fileUrls.js'
 import { call, errorText } from '../platform/ipc.js'
 import { toast } from '../app/notify.js'
-import { beginDrag, cancelDrag } from '../app/dragDrop.js'
-import { acceptItemDrop, groupTarget, itemDropText } from '../app/drops.js'
+import { groupTarget } from '../app/drops.js'
+import { dragItems } from '../app/itemDrag.js'
 import ItemMenu from '../library/ItemMenu.vue'
 import AppMenu from '../shared/AppMenu.vue'
 import AppIcon from '../shared/AppIcon.vue'
@@ -300,7 +300,7 @@ function dbl(e, i, id) {
   if (S.ui.doubleClick === 'app' && S.can.outside) openItem(id, 'open')
   else openViewer(i, id)
 }
-function dragItems(e, i, id) {
+function pressCell(e, i, id) {
   if (e.button !== 0) return
   // Shift+drag starts rubber-band selection over items; a Shift+click without moving still runs selectRange in `click`.
   if (e.shiftKey) {
@@ -308,22 +308,11 @@ function dragItems(e, i, id) {
     rubberBand(e, true)
     return
   }
-  const from = S.scope.kind === 'folder' ? S.scope.id : null
-  const root = S.scope.kind === 'root' || S.scope.kind === 'rootdir' ? S.scope.id : null
-  const trashed = S.scope.kind === 'trash'
-  const uncategorized = S.scope.kind === 'uncategorized'
-  const ids = () => (selSet.value.has(id) ? [...S.selected] : [id])
-  beginDrag(e, { type: 'items', ids: ids(), from, root, trashed }, () => `${ids().length} item(s)`, {
-    count: () => ids().length,
+  dragItems(e, () => (selSet.value.has(id) ? [...S.selected] : [id]), {
     onStart: () => {
       if (!selSet.value.has(id)) selectOnly(id, liveIndex(i, id))
       stopHover()
-      S.drag = true
     },
-    onEnd: () => (S.drag = null),
-    accept: (t) => acceptItemDrop(t, { ids: ids(), from, root, trashed, uncategorized, sidebar: S.sidebar }),
-    describe: (target, mods) => itemDropText(target, ids().length, S.sidebar, { how: mods?.how, from, root, trashed }),
-    onLeaveWindow: S.can.files && (() => call('start_drag', { ids: ids() }).catch((err) => (cancelDrag(), toast(errorText(err), 'error')))),
   })
 }
 function context(e, i, id) {
@@ -631,7 +620,7 @@ onBeforeUnmount(() => {
       </div>
 
       <div v-for="v in visible" :key="v.id" :data-item="v.id" :data-at="v.i" :data-drop="groupTarget(v.item)" class="cell" :class="{ sel: selSet.has(v.id), focus: focusedId === v.id && selSet.size > 1, explicit: v.item?.explicit }" :style="cellStyle(v)"
-           @click="click($event, v.i, v.id)" @dblclick="dbl($event, v.i, v.id)" @pointerdown="dragItems($event, v.i, v.id)" @contextmenu.prevent="context($event, v.i, v.id)" @mouseenter="touch.byTouch() || enter($event, v.item)" @mouseleave="leave(v.item)">
+           @click="click($event, v.i, v.id)" @dblclick="dbl($event, v.i, v.id)" @pointerdown="pressCell($event, v.i, v.id)" @contextmenu.prevent="context($event, v.i, v.id)" @mouseenter="touch.byTouch() || enter($event, v.item)" @mouseleave="leave(v.item)">
         <img v-if="v.item && cellSrc(v.item)" :src="cellSrc(v.item)" :class="{ svg: isDirectSvg(v.item) }" draggable="false" decoding="async" />
         <HoverPlayer v-if="hoverMounted(v.item)" :key="v.id" :item="hoverItem(v.item)" :reveal="hoverPlayable(v.item)" />
       </div>

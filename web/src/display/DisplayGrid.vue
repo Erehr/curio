@@ -26,8 +26,8 @@ import { call, errorText } from '../platform/ipc.js'
 import { originalUrl, textUrl } from '../platform/fileUrls.js'
 import { canReadClipboard } from '../platform/pageFiles.js'
 import { KIND_ICON, isDirectSvg, kindOf, thumbOf } from '../formats/index.js'
-import { beginDrag, cancelDrag } from '../app/dragDrop.js'
-import { acceptItemDrop, groupTarget, itemDropText } from '../app/drops.js'
+import { groupTarget } from '../app/drops.js'
+import { dragItems } from '../app/itemDrag.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppFolderPreview from '../shared/AppFolderPreview.vue'
 import { rem, remPx } from '../shared/rem.js'
@@ -555,25 +555,15 @@ function down(e, i, id) {
     startBand(e, true)
     return
   }
-  const from = S.scope.kind === 'folder' ? S.scope.id : null
-  const root = S.scope.kind === 'root' || S.scope.kind === 'rootdir' ? S.scope.id : null
-  const trashed = S.scope.kind === 'trash'
-  const uncategorized = S.scope.kind === 'uncategorized'
   const pressed = e.currentTarget.querySelector.bind(e.currentTarget)
-  beginDrag(e, { type: 'items', ids: selSet.value.has(id) ? [...S.selected] : [id], from, root, trashed }, () => `${selSet.value.has(id) ? S.selected.length : 1} item(s)`, {
-    count: () => (selSet.value.has(id) ? S.selected.length : 1),
+  dragItems(e, () => (selSet.value.has(id) ? [...S.selected] : [id]), {
     // the picture in every view; a list without its preview column has only the name
     lift: (isList.value ? pressed('.lpic > img') || pressed('.lpic') || pressed('.lmain') : pressed('.img')) || undefined,
     fill: isList.value && !!pressed('.lpic'),
     onStart: () => {
       if (!selSet.value.has(id)) selectOnly(id, i)
       stopHover()
-      S.drag = true
     },
-    onEnd: () => (S.drag = null),
-    accept: (t) => acceptItemDrop(t, { ids: selSet.value.has(id) ? S.selected : [id], from, root, trashed, uncategorized, sidebar: S.sidebar }),
-    describe: (target, mods) => itemDropText(target, selSet.value.has(id) ? S.selected.length : 1, S.sidebar, { how: mods?.how, from, root, trashed }),
-    onLeaveWindow: S.can.files && (() => call('start_drag', { ids: selSet.value.has(id) ? [...S.selected] : [id] }).catch((e) => (cancelDrag(), toast(errorText(e), 'error')))),
   })
 }
 function ctx(e, i, id) {
