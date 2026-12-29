@@ -111,6 +111,7 @@ pub fn probe(src: &Path) -> Result<Probe, String> {
         channels: audio.and_then(|a| a["channels"].as_i64()),
         sample_rate: audio.and_then(|a| a["sample_rate"].as_str()).and_then(|r| r.parse().ok()),
         artist: format_tag(&v, &["artist", "author", "uploader", "album_artist"]),
+        cover: cover_stream(&streams),
         ..Default::default()
     };
     if let Some(vs) = video {
@@ -140,6 +141,13 @@ pub fn probe(src: &Path) -> Result<Probe, String> {
     Ok(p)
 }
 
+/// Matroska names its attachments and may hold other pictures than the cover, whose name begins with "cover"; "cover_land" is a second one.
+fn cover_stream(streams: &[serde_json::Value]) -> Option<i64> {
+    let name = |s: &serde_json::Value| s["tags"]["filename"].as_str().map(str::to_lowercase);
+    let covers = streams.iter().filter(|s| s["disposition"]["attached_pic"].as_i64() == Some(1) && name(s).map_or(true, |n| n.starts_with("cover")));
+    covers.min_by_key(|s| name(s).is_some_and(|n| !n.starts_with("cover."))).and_then(|s| s["index"].as_i64())
+}
+
 fn hhmmss(sec: f64) -> String {
     let ms = (sec.fract() * 1000.0).floor() as u64;
     let s = sec.floor() as u64;
@@ -157,7 +165,18 @@ fn drawn<T>(tmp: &Path, draw: impl FnOnce(&Path) -> Result<T, String>) -> Result
 
 /// A video's frame, no larger than `max`, and what the video is.
 pub fn frame(src: &Path, tmp: &Path, max: u32, moment: Moment) -> Result<(DynamicImage, Probe), String> {
-    drawn(tmp, |out| video_frame(src, out, max, moment))
+    drawn(tmp, |out| video_frame(src, out, max, moment, probe(src).unwrap_or_default()))
+}
+
+/// What stands for a video: the cover its file carries, then `true`, or the frame a player opens with.
+pub fn opening(src: &Path, tmp: &Path, max: u32) -> Result<(DynamicImage, Probe, bool), String> {
+    let pr = probe(src).unwrap_or_default();
+    if let Some(n) = pr.cover {
+        if let Some((img, _)) = drawn(tmp, |out| video_cover(src, out, max, n)).ok().filter(|(img, _)| super::worth_showing(img)) {
+            return Ok((img, pr, true));
+        }
+    }
+    drawn(tmp, |out| video_frame(src, out, max, Moment::Opening, pr)).map(|(img, pr)| (img, pr, false))
 }
 
 /// Any still picture FFmpeg understands (AVIF, JPEG XL, HEIC tiles, PSD, EXR …), no larger than `max`.
@@ -182,9 +201,16 @@ fn drawings(p: &Probe, scale: &str) -> Vec<String> {
     vec![zimg, own, plain]
 }
 
-fn video_frame(src: &Path, out: &Path, max: u32, moment: Moment) -> Result<Probe, String> {
+fn within(max: u32) -> String {
+    format!("scale=w='min({max},iw)':h='min({max},ih)':force_original_aspect_ratio=decrease")
+}
+
+fn video_cover(src: &Path, out: &Path, max: u32, stream: i64) -> Result<(), String> {
+    picture_in(src, out, &["-map", &format!("0:{stream}"), "-vf", &within(max)])
+}
+
+fn video_frame(src: &Path, out: &Path, max: u32, moment: Moment, pr: Probe) -> Result<Probe, String> {
     let ff = ffmpeg().ok_or("ffmpeg is not available")?;
-    let pr = probe(src).unwrap_or_default();
     let dur = pr.duration.unwrap_or(0.0);
     let seek = match moment {
         Moment::Opening => None,
@@ -192,7 +218,7 @@ fn video_frame(src: &Path, out: &Path, max: u32, moment: Moment) -> Result<Probe
         _ if dur > 0.0 && dur < VIDEO_CAPTURE_AT => Some(dur * VIDEO_SHORT_FACTOR),
         _ => Some(VIDEO_CAPTURE_AT),
     };
-    let fits = drawings(&pr, &format!("scale=w='min({max},iw)':h='min({max},ih)':force_original_aspect_ratio=decrease"));
+    let fits = drawings(&pr, &within(max));
     let one = |seek: Option<f64>, fit: &str| -> Result<(), String> {
         let mut args: Vec<String> = vec!["-y".into(), "-v".into(), "error".into()];
         if let Some(s) = seek {
@@ -356,8 +382,13 @@ fn write_mp4(ff: &Path, args: Vec<String>, to: &Path, stop: &AtomicBool) -> Resu
 }
 
 fn audio_cover(src: &Path, out: &Path) -> Result<(), String> {
+    picture_in(src, out, &["-map", "0:v:0"])
+}
+
+fn picture_in(src: &Path, out: &Path, which: &[&str]) -> Result<(), String> {
     let ff = ffmpeg().ok_or("ffmpeg is not available")?;
-    let args: Vec<String> = ["-y", "-v", "error"].iter().map(|s| s.to_string()).chain(input(src)).chain(["-map".into(), "0:v:0".into(), "-frames:v".into(), "1".into(), out.to_string_lossy().to_string()]).collect();
+    let text = |s: &&str| s.to_string();
+    let args: Vec<String> = ["-y", "-v", "error"].iter().map(text).chain(input(src)).chain(which.iter().map(text)).chain(["-frames:v".into(), "1".into(), out.to_string_lossy().to_string()]).collect();
     let r = process::run(&ff.to_string_lossy(), &args, None, Duration::from_secs(20))?;
     if r.status == Some(0) && out.exists() {
         Ok(())

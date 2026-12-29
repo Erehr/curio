@@ -341,6 +341,7 @@ fn renew(db: &Db, ctx: &Ctx, uid: &str, ver: i64) {
     thumbs::remove_old(&ctx.paths.thumbs, uid, ver);
 }
 
+/// Not a video with a cover, which showed a frame when this was made.
 fn redraw(db: &Db, ctx: &Ctx, uid: &str, ver: i64, dest: &Path) -> bool {
     let sql = "SELECT a.id, r.path, a.rel_path, a.ext, a.kind FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.uid = uid_bytes(?) AND a.thumb_ver = ? AND a.thumb_state = 1 AND a.settled_ver IS a.thumb_ver AND a.status = 0";
     let row = db.conn.query_row(sql, rusqlite::params![uid, ver], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, String>(4)?)));
@@ -359,7 +360,7 @@ fn redraw(db: &Db, ctx: &Ctx, uid: &str, ver: i64, dest: &Path) -> bool {
     let (root, rel, ext, kind) = cover.map_or((root, rel, ext, kind), |c| (c.root, c.rel, c.ext, c.kind));
     let src = filesystem::db_to_abs(&root, &rel);
     let _ = std::fs::create_dir_all(&ctx.paths.tmp);
-    src.is_file() && thumbs::generate_with(&src, &ext, AssetKind::parse(&kind), dest, &handlers, &ctx.paths.tmp, None).is_ok_and(|r| r.has_thumb)
+    src.is_file() && thumbs::generate_with(&src, &ext, AssetKind::parse(&kind), dest, &handlers, &ctx.paths.tmp, None).is_ok_and(|r| r.has_thumb && !r.cover)
 }
 
 /// What a thumbnail turns out to be that an earlier version wrote, or that came without a word about it.

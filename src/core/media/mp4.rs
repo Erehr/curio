@@ -38,6 +38,17 @@ pub(crate) fn keyframes(path: &Path) -> Option<Vec<f64>> {
     }).collect()
 }
 
+/// The first cover among the tags of an MP4, a JPEG or PNG.
+#[cfg(target_os = "android")]
+pub(crate) fn cover(path: &Path) -> Option<Vec<u8>> {
+    let mut f = File::open(path).ok()?;
+    let file_len = f.metadata().ok()?.len();
+    let moov = read_moov(&mut f, file_len)?;
+    // a version comes before what is in `meta`, a type and a language before the picture
+    let tags = find_box(find_box(find_box(&moov, b"udta")?, b"meta")?.get(4..)?, b"ilst")?;
+    find_box(find_box(tags, b"covr")?, b"data")?.get(8..).map(<[u8]>::to_vec)
+}
+
 /// The kind and size of the box at the start, once all of it is there.
 pub(crate) fn whole_box(b: &[u8]) -> Option<([u8; 4], usize)> {
     let kind = b.get(4..8)?.try_into().ok()?;

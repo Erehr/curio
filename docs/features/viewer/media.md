@@ -15,7 +15,7 @@ Open a video or audio asset in the main stage or a separate window. Click the vi
 - **Fullscreen**: Click the fullscreen button, double-click the video or press ++f11++. In fullscreen video, the transport bar shows when the pointer moves within 110 px of the bottom edge or a finger taps the video. The bar and the pointer hide after 2.5 seconds without movement.
 - **Orientation and frame actions**: Rotate videos in 90° steps (++r++) and mirror horizontally (++h++) on screen without changing the file. Right-clicking a video offers **Set frame as thumbnail**, **Copy this frame** (++alt+c++), **Save frame as image** (++alt+s++, hidden on read-only locations) and **Load subtitles**.
 
-A video's thumbnail is its first frame, so it passes into the playing video without a jump. A video that starts with a blank frame, such as a fade from black, gets a frame from a moment later. Chosen thumbnails and the covers of downloaded videos stay as they are.
+A video's thumbnail is the cover embedded in the file, as in many MP4 and MKV files (MP4 only on Android). Other videos show their first frame, which passes into the playing video without a jump. A video that starts with a blank frame, such as a fade from black, gets a frame from a moment later. Chosen thumbnails and the covers of downloaded videos stay as they are. Videos already in the library keep their thumbnail until **Refresh thumbnail**.
 
 ## Behavior
 

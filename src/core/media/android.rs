@@ -206,6 +206,15 @@ pub(crate) fn frame(src: &Path, _: &Path, max: u32, moment: Moment) -> Result<(D
     ask(json!({"what": "frame", "file": src.to_string_lossy(), "max": max, "at": at, "now": matches!(moment, Moment::At(_))}), |said, answer| Ok((answer.picture()?, probed(said))))
 }
 
+/// What stands for a video: the cover an MP4 carries, then `true`, or the frame a player opens with.
+pub(crate) fn opening(src: &Path, tmp: &Path, max: u32) -> Result<(DynamicImage, Probe, bool), String> {
+    let cover = super::mp4::cover(src).and_then(|bytes| image::load_from_memory(&bytes).ok()).filter(super::worth_showing);
+    if let Some(img) = cover {
+        return Ok((img, probe(src)?, true));
+    }
+    frame(src, tmp, max, Moment::Opening).map(|(img, p)| (img, p, false))
+}
+
 /// A picture Android reads, as HEIC and AVIF, no larger than `max`.
 pub(crate) fn picture(src: &Path, _: &Path, max: u32) -> Result<DynamicImage, String> {
     ask(json!({"what": "picture", "file": src.to_string_lossy(), "max": max}), |_, answer| answer.picture())

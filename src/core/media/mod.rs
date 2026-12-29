@@ -1,7 +1,8 @@
 //! What every build needs about video and sound: which files they are, the thumbnail rules, saved
 //! frames, subtitles and page captures. FFmpeg reads the media (`ffmpeg.rs`): the one that comes with Curio, or one of the person's own. On a phone Android's decoders do (`android.rs`).
 //! Video thumbnails:
-//! * frame captured at 1.5 s, or a quarter of the way in when the clip is shorter than that
+//! * the cover the file carries, or its first frame
+//! * where that frame is blank, the one at 1.5 s, or a quarter of the way in when the clip is shorter than that
 //! * at most 512 px wide
 
 #[cfg(target_os = "android")]
@@ -12,7 +13,7 @@ pub(crate) mod mp4;
 pub mod player;
 pub mod sound;
 
-/// What reads the files here. Both offer `probe`, `frame`, `picture`, `gray_frames` and `sound`.
+/// What reads the files here. Both offer `probe`, `frame`, `opening`, `picture`, `gray_frames` and `sound`.
 #[cfg(target_os = "android")]
 pub(crate) use android as reader;
 #[cfg(not(target_os = "android"))]
@@ -58,6 +59,14 @@ pub struct Probe {
     pub channels: Option<i64>,
     pub sample_rate: Option<i64>,
     pub artist: Option<String>,
+    /// Which of the file's streams is its cover.
+    #[serde(skip)]
+    pub cover: Option<i64>,
+}
+
+/// Whether a cover is better than the frame it would stand in for, unlike a blank one or the tiny ones some cameras add.
+fn worth_showing(cover: &image::DynamicImage) -> bool {
+    cover.width().max(cover.height()) >= crate::core::consts::THUMBNAIL_SHORT_SIDE && !crate::core::duplicates::fingerprints::Frame::of(cover).flat
 }
 
 /// Which of a video's frames is asked for.

@@ -65,6 +65,8 @@ pub struct ThumbResult {
     pub icc: Option<Vec<u8>>,
     /// videos: it is the frame the player opens with
     pub opening: bool,
+    /// videos: it is the cover the file carries
+    pub cover: bool,
 }
 
 /// The name an item's cached files go by. Uids are short ASCII codes, but they come from the library file, so anything else (a path, a separator) is replaced by its hash.

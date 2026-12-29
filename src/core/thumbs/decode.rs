@@ -79,15 +79,15 @@ pub(crate) fn decode_full(
         if media::engine() == media::Engine::Off {
             return Err(media::NEEDS_FFMPEG.into());
         }
-        // the first frame, which the player then opens with, unless there is nothing to see on it
-        let first = media::reader::frame(src, tmp_dir, max, media::Moment::Opening).map(|(img, p)| (!Frame::of(&img).flat, img, p));
+        // the file's cover, or the first frame, which the player then opens with, unless there is nothing to see on it
+        let first = media::reader::opening(src, tmp_dir, max).map(|(img, p, cover)| (!cover && !Frame::of(&img).flat, cover, img, p));
         let drawn = match first {
-            Ok((true, ..)) => first,
+            Ok((true, ..) | (_, true, ..)) => first,
             Err(why) if process::timed_out(&why) => Err(why),
-            first => media::reader::frame(src, tmp_dir, max, media::Moment::Later).map(|(img, p)| (false, img, p)).or(first),
+            first => media::reader::frame(src, tmp_dir, max, media::Moment::Later).map(|(img, p)| (false, false, img, p)).or(first),
         };
         let why = match drawn {
-            Ok((opening, img, p)) => return Ok((img, ThumbResult { dims: p.width.zip(p.height), duration: p.duration, opening, ..Default::default() })),
+            Ok((opening, cover, img, p)) => return Ok((img, ThumbResult { dims: p.width.zip(p.height), duration: p.duration, opening, cover, ..Default::default() })),
             Err(why) => why,
         };
         if let Ok(img) = crate::core::thumbs::shell::thumbnail(src, crate::core::thumbs::shell::NATIVE_THUMB_DEFAULT) {
