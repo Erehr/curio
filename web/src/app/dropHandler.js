@@ -42,6 +42,7 @@ function handleDrop(target, payload, el, zone, mods) {
       if (movesIn(S.sidebar, payload.root)) edit.moveIn(ids, null)
       else edit.folder('clear', { ids })
     } else if (kind === 'tag') edit.addTags(ids, [S.sidebar.tags.find((t) => t.id === id)?.name].filter(Boolean))
+    else if (kind === 'group') edit.group(id, ids).catch(() => {})
     else if (kind === 'trash') edit.trash(ids, true)
   } else if (payload.type === 'folder') {
     if (loc) {

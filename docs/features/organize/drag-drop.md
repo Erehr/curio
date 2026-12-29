@@ -32,6 +32,8 @@ Dragging assets **inside** Curio onto a library folder (sidebar, Pinned or subfo
 | **All**, **Favorites**, **Tag**, **Smart folder** or a location | Creates a hard link (or copy across drives) in the target folder's directory; location original stays untouched | **Links** the asset into the target folder while keeping existing memberships |
 | **Trash** | Moves file out of `files/.trash/` into `<folder>/` | **Restores** assets into that target folder only |
 
+Assets dropped onto a [group made by hand](grouped-files.md#add-to-a-group) join it.
+
 A grouped file dragged from the Inspector's **Files** onto a folder or a **Full** location is always copied there with the metadata it had of its own, and the original stays in its group.
 
 In a [browser on another device](../libraries/sharing.md) dragging never moves files of a location, and locations take no drops.

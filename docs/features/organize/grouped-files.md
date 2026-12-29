@@ -10,6 +10,15 @@ Select two or more assets in the grid, right-click the one to use as primary and
 - The primary asset takes on the combined tags, folders, notes, ratings and custom fields that it lacked. Each member keeps its original file on disk and remembers its prior metadata so splitting later restores it.
 - Grouped assets show a stack badge in the grid and list all members in the Inspector **Files** widget.
 
+### Add to a group
+
+- Drag assets onto a group made by hand in the grid, list or Spectrum. The group is outlined while it can take them.
+- Or select the group together with other assets, right-click any of them and choose **Add to group**.
+
+Adding one group made by hand to another merges them. The group dropped on or right-clicked keeps its main file. Files from different locations can't share a group, and groups made by a rule don't take dropped assets.
+
+**Undo** in the notice takes the files out again. Tags, folders and notes the group took over from them stay.
+
 ### Change the main file
 
 **Set as main** beside a manually grouped member in the **Files** widget makes it the file the asset is shown with, such as an edited version of a photo. It takes over the tags, folders, rating, notes and custom fields, and the former main file becomes a member. No file is changed or renamed.

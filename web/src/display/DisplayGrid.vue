@@ -27,7 +27,7 @@ import { originalUrl, textUrl } from '../platform/fileUrls.js'
 import { canReadClipboard } from '../platform/pageFiles.js'
 import { KIND_ICON, isDirectSvg, kindOf, thumbOf } from '../formats/index.js'
 import { beginDrag, cancelDrag } from '../app/dragDrop.js'
-import { acceptItemDrop, itemDropText } from '../app/drops.js'
+import { acceptItemDrop, groupTarget, itemDropText } from '../app/drops.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppFolderPreview from '../shared/AppFolderPreview.vue'
 import { rem, remPx } from '../shared/rem.js'
@@ -571,7 +571,7 @@ function down(e, i, id) {
       S.drag = true
     },
     onEnd: () => (S.drag = null),
-    accept: (t) => acceptItemDrop(t, { from, root, trashed, uncategorized, sidebar: S.sidebar }),
+    accept: (t) => acceptItemDrop(t, { ids: selSet.value.has(id) ? S.selected : [id], from, root, trashed, uncategorized, sidebar: S.sidebar }),
     describe: (target, mods) => itemDropText(target, selSet.value.has(id) ? S.selected.length : 1, S.sidebar, { how: mods?.how, from, root, trashed }),
     onLeaveWindow: S.can.files && (() => call('start_drag', { ids: selSet.value.has(id) ? [...S.selected] : [id] }).catch((e) => (cancelDrag(), toast(errorText(e), 'error')))),
   })
@@ -910,7 +910,7 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
           />
 
           <template v-if="isList">
-            <div v-for="v in visible" :key="S.results.groups ? `${v.i}:${v.id}` : v.id" :data-item="v.id" :data-at="v.i" class="lrow" :class="{ sel: selSet.has(v.id), odd: v.odd }" :style="cellStyle(v.i)"
+            <div v-for="v in visible" :key="S.results.groups ? `${v.i}:${v.id}` : v.id" :data-item="v.id" :data-at="v.i" :data-drop="groupTarget(v.item)" class="lrow" :class="{ sel: selSet.has(v.id), odd: v.odd }" :style="cellStyle(v.i)"
                  @click="click($event, v.i, v.id)" @dblclick="dbl($event, v.i, v.id)" @pointerdown="down($event, v.i, v.id)" @contextmenu.prevent="ctx($event, v.i, v.id)">
               <template v-if="v.item">
                 <template v-for="c in columns" :key="c.id">
@@ -937,7 +937,7 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
             </div>
           </template>
           <template v-else>
-            <div v-for="v in visible" :key="S.results.groups ? `${v.i}:${v.id}` : v.id" :data-item="v.id" :data-at="v.i" class="cell" :class="{ sel: selSet.has(v.id), focus: S.focus === v.i && selSet.size > 1 }" :style="cellStyle(v.i)"
+            <div v-for="v in visible" :key="S.results.groups ? `${v.i}:${v.id}` : v.id" :data-item="v.id" :data-at="v.i" :data-drop="groupTarget(v.item)" class="cell" :class="{ sel: selSet.has(v.id), focus: S.focus === v.i && selSet.size > 1 }" :style="cellStyle(v.i)"
                  @click="click($event, v.i, v.id)" @dblclick="dbl($event, v.i, v.id)" @pointerdown="down($event, v.i, v.id)" @contextmenu.prevent="ctx($event, v.i, v.id)" @mouseenter="enter($event, v.item)" @mouseleave="leave(v.item)">
               <div class="img" :class="{ explicit: v.item?.explicit }" :style="{ height: `calc(100% - ${layoutRef.below?.[v.i] ?? caption}px)` }">
                 <template v-if="v.item">
@@ -1008,7 +1008,7 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
 .pixelated img { image-rendering: pixelated; }
 .bg-dark .cell .img { background: #111214; }
 .bg-light .cell .img { background: #e8e9eb; }
-.cell.sel .img { outline: 2px solid var(--selection-border); outline-offset: 2px; }
+.cell.sel .img, .cell.drop-hover .img { outline: 2px solid var(--selection-border); outline-offset: 2px; }
 .cell.focus .img { outline-width: 3px; }
 .cell:hover:not(.sel) .img { outline: 1px solid var(--input-border); outline-offset: 2px; }
 .snip { position: absolute; inset: 0; margin: 0; padding: calc(1.82rem * var(--g)) calc(0.7rem * var(--g)) calc(0.56rem * var(--g)); overflow: hidden; font-family: var(--mono-font); font-size: 0.68rem; line-height: 1.45; color: var(--text-muted); white-space: pre-wrap; word-break: break-word; background: var(--surface); text-align: left; }

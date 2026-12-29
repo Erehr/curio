@@ -82,6 +82,23 @@ export const edit = {
     }
     toast(deleted ? t('library.trashed', { count: ids.length }) : t('library.restored', { count: ids.length }), 'info', undefined, here() ? undo : null, deleted ? 'deleteItem' : 'other')
   },
+  /** Groups the items into `item`. Undoing gives each back its own files; what the group took over from them it keeps. */
+  group: async (item, ids) => {
+    const members = ids.filter((id) => id !== item)
+    if (!members.length) return
+    const here = sameLibrary()
+    const [main] = await call('item_summaries', { ids: [item] })
+    const grouped = (await call('item_summaries', { ids: members })).filter((x) => x.parts)
+    const files = new Map()
+    for (const { id } of grouped) files.set(id, (await call('asset_detail', { id })).parts.map((p) => p.id))
+    if (!here()) return
+    await run('item.group', { id: item, members })
+    const undo = async () => {
+      for (const id of members) await run('item.detach', { id, files: files.get(id) || [], undo: true })
+      requestSearch()
+    }
+    toast(main?.by_hand ? t('library.group.added', { count: members.length, name: main.title }) : t('library.menu.grouped'), 'info', undefined, here() ? undo : null)
+  },
   purge: (ids) => {
     if (!ids.length) return
     S.dialogs.confirm = {

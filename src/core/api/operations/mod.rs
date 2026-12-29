@@ -343,7 +343,7 @@ pub(super) fn all() -> Vec<Op> {
         op("item.addToFolders", MetadataWrite, Wr, "Add items to folders", item_add_to_folders).returns("Done"),
         op("item.removeFromFolders", MetadataWrite, Wr, "Take items out of folders; they stay in the library", item_remove_from_folders).returns("Done"),
         op("item.moveToFolder", MetadataWrite, Wr, "Put items in a folder and take them out of another, or out of every other folder", item_move_to_folder).returns("Done"),
-        op("item.group", MetadataWrite, Wr, "Group files into one item: `members` become files of `id`, which takes their tags, folders and notes; splitting gives them back", item_group).returns("Done"),
+        op("item.group", MetadataWrite, Wr, "Group files into one item: `members` become files of `id`, which takes their tags, folders and notes; splitting gives them back. Files grouped by hand into a member come along", item_group).returns("Done"),
         op("item.setMain", MetadataWrite, Wr, "Make a file grouped by hand the main one of its group: it becomes the item, with its tags, folders, rating and notes, and the main file so far one of its files", item_set_main).returns("Done"),
         op("item.split", MetadataWrite, Wr, "Split items into their files, each an item again with what it had; rules don't group them again", item_split).returns("{ ids: string[] }"),
         op("item.detach", MetadataWrite, Wr, "Take one file out of the item it is grouped into, an item again", item_detach).returns("Done"),

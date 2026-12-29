@@ -37,9 +37,13 @@ function locationTargetName(sidebar, loc) {
   return sidebar?.roots?.find((r) => r.id === loc.root)?.label || t('app.drops.theFolder')
 }
 
-/** Whether an item drag accepts the target `kind:id` (or named target like `all`, `uncategorized`, `trash`). */
-export function acceptItemDrop(target, { from = null, root = null, trashed = false, uncategorized = false, sidebar = null } = {}) {
+/** The drop target of an item's card: a group made by hand takes more files, while a file a rule grouped belongs to its main file. */
+export const groupTarget = (it) => (it?.by_hand && it.status === 'Ok' ? `group:${it.id}` : undefined)
+
+/** Whether an item drag accepts the target `kind:id` (or named target like `all`, `uncategorized`, `trash`). `ids` are the items dragged. */
+export function acceptItemDrop(target, { ids = [], from = null, root = null, trashed = false, uncategorized = false, sidebar = null } = {}) {
   if (!target) return false
+  if (target.startsWith('group:')) return !trashed && ids.length > 0 && !ids.includes(Number(target.slice(6)))
   if (target.startsWith('folder:') || target.startsWith('tag:') || target.startsWith('frame:')) return true
   if (target === 'trash') return !trashed
   if (target === 'all') return from != null || trashed || movesIn(sidebar, root)
@@ -83,6 +87,8 @@ export function itemDropText(target, n, sidebar, { how = '', from = null, root =
       const name = sidebar?.tags?.find((t) => t.id === id)?.name
       return t('app.drops.tag', { count: n, name: name || '' }).trim()
     }
+    case 'group':
+      return t('app.drops.group', { count: n })
     case 'trash':
       return t('app.drops.trash', { count: n })
     case 'frame':

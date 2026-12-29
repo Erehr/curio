@@ -12,7 +12,7 @@ Operations for manually grouping multiple files into one item, choosing its main
   <span class="curio-badge">MCP: item_group</span>
 </div>
 
-Collapse `members` into the primary item `id`. The primary item absorbs members' tags, folders and notes while preserving each member's original metadata for restoration if split later.
+Collapse `members` into the primary item `id`. The primary item absorbs members' tags, folders and notes while preserving each member's original metadata for restoration if split later. A member that is itself a group made by hand is merged: its files become files of `id` too.
 
 **Parameters**
 
@@ -54,7 +54,7 @@ Collapse `members` into the primary item `id`. The primary item absorbs members'
 { "success": true }
 ```
 
-**Events and errors** Emits [`items.changed`](../events/items.md#items-changed) for the primary item and [`items.removed`](../events/items.md#items-removed) (`purged: false`) for the grouped members. Returns `400 bad_request` for invalid roles, `404 not_found` if any ID is missing or `422 failed` if the files cannot be grouped (such as self-grouping or items in different locations).
+**Events and errors** Emits [`items.changed`](../events/items.md#items-changed) for the primary item and [`items.removed`](../events/items.md#items-removed) (`purged: false`) for the grouped members. Returns `400 bad_request` for invalid roles, `404 not_found` if any ID is missing or `422 failed` if the files cannot be grouped (such as self-grouping, items in different locations or a member with files grouped by a rule).
 
 ---
 
@@ -183,6 +183,8 @@ Detach a single member file from its parent grouped item, turning that member ba
 | Parameter | Type | Description |
 |---|---|---|
 | `id` *(required)* | `string \| number` | Member item UUID (from `ItemWithFields.parts[].id`). |
+| `files` | `(string \| number)[]` | Other members of the same item, grouped by hand, that leave with it and become its files. |
+| `undo` | `boolean` | Take a grouping back: the file is only in the folders it had before, and it isn't marked `solo`. Default: `false`. |
 | `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).

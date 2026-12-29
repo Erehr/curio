@@ -13,7 +13,7 @@ import { originalUrl } from '../platform/fileUrls.js'
 import { call, errorText } from '../platform/ipc.js'
 import { toast } from '../app/notify.js'
 import { beginDrag, cancelDrag } from '../app/dragDrop.js'
-import { acceptItemDrop, itemDropText } from '../app/drops.js'
+import { acceptItemDrop, groupTarget, itemDropText } from '../app/drops.js'
 import ItemMenu from '../library/ItemMenu.vue'
 import AppMenu from '../shared/AppMenu.vue'
 import AppIcon from '../shared/AppIcon.vue'
@@ -321,7 +321,7 @@ function dragItems(e, i, id) {
       S.drag = true
     },
     onEnd: () => (S.drag = null),
-    accept: (t) => acceptItemDrop(t, { from, root, trashed, uncategorized, sidebar: S.sidebar }),
+    accept: (t) => acceptItemDrop(t, { ids: ids(), from, root, trashed, uncategorized, sidebar: S.sidebar }),
     describe: (target, mods) => itemDropText(target, ids().length, S.sidebar, { how: mods?.how, from, root, trashed }),
     onLeaveWindow: S.can.files && (() => call('start_drag', { ids: ids() }).catch((err) => (cancelDrag(), toast(errorText(err), 'error')))),
   })
@@ -630,7 +630,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div v-for="v in visible" :key="v.id" :data-item="v.id" :data-at="v.i" class="cell" :class="{ sel: selSet.has(v.id), focus: focusedId === v.id && selSet.size > 1, explicit: v.item?.explicit }" :style="cellStyle(v)"
+      <div v-for="v in visible" :key="v.id" :data-item="v.id" :data-at="v.i" :data-drop="groupTarget(v.item)" class="cell" :class="{ sel: selSet.has(v.id), focus: focusedId === v.id && selSet.size > 1, explicit: v.item?.explicit }" :style="cellStyle(v)"
            @click="click($event, v.i, v.id)" @dblclick="dbl($event, v.i, v.id)" @pointerdown="dragItems($event, v.i, v.id)" @contextmenu.prevent="context($event, v.i, v.id)" @mouseenter="touch.byTouch() || enter($event, v.item)" @mouseleave="leave(v.item)">
         <img v-if="v.item && cellSrc(v.item)" :src="cellSrc(v.item)" :class="{ svg: isDirectSvg(v.item) }" draggable="false" decoding="async" />
         <HoverPlayer v-if="hoverMounted(v.item)" :key="v.id" :item="hoverItem(v.item)" :reveal="hoverPlayable(v.item)" />
@@ -669,9 +669,9 @@ onBeforeUnmount(() => {
 .cell.explicit { overflow: hidden; }
 .cell.explicit > img, .cell.explicit :deep(video) { filter: blur(10px); transform: scale(1.06); }
 .cell :deep(.hover-player) { border-radius: inherit; }
-.cell.sel { outline: 2px solid var(--selection-border); outline-offset: 2px; overflow: visible; }
-.cell.explicit.sel { overflow: hidden; }
-.cell.sel img { border-radius: inherit; }
+.cell.sel, .cell.drop-hover { outline: 2px solid var(--selection-border); outline-offset: 2px; overflow: visible; }
+.cell.explicit:is(.sel, .drop-hover) { overflow: hidden; }
+.cell:is(.sel, .drop-hover) img { border-radius: inherit; }
 .cell.focus { outline-width: 3px; }
 .cell:hover:not(.sel) { outline: 1px solid var(--input-border); outline-offset: 2px; }
 .gray img { filter: grayscale(1); }

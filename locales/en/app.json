@@ -37,6 +37,7 @@
       "clearFolders": "Remove {count} item from all folders | Remove {count} items from all folders",
       "tag": "Tag {count} item {name} | Tag {count} items {name}",
       "trash": "Move {count} item to the Trash | Move {count} items to the Trash",
+      "group": "Add to group | Add {count} assets to group",
       "plugin": "Send {count} item to the plugin | Send {count} items to the plugin",
       "openLibrary": "Open this library",
       "copyInto": "Copy into {name}",
@@ -2489,6 +2490,9 @@
       "trashOk": "Empty the trash",
       "ok": "Delete permanently"
     },
+    "group": {
+      "added": "{count} asset added to \"{name}\". | {count} assets added to \"{name}\"."
+    },
     "folders": {
       "added": "{count} item added to \"{name}\". | {count} items added to \"{name}\".",
       "takenOut": "{count} item taken out of \"{name}\". | {count} items taken out of \"{name}\".",
@@ -2658,6 +2662,7 @@
         "removeTags": "Remove all tags",
         "duplicate": "Duplicate",
         "group": "Group as one item",
+        "addToGroup": "Add to group",
         "split": "Split",
         "allowGrouping": "Allow grouping",
         "backdrop": "Backdrop",

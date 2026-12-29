@@ -46,7 +46,7 @@ pub(super) fn item_group(c: &Ctx, p: GroupParams) -> ApiResult {
         for m in &members {
             db.group(item, *m, &role, "user", db.suffix_after(item, *m)?.as_deref(), false)?;
         }
-        Ok(Changed::items(&[item]).and(Changed::removed(&members, false)))
+        Ok(Changed::items(&db.with_members(&[item])?).and(Changed::removed(&members, false)))
     })
 }
 
@@ -78,7 +78,7 @@ pub(super) fn item_forget_file(c: &Ctx, p: OneItem) -> ApiResult {
         return Err(bad("Only a file grouped into an item that is missing or offline can be forgotten"));
     }
     write(c, move |db| {
-        let item = db.detach(id)?;
+        let item = db.detach(id, &[], false)?;
         Ok(edits::trash(db, &[id], true)?.and(Changed::items(&[item])))
     })?;
     with_library(c.host, |lib| {
@@ -158,10 +158,23 @@ pub(super) fn library_grouping_split(c: &Ctx, p: GroupingSplit) -> ApiResult {
     Ok(n.map_or_else(|| json!({"queued": true}), |n| json!({"count": n})))
 }
 
-pub(super) fn item_detach(c: &Ctx, p: OneItem) -> ApiResult {
+#[derive(Deserialize, JsonSchema)]
+pub(super) struct DetachParams {
+    /// The grouped file.
+    id: ItemRef,
+    /// Other files of the same item, grouped by hand, that leave with it and become its files.
+    #[serde(default)]
+    files: Vec<ItemRef>,
+    /// Takes a grouping back: the file is only in the folders it had before, and rules may group it again.
+    #[serde(default)]
+    undo: bool,
+}
+
+pub(super) fn item_detach(c: &Ctx, p: DetachParams) -> ApiResult {
     let id = one_id(c, &p.id)?;
+    let files = ids_of(c, &p.files)?;
     write(c, move |db| {
-        let item = db.detach(id)?;
-        Ok(Changed::items(&[item]).and(Changed::added(&[id], "split")))
+        let item = db.detach(id, &files, p.undo)?;
+        Ok(Changed::items(&db.with_members(&[item, id])?).and(Changed::added(&[id], "split")))
     })
 }

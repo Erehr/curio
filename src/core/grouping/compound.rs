@@ -138,12 +138,12 @@ fn refusal(db: &Db, item: AssetId, member: AssetId, rule: &str) -> DbResult<Opti
     if item == member {
         return Ok(Some("a file can't be grouped into itself".into()));
     }
-    let row = |id: AssetId| -> DbResult<Option<(i64, Option<i64>, bool, bool, i64, bool)>> {
+    let row = |id: AssetId| -> DbResult<Option<(i64, Option<i64>, bool, bool, i64, bool, bool)>> {
         db.conn
             .query_row(
-                "SELECT a.root_id, a.part_of, a.solo, a.deleted = 1 OR EXISTS (SELECT 1 FROM trashed_entries t WHERE t.asset_id = a.id), a.status, EXISTS (SELECT 1 FROM assets m WHERE m.part_of = a.id) FROM assets a WHERE a.id = ?",
+                "SELECT a.root_id, a.part_of, a.solo, a.deleted = 1 OR EXISTS (SELECT 1 FROM trashed_entries t WHERE t.asset_id = a.id), a.status, EXISTS (SELECT 1 FROM assets m WHERE m.part_of = a.id), EXISTS (SELECT 1 FROM assets m WHERE m.part_of = a.id AND m.part_rule IS NOT 'user') FROM assets a WHERE a.id = ?",
                 [id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)),
             )
             .optional()
             .map_err(e)
@@ -151,7 +151,7 @@ fn refusal(db: &Db, item: AssetId, member: AssetId, rule: &str) -> DbResult<Opti
     let (Some(i), Some(m)) = (row(item)?, row(member)?) else { return Ok(Some("no such item".into())) };
     Ok(if (i.2 || m.2) && rule != "user" {
         Some("it was split off by hand".into())
-    } else if m.5 {
+    } else if m.6 || (m.5 && rule != "user") {
         Some("it has files of its own grouped into it".into())
     } else if m.1.is_some() {
         Some("it already belongs to an item".into())
@@ -169,7 +169,7 @@ fn refusal(db: &Db, item: AssetId, member: AssetId, rule: &str) -> DbResult<Opti
 }
 
 impl Db {
-    /// Group `member` into `item`, in one transaction: the member's tags, folders, rating, notes, address and the values no reader fills go to the item where it has none, and are kept on the member for a split.
+    /// Group `member` into `item`, in one transaction: the member's tags, folders, rating, notes, address and the values no reader fills go to the item where it has none, and are kept on the member for a split. Files grouped into the member by hand come along.
     pub fn group(&self, item: AssetId, member: AssetId, role: &str, rule: &str, suffix: Option<&str>, cover: bool) -> DbResult<()> {
         if let Some(why) = refusal(self, item, member, rule)? {
             return Err(format!("Can't group these files: {why}"));
@@ -195,12 +195,21 @@ impl Db {
                     db.conn.execute("INSERT OR IGNORE INTO field_overrides(asset_id, field_id) VALUES(?, ?)", params![item, f]).map_err(e)?;
                 }
             }
+            for m in db.members_of(member)? {
+                db.pass_on(m.id, item)?;
+            }
             db.make_member(member, item, role, rule, suffix, &saved, cover)?;
             let thumb = if cover { ", thumb_state = CASE WHEN thumb_state = 0 THEN 0 ELSE 3 END, thumb_ver = thumb_ver + 1" } else { "" };
             db.conn.execute(&format!("UPDATE assets SET meta_state = 0{thumb} WHERE id = ?"), [item]).map_err(e)?;
             db.refresh_fts(&[item])?;
-            db.mark_store_dirty(&[item, member])
+            db.mark_store_dirty(&db.with_members(&[item])?)
         })
+    }
+
+    /// A grouped file goes to another item with what it gets back when split off.
+    fn pass_on(&self, member: AssetId, item: AssetId) -> DbResult<()> {
+        self.conn.execute("UPDATE assets SET part_of = ?2, part_suffix = ?3 WHERE id = ?1", params![member, item, self.suffix_after(item, member)?]).map_err(e)?;
+        Ok(())
     }
 
     /// Turn an item into a file of another, with what it had kept on it.
@@ -288,7 +297,7 @@ impl Db {
                 }
             }
             for m in members.iter().filter(|m| m.id != member) {
-                db.conn.execute("UPDATE assets SET part_of = ?2, part_suffix = ?3 WHERE id = ?1", params![m.id, member, db.suffix_after(member, m.id)?]).map_err(e)?;
+                db.pass_on(m.id, member)?;
             }
             db.make_member(item, member, role.as_deref().unwrap_or("part"), "user", db.suffix_after(member, item)?.as_deref(), &saved, false)?;
             db.refresh_fts(&[member])?;
@@ -384,11 +393,11 @@ impl Db {
             let rows = st.query_map(params, |r| r.get(0)).map_err(e)?;
             rows.filter_map(|r| r.ok()).collect()
         };
-        members.into_iter().try_for_each(|m| self.release(m, false))
+        members.into_iter().try_for_each(|m| self.release(m, false, true))
     }
 
-    /// Give a member back what it had as an item, and the folders its item is in now, so its files stay where they are. `solo`: split off by hand, so rules never group it again.
-    pub(crate) fn release(&self, member: AssetId, solo: bool) -> DbResult<()> {
+    /// Give a member back what it had as an item, and with `stays` the folders its item is in now, so its files stay where they are. `solo`: split off by hand, so rules never group it again.
+    pub(crate) fn release(&self, member: AssetId, solo: bool, stays: bool) -> DbResult<()> {
         let (item, json): (Option<AssetId>, Option<String>) = self.conn.query_row("SELECT part_of, part_saved FROM assets WHERE id = ?", [member], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?;
         let saved: Saved = json.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
         let folders = refs_now(self, "folders", &saved.folder_uids, saved.folders.iter().map(|f| f.0).chain(saved.trashed.iter().map(|t| t.0)))?;
@@ -398,7 +407,7 @@ impl Db {
         for (f, pos) in saved.folders.iter().filter_map(|(f, pos)| Some((folders.get(f)?, pos))) {
             self.conn.execute("INSERT OR IGNORE INTO asset_folders(folder_id, asset_id, position) VALUES(?, ?, ?)", params![f, member, pos]).map_err(e)?;
         }
-        if let Some(item) = item {
+        if let Some(item) = item.filter(|_| stays) {
             self.conn.execute("INSERT OR IGNORE INTO asset_folders(folder_id, asset_id, position) SELECT folder_id, ?2, position FROM asset_folders WHERE asset_id = ?1", params![item, member]).map_err(e)?;
             self.conn.execute("INSERT OR IGNORE INTO trashed_entries(asset_id, folder_id, position, trashed_at) SELECT ?2, folder_id, position, trashed_at FROM trashed_entries WHERE asset_id = ?1", params![item, member]).map_err(e)?;
         }
@@ -508,7 +517,7 @@ impl Db {
         atomic(self, |db| {
             let members: Vec<AssetId> = db.members_of(item)?.into_iter().map(|p| p.id).collect();
             for m in &members {
-                db.release(*m, true)?;
+                db.release(*m, true, true)?;
             }
             db.conn.execute("UPDATE assets SET solo = 1, meta_state = 0 WHERE id = ?", [item]).map_err(e)?;
             db.mark_store_dirty(&[item])?;
@@ -516,13 +525,16 @@ impl Db {
         })
     }
 
-    /// Take one file out of its item, an item again. Returns its former item.
-    pub fn detach(&self, member: AssetId) -> DbResult<AssetId> {
+    /// Take one file out of its item, an item again, with `files` of the same item as its own. `undo` takes a grouping back: it is only in the folders it had, and rules may group it again. Returns its former item.
+    pub fn detach(&self, member: AssetId, files: &[AssetId], undo: bool) -> DbResult<AssetId> {
         atomic(self, |db| {
             let item: AssetId = db.conn.query_row("SELECT part_of FROM assets WHERE id = ?", [member], |r| r.get::<_, Option<AssetId>>(0)).map_err(e)?.ok_or("That file isn't grouped into an item")?;
-            db.release(member, true)?;
+            db.release(member, !undo, !undo)?;
+            for f in db.members_of(item)?.iter().filter(|p| p.rule == "user" && files.contains(&p.id)) {
+                db.pass_on(f.id, member)?;
+            }
             db.conn.execute("UPDATE assets SET meta_state = 0 WHERE id = ?", [item]).map_err(e)?;
-            db.mark_store_dirty(&[item])?;
+            db.mark_store_dirty(&db.with_members(&[item, member])?)?;
             Ok(item)
         })
     }
@@ -538,7 +550,7 @@ impl Db {
             let mut items: Vec<AssetId> = rows.iter().map(|r| r.0).collect();
             items.dedup();
             for (_, m) in &rows {
-                db.release(*m, false)?;
+                db.release(*m, false, true)?;
             }
             for item in &items {
                 db.conn.execute("UPDATE assets SET meta_state = 0 WHERE id = ?", [item]).map_err(e)?;

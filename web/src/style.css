@@ -42,7 +42,7 @@ body.dragging .zone .item.tree:hover:not(.active):not(.drop-hover)::before { bac
 body.dragging .zone .lib-switch:hover, body.dragging .zone .lib-card:hover, body.dragging .zone .sec-toggle:hover { background: transparent; }
 body.dragging .zone .sec-toggle:hover .section-title { color: inherit; }
 body.dragging .zone .sec-toggle:hover .sec-caret { opacity: 0; }
-.drop-hover:not(.sub-card, .sub-cell, .slot, .slot-end, .edit-window, .step, .tree) { background: color-mix(in srgb, var(--accent) 22%, transparent) !important; }
+.drop-hover:not(.sub-card, .sub-cell, .cell, .slot, .slot-end, .edit-window, .step, .tree) { background: color-mix(in srgb, var(--accent) 22%, transparent) !important; }
 
 /* Settings: no numbers beside sidebar rows */
 .no-side-counts .zone .count { display: none; }

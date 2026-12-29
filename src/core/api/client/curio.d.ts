@@ -650,8 +650,12 @@ declare namespace Curio {
   }
 
   interface ItemDetachParams {
-    /** The item's id. */
+    /** Other files of the same item, grouped by hand, that leave with it and become its files. */
+    files?: (string | number)[];
+    /** The grouped file. */
     id: string | number;
+    /** Takes a grouping back: the file is only in the folders it had before, and rules may group it again. */
+    undo?: boolean;
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
     library?: string;
   }
@@ -2353,7 +2357,7 @@ declare namespace Curio {
       removeFromFolders(params: ItemRemoveFromFoldersParams): Promise<Done>;
       /** Put items in a folder and take them out of another, or out of every other folder. Needs metadata.write. Takes library. */
       moveToFolder(params: ItemMoveToFolderParams): Promise<Done>;
-      /** Group files into one item: `members` become files of `id`, which takes their tags, folders and notes; splitting gives them back. Needs metadata.write. Takes library. */
+      /** Group files into one item: `members` become files of `id`, which takes their tags, folders and notes; splitting gives them back. Files grouped by hand into a member come along. Needs metadata.write. Takes library. */
       group(params: ItemGroupParams): Promise<Done>;
       /** Make a file grouped by hand the main one of its group: it becomes the item, with its tags, folders, rating and notes, and the main file so far one of its files. Needs metadata.write. Takes library. */
       setMain(params: ItemSetMainParams): Promise<Done>;

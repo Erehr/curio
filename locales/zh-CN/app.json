@@ -37,6 +37,7 @@
       "clearFolders": "将 {count} 个项目移出所有文件夹",
       "tag": "为 {count} 个项目添加标签 {name}",
       "trash": "将 {count} 个项目移到回收站",
+      "group": "将 {count} 个项目加入组",
       "plugin": "将 {count} 个项目发送给插件",
       "openLibrary": "打开此资料库",
       "copyInto": "复制到 {name}",
@@ -2374,6 +2375,9 @@
       "trashOk": "清空回收站",
       "ok": "永久删除"
     },
+    "group": {
+      "added": "已将 {count} 个项目加入“{name}”。"
+    },
     "folders": {
       "added": "已将 {count} 个项目添加到「{name}」。",
       "takenOut": "已从「{name}」中移出 {count} 个项目。",
@@ -2528,6 +2532,7 @@
         "removeTags": "移除所有标签",
         "duplicate": "复制",
         "group": "合并为一个项目",
+        "addToGroup": "加入组",
         "split": "拆分",
         "allowGrouping": "允许分组",
         "backdrop": "背景",

@@ -74,10 +74,11 @@ async function replaceWithFile() {
   }
 }
 
-// the item right-clicked takes the others as its files
+// the item right-clicked takes the others as its files, unless there is one group among them, which they join
+const groupsAmong = () => ids().filter((id) => S.items.get(id)?.by_hand)
 function groupSelected() {
-  const item = first()
-  run('item.group', { id: item, members: ids().filter((x) => x !== item) }, t('library.menu.grouped'))
+  const groups = groupsAmong()
+  edit.group(groups.length === 1 ? groups[0] : first(), ids()).catch(() => {})
 }
 
 // the item in Curio: its folders and, indexed in place, its folder in the location, with All when there are several; where the view already is can't be chosen
@@ -247,7 +248,7 @@ function model() {
   list.push({ label: t('library.menu.items.removeTags'), icon: 'bookmark-off', disabled: !hasTags, command: () => edit.clearTags(ids()) })
   list.push({ separator: true })
   list.push({ label: t('library.menu.items.duplicate'), icon: 'copy-plus', shortcut: sc('item.duplicate'), command: duplicate })
-  list.push({ label: t('library.menu.items.group'), icon: 'stack-push', visible: many, command: groupSelected })
+  list.push({ label: groupsAmong().length === 1 ? t('library.menu.items.addToGroup') : t('library.menu.items.group'), icon: 'stack-push', visible: many, command: groupSelected })
   list.push({ label: t('library.menu.items.split'), icon: 'arrows-split-2', visible: anyParts, command: () => run('item.split', { ids: S.selected.filter((id) => S.items.get(id)?.parts > 0) }, t('library.menu.splitDone')) })
   list.push({ label: t('library.menu.items.allowGrouping'), icon: 'stack-2', visible: anySolo, command: () => run('item.allowGrouping', { ids: S.selected.filter((id) => S.items.get(id)?.solo) }) })
   list.push({ separator: true })
