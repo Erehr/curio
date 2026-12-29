@@ -168,7 +168,7 @@ Plugins stay with the library: their windows, views and Inspector widgets open o
 
 ### Programs for plugins
 
-The [Downloader](https://github.com/Erehr/curio-plugins/tree/main/curio-downloader) plugin needs yt-dlp and gallery-dl, which don't come with Curio or its image. Put them in `tools` in the data folder. This is for x64, in the folder of `compose.yaml`:
+The [Downloader](https://github.com/Erehr/curio-plugins#downloader) plugin needs yt-dlp and gallery-dl, which don't come with Curio or its image. Put them in `tools` in the data folder. This is for x64, in the folder of `compose.yaml`:
 
 ```bash
 mkdir -p data/tools && cd data/tools
