@@ -319,6 +319,7 @@ impl<'a> Compiler<'a> {
         // the index keeps no order of its words, so what it finds for several is read for them in a row
         let mut within: Vec<String> = ["w.name", "w.annotation", "w.source_url"].iter().map(|col| self.phrase(col, &words)).collect();
         within.push(format!("EXISTS (SELECT 1 FROM asset_tags x JOIN tags n ON n.id = x.tag_id WHERE x.asset_id = w.id AND {})", self.phrase("n.name", &words)));
+        within.push(format!("EXISTS (SELECT 1 FROM assets m WHERE m.part_of = w.id AND m.part_rule = 'user' AND {})", self.phrase("m.name", &words)));
         let fields: BTreeMap<i64, &FieldDef> = self.cat.by_key.values().filter(|f| f.in_text_search()).map(|f| (f.id, f)).collect();
         if !fields.is_empty() {
             let ids: Vec<String> = fields.keys().map(i64::to_string).collect();
@@ -742,7 +743,21 @@ impl<'a> Compiler<'a> {
 
     fn builtin(&mut self, b: Builtin, op: &Op, v: &Val) -> Result<String, String> {
         Ok(match b {
-            Builtin::FileName | Builtin::Name => self.string_cond("a.name", op, v)?,
+            Builtin::FileName | Builtin::Name => {
+                let own = self.string_cond("a.name", op, v)?;
+                // text looked for in names is found in those of the files grouped by hand too, as in the full-text index
+                match op {
+                    Op::Contains | Op::Similar => {
+                        let file = self.string_cond("m.name", op, v)?;
+                        format!("({own} OR a.id IN (SELECT m.part_of FROM assets m WHERE m.part_of IS NOT NULL AND m.part_rule = 'user'{} AND {file}))", self.own("m.part_of"))
+                    }
+                    Op::NotContains => {
+                        let file = self.string_cond("m.name", &Op::Contains, v)?;
+                        format!("({own} AND NOT EXISTS (SELECT 1 FROM assets m WHERE m.part_of = a.id AND m.part_rule = 'user' AND {file}))")
+                    }
+                    _ => own,
+                }
+            }
             Builtin::Ext => {
                 let v2 = match v {
                     Val::Str(s) => Val::Str(s.trim_start_matches('.').to_string()),

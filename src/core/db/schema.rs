@@ -12,6 +12,7 @@ pub(super) enum Floor {
 pub(super) enum CatchUp {
     Sql(&'static str),
     RefreshFts,
+    RefreshGroups,
     RequeueMeta,
     RequeueThumbs,
     PackPalettes,
@@ -445,6 +446,12 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         floor: Floor::Keep,
         catch_up: &[],
         sql: "UPDATE assets SET meta_state = 0 WHERE kind = 'image' AND ext IN ('jpg', 'jpeg', 'jfif', 'jpe', 'tif', 'tiff', 'webp') AND width <> height;",
+    },
+    // an item is found by the names of the files grouped into it by hand
+    Migration {
+        floor: Floor::Keep,
+        catch_up: &[CatchUp::RefreshGroups],
+        sql: "",
     },
 ];
 

@@ -520,6 +520,7 @@ impl Db {
                 db.release(*m, true, true)?;
             }
             db.conn.execute("UPDATE assets SET solo = 1, meta_state = 0 WHERE id = ?", [item]).map_err(e)?;
+            db.refresh_fts(&[item])?;
             db.mark_store_dirty(&[item])?;
             Ok(members)
         })
@@ -534,6 +535,7 @@ impl Db {
                 db.pass_on(f.id, member)?;
             }
             db.conn.execute("UPDATE assets SET meta_state = 0 WHERE id = ?", [item]).map_err(e)?;
+            db.refresh_fts(&[item, member])?;
             db.mark_store_dirty(&db.with_members(&[item, member])?)?;
             Ok(item)
         })
@@ -555,6 +557,7 @@ impl Db {
             for item in &items {
                 db.conn.execute("UPDATE assets SET meta_state = 0 WHERE id = ?", [item]).map_err(e)?;
             }
+            db.refresh_fts(&items)?;
             db.mark_store_dirty(&items)?;
             Ok((items, rows.into_iter().map(|r| r.1).collect()))
         })

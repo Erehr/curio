@@ -324,6 +324,7 @@ impl Db {
         }
         let applied = (self.schema_version().min(SCHEMA_VERSION) as usize).min(MIGRATIONS.len());
         let mut refresh_fts = false;
+        let mut refresh_groups = false;
         let mut requeue_meta = false;
         let mut requeue_thumbs = false;
         let mut pack_palettes = false;
@@ -332,6 +333,7 @@ impl Db {
                 match step {
                     schema::CatchUp::Sql(sql) => self.tx(|db| db.conn.execute_batch(sql).map_err(e))?,
                     schema::CatchUp::RefreshFts => refresh_fts = true,
+                    schema::CatchUp::RefreshGroups => refresh_groups = true,
                     schema::CatchUp::RequeueMeta => requeue_meta = true,
                     schema::CatchUp::RequeueThumbs => requeue_thumbs = true,
                     schema::CatchUp::PackPalettes => pack_palettes = true,
@@ -372,16 +374,19 @@ impl Db {
                 })?;
             }
         }
-        if refresh_fts {
+        if refresh_fts || refresh_groups {
             let ids: Vec<AssetId> = {
-                let mut st = self.conn.prepare("SELECT id FROM assets WHERE part_of IS NULL").map_err(e)?;
+                let wanted = if refresh_fts { "SELECT id FROM assets WHERE part_of IS NULL" } else { "SELECT DISTINCT part_of FROM assets WHERE part_of IS NOT NULL AND part_rule = 'user'" };
+                let mut st = self.conn.prepare(wanted).map_err(e)?;
                 let rows = st.query_map([], |r| r.get(0)).map_err(e)?;
                 rows.filter_map(|r| r.ok()).collect()
             };
             for chunk in ids.chunks(500) {
                 self.tx(|db| db.refresh_fts(chunk))?;
             }
-            self.conn.execute("INSERT INTO asset_fts(asset_fts) VALUES('optimize')", []).map_err(e)?;
+            if refresh_fts {
+                self.conn.execute("INSERT INTO asset_fts(asset_fts) VALUES('optimize')", []).map_err(e)?;
+            }
         }
         if requeue_meta {
             self.conn.execute("UPDATE assets SET meta_state = 0 WHERE status = 0 AND part_of IS NULL", []).map_err(e)?;

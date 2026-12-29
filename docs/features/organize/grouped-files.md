@@ -9,6 +9,7 @@ Select two or more assets in the grid, right-click the one to use as primary and
 - The primary asset holds the other selected assets as grouped **members**.
 - The primary asset takes on the combined tags, folders, notes, ratings and custom fields that it lacked. Each member keeps its original file on disk and remembers its prior metadata so splitting later restores it.
 - Grouped assets show a stack badge in the grid and list all members in the Inspector **Files** widget.
+- Search finds a group by the names of all files grouped by hand, and so do smart folders where the name **contains** a text.
 
 ### Add to a group
 
