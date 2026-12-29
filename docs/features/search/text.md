@@ -9,7 +9,8 @@ To find assets by what they show or by meaning, such as `blue car` for a picture
 Results narrow while typing:
 
 - **Beginnings of words**: `land` finds `landscape`, `landing` and `land_01.png`.
-- **Several words**: An asset has to match all of them. Put a phrase in quotes (`"blue sky"`) to find it as a whole.
+- **Several words**: An asset has to match all of them.
+- **Phrases**: `"blue sky"` finds the words in this order, next to each other.
 
 ## Search fields
 

@@ -571,6 +571,7 @@ fn register_functions(conn: &Connection) -> rusqlite::Result<()> {
     let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
     conn.create_scalar_function("fold_path", 1, flags, |ctx| Ok(fold_path(&ctx.get::<String>(0)?)))?;
     conn.create_scalar_function("fold_text", 1, flags, |ctx| Ok(ctx.get::<Option<String>>(0)?.map(|s| crate::core::query::compile::fold_text(&s))))?;
+    conn.create_scalar_function("plain_words", 1, flags, |ctx| Ok(ctx.get::<Option<String>>(0)?.map(|s| crate::core::query::compile::plain_words(&s))))?;
     conn.create_scalar_function("name_fits", 2, flags, |ctx| {
         let (rel, name) = (ctx.get::<String>(0)?, ctx.get::<String>(1)?);
         let base = rel.rsplit_once('/').map(|(_, b)| b).unwrap_or(&rel);

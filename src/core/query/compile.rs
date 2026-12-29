@@ -1,6 +1,8 @@
 //! An expression compiled to a WHERE fragment with its parameters.
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 use icu_normalizer::{ComposingNormalizerBorrowed, DecomposingNormalizerBorrowed};
 use rusqlite::types::Value;
@@ -310,7 +312,31 @@ impl<'a> Compiler<'a> {
             return format!("(a.name LIKE {a} ESCAPE '\\')");
         }
         let m = self.ptext(&terms.join(" AND "));
-        format!("a.id IN (SELECT rowid FROM asset_fts WHERE asset_fts MATCH {m})")
+        let words = plain_words(t);
+        if words.matches(' ').count() < 2 {
+            return format!("a.id IN (SELECT rowid FROM asset_fts WHERE asset_fts MATCH {m})");
+        }
+        // the index keeps no order of its words, so what it finds for several is read for them in a row
+        let mut within: Vec<String> = ["w.name", "w.annotation", "w.source_url"].iter().map(|col| self.phrase(col, &words)).collect();
+        within.push(format!("EXISTS (SELECT 1 FROM asset_tags x JOIN tags n ON n.id = x.tag_id WHERE x.asset_id = w.id AND {})", self.phrase("n.name", &words)));
+        let fields: BTreeMap<i64, &FieldDef> = self.cat.by_key.values().filter(|f| f.in_text_search()).map(|f| (f.id, f)).collect();
+        if !fields.is_empty() {
+            let ids: Vec<String> = fields.keys().map(i64::to_string).collect();
+            let mut says = vec![format!("(fv.field_id IN ({}) AND {})", ids.join(","), self.phrase("fv.text_value", &words))];
+            for (id, f) in &fields {
+                let named: Vec<String> = f.values.iter().filter(|(_, m)| plain_words(&m.label).contains(&words)).map(|(k, _)| self.ptext(k)).collect();
+                if !named.is_empty() {
+                    says.push(format!("(fv.field_id = {id} AND fv.text_value IN ({}))", named.join(",")));
+                }
+            }
+            within.push(format!("EXISTS (SELECT 1 FROM field_values fv WHERE fv.asset_id = w.id AND ({}))", says.join(" OR ")));
+        }
+        format!("a.id IN (SELECT w.id FROM asset_fts JOIN assets w ON w.id = asset_fts.rowid WHERE asset_fts MATCH {m} AND ({}))", within.join(" OR "))
+    }
+
+    /// Whether a text has these `plain_words` in a row, the last one also as the beginning of a longer one.
+    fn phrase(&mut self, col: &str, words: &str) -> String {
+        format!("instr(plain_words({col}), {}) > 0", self.ptext(words))
     }
 
     fn string_cond(&mut self, col: &str, op: &Op, v: &Val) -> Result<String, String> {
@@ -1195,12 +1221,39 @@ fn wide_prefixes(s: &str, prefix: usize) -> Vec<(String, String)> {
 /// Anything else has to end a word here too, such as the vowel signs of Hindi or Thai: quoted together, two of the index's words are a phrase, which an index with `detail=none` refuses.
 /// A word that a mark ends is whole in the index too; any other may go on.
 fn index_terms(t: &str) -> Vec<String> {
-    static WORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        // the accents of `sqlite3Fts5UnicodeIsdiacritic`
-        let accents = r"\x{300}-\x{304}\x{306}-\x{30C}\x{30F}\x{311}\x{31B}\x{323}-\x{328}\x{32D}\x{32E}\x{330}\x{331}";
-        regex::Regex::new(&format!(r"([\p{{L}}\p{{N}}\p{{Co}}][\p{{L}}\p{{N}}\p{{Co}}{accents}]*)(\p{{M}})?")).expect("a fixed pattern")
-    });
     WORD.captures_iter(t).map(|c| format!("\"{}\"{}", &c[1], if c.get(2).is_some() { "" } else { "*" })).collect()
+}
+
+static WORD: LazyLock<regex::Regex> = LazyLock::new(|| {
+    // the accents of `sqlite3Fts5UnicodeIsdiacritic`
+    let accents = r"\x{300}-\x{304}\x{306}-\x{30C}\x{30F}\x{311}\x{31B}\x{323}-\x{328}\x{32D}\x{32E}\x{330}\x{331}";
+    regex::Regex::new(&format!(r"([\p{{L}}\p{{N}}\p{{Co}}][\p{{L}}\p{{N}}\p{{Co}}{accents}]*)(\p{{M}})?")).expect("a fixed pattern")
+});
+
+/// A text as its words alone, cut as `index_terms` cuts them, without case and accents and each after a space (`plain_words` in SQL).
+pub fn plain_words(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 1);
+    // most texts, long prompts among them, need nothing looked up
+    if s.is_ascii() {
+        let mut between = true;
+        for c in s.chars() {
+            if c.is_ascii_alphanumeric() {
+                if between {
+                    out.push(' ');
+                }
+                out.push(c.to_ascii_lowercase());
+            }
+            between = !c.is_ascii_alphanumeric();
+        }
+        return out;
+    }
+    let folded = fold_text(s);
+    let apart = decomposed(&folded);
+    for word in WORD.captures_iter(&apart) {
+        out.push(' ');
+        out.extend(word[1].chars().filter(|c| !('\u{300}'..='\u{36F}').contains(c)));
+    }
+    out
 }
 
 pub fn escape_like(s: &str) -> String {

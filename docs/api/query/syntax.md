@@ -31,7 +31,7 @@ comparison := field op value
 
 ## Text search
 
-Bare words (`sunset`) and double-quoted phrases (`"blue sky"`) query Curio's SQLite FTS5 full-text index using **prefix matching**.
+Bare words (`sunset`) and double-quoted phrases (`"blue sky"`) query Curio's SQLite FTS5 full-text index using **prefix matching**. The words of a phrase have to stand in this order in one text, such as a name or a tag. Punctuation between them doesn't count, so `"blue sky"` also finds `blue_sky.png`, and `blue-sky` is a phrase too.
 
 - **Indexed columns**: Matches item name, notes (`annotation`), source URL, tag names and indexed custom fields of type `text`, `single_select`, `multi_select` and `url`.
 - **Desktop vs API scope**: In the desktop search box, the field-scope menu limits which columns plain text searches. In API calls such as `item.query`, plain text always searches every indexed text column.
