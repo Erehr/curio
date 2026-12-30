@@ -11,6 +11,7 @@ import { rem, remPx } from '../shared/rem.js'
 import { hasKeyboard } from '../shared/keys.js'
 import { call } from '../platform/ipc.js'
 import { pickerWidth } from './tags.js'
+import { countTags, groupTree } from './tagGroups.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { aboveDialogs } from '../shared/layers.js'
 import AppHighlight from '../shared/AppHighlight.vue'
@@ -107,35 +108,28 @@ watch(() => S.picker, async (p, old) => {
 
 // ---------------------------------------------------------------- tags
 const tagGroups = computed(() => lists.value.tagGroups)
-const groupById = computed(() => new Map(tagGroups.value.map((g) => [g.id, g])))
-const groupCounts = computed(() => {
-  const byGroup = new Map()
-  let ungrouped = 0
-  for (const tag of lists.value.tags) {
-    if (!tag.group_ids?.length) ungrouped++
-    else for (const gid of tag.group_ids) byGroup.set(gid, (byGroup.get(gid) || 0) + 1)
-  }
-  return { all: lists.value.tags.length, ungrouped, byGroup }
-})
-const groupCount = (id) => (id === 'none' ? groupCounts.value.ungrouped : id == null ? groupCounts.value.all : groupCounts.value.byGroup.get(id) || 0)
+const tree = computed(() => groupTree(tagGroups.value))
+const groupCounts = computed(() => countTags(tree.value, lists.value.tags))
+const groupCount = (id) => (id === 'none' ? groupCounts.value.none : id == null ? lists.value.tags.length : groupCounts.value.byGroup.get(id) || 0)
+const within = computed(() => (typeof group.value === 'number' ? tree.value.within(group.value) : null))
 const sideRows = computed(() => [
   { id: 'selected', name: t('tags.picker.selected') },
   { id: null, name: t('tags.picker.allTags') },
-  ...tagGroups.value.map((g) => ({ id: g.id, name: g.name, color: g.color, groupIcon: g.icon || 'bookmark' })),
+  ...tagGroups.value.map((g) => ({ id: g.id, name: g.name, color: tree.value.color(g.id), depth: tree.value.depth(g.id), groupIcon: g.icon || 'bookmark' })),
   { id: 'none', name: t('tags.picker.uncategorized'), icon: 'question-mark' },
 ])
 const sideCount = (g) => (g.id === 'selected' ? checked.size + excluded.size : groupCount(g.id))
 const tagsInGroup = computed(() => {
   if (group.value == null || group.value === 'selected') return lists.value.tags
   if (group.value === 'none') return lists.value.tags.filter((t) => !t.group_ids?.length)
-  return lists.value.tags.filter((t) => t.group_ids?.includes(group.value))
+  return lists.value.tags.filter((t) => t.group_ids?.some((g) => within.value.has(g)))
 })
 // Starred, Recent, then every group; each folds away.
 const tagSections = computed(() => {
   const term = q.value.trim()
   const pool = tagsInGroup.value
   const row = (t, section) => ({ type: 'tag', key: `${section}:${t.id}`, name: t.name, id: t.id, count: t.count, star: t.starred, section })
-  const groupNamed = (t) => t.group_ids?.some((g) => fuzzy(groupById.value.get(g)?.name || '', term))
+  const groupNamed = (t) => t.group_ids?.some((g) => fuzzy(tree.value.path(g), term))
   if (term) {
     const countOf = (t) => atOpen.value.counts.get(t.id) ?? t.count
     const hits = pool.filter((t) => fuzzy(t.name, term) || groupNamed(t)).sort((a, b) => fuzzyRank(a.name, term) - fuzzyRank(b.name, term) || countOf(b) - countOf(a))
@@ -160,16 +154,15 @@ const tagSections = computed(() => {
   const byFirst = new Map()
   for (const tag of pool) {
     if (used.has(tag.id)) continue
-    const gid = group.value != null ? (tag.group_ids?.includes(group.value) ? group.value : null) : tag.group_ids?.[0]
+    const gid = within.value ? (tag.group_ids?.includes(group.value) ? group.value : tag.group_ids?.find((g) => within.value.has(g))) : tag.group_ids?.[0]
     if (gid == null) continue
     if (!byFirst.has(gid)) byFirst.set(gid, [])
     byFirst.get(gid).push(tag)
   }
   for (const g of tagGroups.value) {
-    if (group.value != null && group.value !== g.id) continue
     const l = take(byFirst.get(g.id) || [])
     // the tab on the left already names the group it shows
-    if (l.length) out.push({ id: 'g' + g.id, name: group.value === g.id ? null : g.name, color: g.color, rows: l.map((t) => row(t, 'g')) })
+    if (l.length) out.push({ id: 'g' + g.id, name: group.value === g.id ? null : tree.value.path(g.id), color: tree.value.color(g.id), rows: l.map((t) => row(t, 'g')) })
   }
   const rest = take(pool)
   const extra = forFilter.value && P.value?.onUntagged && group.value == null ? [{ type: 'untagged', key: 'untagged', name: t('tags.picker.untagged'), id: null, count: lists.value.counts?.untagged, section: 'o' }] : []
@@ -572,10 +565,10 @@ function toggleStar(e, r) {
       <div class="p-body">
         <!-- tag groups -->
         <div v-if="sidebarOn" class="p-side" :class="{ focused: focusSide }">
-          <div v-for="g in sideRows" :key="String(g.id)" class="p-side-row" :class="{ on: group === g.id }" @click="group = g.id; active = defaultActive(); resetScroll()">
+          <div v-for="g in sideRows" :key="String(g.id)" class="p-side-row" :class="{ on: group === g.id }" :style="g.depth ? { paddingInlineStart: 0.42 + 0.98 * g.depth + 'rem' } : undefined" @click="group = g.id; active = defaultActive(); resetScroll()">
             <AppIcon v-if="g.groupIcon" :name="g.groupIcon" :size="15" :style="{ color: g.color || undefined }" />
             <AppIcon v-else-if="g.icon" :name="g.icon" :size="13" class="faint" />
-            <span class="ellipsis grow">{{ g.name }}</span>
+            <span class="ellipsis grow" v-tooltip="g.depth ? { value: tree.path(g.id), showDelay: 800 } : undefined">{{ g.name }}</span>
             <span class="count">{{ sideCount(g) }}</span>
           </div>
         </div>

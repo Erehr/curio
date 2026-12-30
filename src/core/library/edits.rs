@@ -608,18 +608,11 @@ pub fn tag_op(db: &mut Db, op: &str, a: TagArgs) -> DbResult<Changed> {
         "add_to_group" => db.add_tag_to_group(id()?, group()?)?,
         "remove_from_group" => db.remove_tag_from_group(id()?, group()?)?,
         "group_description" => db.set_tag_group_description(id()?, a.name.as_deref().unwrap_or(""))?,
-        "group_order" => {
-            let list: Vec<i64> = a.name.as_deref().unwrap_or("").split(',').filter_map(|x| x.parse().ok()).collect();
-            db.set_tag_group_order(&list)?
-        }
         "new_tag" => {
             let t = db.get_or_create_tag(a.name.as_deref().unwrap_or("New tag"))?;
             if let Some(g) = a.group {
                 db.add_tag_to_group(t, g)?;
             }
-        }
-        "new_group" => {
-            db.create_tag_group(a.name.as_deref().unwrap_or("New group"), a.color.as_deref())?;
         }
         "color" => {
             db.conn.execute("UPDATE tags SET color = ? WHERE id = ?", rusqlite::params![a.color, a.id]).map_err(|e| e.to_string())?;
@@ -628,7 +621,7 @@ pub fn tag_op(db: &mut Db, op: &str, a: TagArgs) -> DbResult<Changed> {
     }
     // a search names tags and their groups, never their stars or colours
     Ok(match op {
-        "group_look" | "group_description" | "group_order" | "new_group" => Changed::looks(Parts::TAG_GROUPS),
+        "group_look" | "group_description" => Changed::looks(Parts::TAG_GROUPS),
         "rename_group" | "delete_group" => Changed::parts(Parts::TAG_GROUPS),
         "delete" | "group" | "add_to_group" | "remove_from_group" => Changed::parts(Parts::TAGS | Parts::TAG_GROUPS),
         "new_tag" if a.group.is_some() => Changed::parts(Parts::TAGS | Parts::TAG_GROUPS),

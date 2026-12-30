@@ -160,10 +160,14 @@ interface TagGroup {
   id: number;
   /** Stays the same through renames; what a query should name. */
   uid: string;
+  /** The group it is in; null at the top level. */
+  parentId: number | null;
   name: string;
   color: string | null;
   icon: string | null;
   description: string | null;
+  /** Items with any of its tags or of those of the groups inside it. */
+  count: number;
 }
 
 interface Field {

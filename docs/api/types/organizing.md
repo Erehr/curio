@@ -55,10 +55,12 @@ A tag group returned by [`tagGroup.list`](../operations/tag-group.md#taggroup-li
 |---|---|---|
 | `id` | `number` | Numeric group ID. |
 | `uid` | `string` | Stable UUID, for naming the group in a [query](../query/fields.md) whatever it is called. |
+| `parentId` | `number \| null` | The group it is in, or `null` at the top level. |
 | `name` | `string` | Group name. |
-| `color` | `string \| null` | CSS color inherited by member tags. |
+| `color` | `string \| null` | CSS color inherited by member tags and by groups inside it without a color of their own. |
 | `icon` | `string \| null` | Tabler icon name. |
 | `description` | `string \| null` | Optional description text. |
+| `count` | `number` | Assets with any tag of the group or of the groups inside it. |
 
 ## Field {#field}
 

@@ -329,7 +329,7 @@ pub(crate) fn sidebar(s: &Session, sent: Option<f64>) -> R<serde_json::Value> {
         let folders = db.folders()?;
         lap("folders");
         let tags = db.tags()?;
-        let tag_groups = db.tag_groups()?;
+        let tag_groups = db.tag_groups_counted()?;
         lap("tags");
         let smart = db.smart_folders_counted()?;
         lap("smart folders");

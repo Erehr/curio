@@ -96,6 +96,7 @@ use crate::core::api::operations::fields::field_list;
 use crate::core::api::operations::tags::tag_group_remove_tags;
 use crate::core::api::operations::tags::tag_group_add_tags;
 use crate::core::api::operations::tags::tag_group_delete;
+use crate::core::api::operations::tags::tag_group_move;
 use crate::core::api::operations::tags::tag_group_update;
 use crate::core::api::operations::tags::tag_group_create;
 use crate::core::api::operations::tags::tag_group_list;
@@ -453,7 +454,8 @@ pub(super) fn all() -> Vec<Op> {
         op("tagGroup.list", MetadataRead, R, "Every tag group", tag_group_list).returns("TagGroup[]"),
         op("tagGroup.create", Organize, Wr, "Make a tag group", tag_group_create).returns("{ success: true; id: number }"),
         op("tagGroup.update", Organize, Wr, "Rename a tag group or set its colour, icon or description", tag_group_update).returns("Done"),
-        op("tagGroup.delete", Organize, Wr, "Delete a tag group; its tags stay", tag_group_delete).returns("Done"),
+        op("tagGroup.move", Organize, Wr, "Move a tag group into another, to the top level or to another place", tag_group_move).returns("Done"),
+        op("tagGroup.delete", Organize, Wr, "Delete a tag group; its tags stay, and groups inside it move up a level", tag_group_delete).returns("Done"),
         op("tagGroup.addTags", Organize, Wr, "Put tags into a group; new tag names are created", tag_group_add_tags).returns("Done"),
         op("tagGroup.removeTags", Organize, Wr, "Take tags out of a group", tag_group_remove_tags).returns("Done"),
         op("field.list", MetadataRead, R, "Custom metadata fields: key, label, type and owner", field_list).returns("Field[]"),

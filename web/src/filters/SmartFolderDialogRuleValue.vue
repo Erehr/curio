@@ -10,6 +10,7 @@ import { S } from '../app/state.js'
 import { call } from '../platform/ipc.js'
 import { SHAPES, KINDS, SIZE_UNITS, DURATION_UNITS, AGE_UNITS, ruleKey, isListRule } from './smartRules.js'
 import { formatFieldText } from './query.js'
+import { tagTree } from '../tags/tagGroups.js'
 import { openPicker, tagTint, folderByRef, folderLabel, folderPathTip } from '../tags/tags.js'
 import AppChip from '../shared/AppChip.vue'
 import AppIcon from '../shared/AppIcon.vue'
@@ -44,6 +45,10 @@ const listed = computed(() => (props.type === 'tags' || props.type === 'folders'
 // a group is kept by its uid, one typed into a query by its name
 const groupOf = (v) => S.sidebar.tagGroups.find((g) => g.uid === v) || S.sidebar.tagGroups.find((g) => g.name.toLowerCase() === String(v).toLowerCase())
 const groupUids = computed({ get: () => r.value.value.map((v) => groupOf(v)?.uid ?? v), set: (v) => (r.value.value = v) })
+function groupTint(g) {
+  const c = g && tagTree.value.color(g.id)
+  return c ? { '--tint': c } : undefined
+}
 const chipLabel = (v) => (props.type === 'folders' ? folderLabel(v) : v)
 const chipTip = (v) => (props.type === 'folders' ? folderPathTip(v) : undefined)
 // the window's own Tags or Folders picker: tag names, or stable folder UUIDs so same-named folders stay distinct
@@ -101,10 +106,10 @@ const fromDate = (d) => (d instanceof Date ? `${d.getFullYear()}-${pad(d.getMont
     </template>
     <MultiSelect v-else-if="type === 'taggroups'" v-model="groupUids" :options="S.sidebar.tagGroups" optionLabel="name" optionValue="uid" :filter="S.sidebar.tagGroups.length > 8" autoFilterFocus :showToggleAll="false" :placeholder="$t('filters.value.chooseTagGroups')" class="grow groups">
       <template #value="{ value }">
-        <AppChip v-for="v in value" :key="v" :label="groupOf(v)?.name ?? v" :style="groupOf(v)?.color ? { '--tint': groupOf(v).color } : undefined" removable @remove="groupUids = groupUids.filter((x) => x !== v)" />
+        <AppChip v-for="v in value" :key="v" :label="groupOf(v)?.name ?? v" :style="groupTint(groupOf(v))" v-tooltip="groupOf(v)?.parent_id != null ? tagTree.path(groupOf(v).id) : undefined" removable @remove="groupUids = groupUids.filter((x) => x !== v)" />
         <template v-if="!value?.length">{{ $t('filters.value.chooseTagGroups') }}</template>
       </template>
-      <template #option="{ option }"><span class="group-option"><AppIcon :name="option.icon || 'bookmark'" :size="16" :style="{ color: option.color || undefined }" />{{ option.name }}</span></template>
+      <template #option="{ option }"><span class="group-option" :style="{ paddingInlineStart: 1.4 * tagTree.depth(option.id) + 'rem' }"><AppIcon :name="option.icon || 'bookmark'" :size="16" :style="{ color: tagTree.color(option.id) || undefined }" />{{ option.name }}</span></template>
     </MultiSelect>
     <div v-else-if="listed" class="pickbox" tabindex="0" role="button" @click="pick" @keydown.enter.space.prevent="pick">
       <AppChip v-for="n in r.value" :key="n" :label="chipLabel(n)" :style="type === 'tags' ? tagTint(n) : undefined" v-tooltip="chipTip(n)" removable @remove="r.value.splice(r.value.indexOf(n), 1)" />

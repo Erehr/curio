@@ -145,14 +145,16 @@ impl Db {
         }
         let mut members: std::collections::HashMap<i64, Vec<i64>> = Default::default();
         {
-            let mut st = self.conn.prepare("SELECT m.tag_id, m.group_id FROM tag_group_members m JOIN tag_groups g ON g.id = m.group_id ORDER BY g.sort_order, g.name").map_err(e)?;
+            let mut st = self.conn.prepare("SELECT tag_id, group_id FROM tag_group_members").map_err(e)?;
             let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))).map_err(e)?;
             for (t, g) in rows.flatten() {
                 members.entry(t).or_default().push(g);
             }
         }
+        let shown: std::collections::HashMap<i64, usize> = self.tag_groups()?.iter().enumerate().map(|(i, g)| (g.id, i)).collect();
         for t in tags.iter_mut() {
-            if let Some(list) = members.remove(&t.id) {
+            if let Some(mut list) = members.remove(&t.id) {
+                list.sort_by_key(|g| shown.get(g));
                 t.group_ids = list;
             }
         }
@@ -218,18 +220,54 @@ impl Db {
         Ok(())
     }
 
-    pub fn set_tag_group_order(&self, ids: &[i64]) -> DbResult<()> {
+    /// The groups right in `parent`, in their order.
+    fn tag_groups_in(&self, parent: Option<i64>) -> DbResult<Vec<i64>> {
+        let mut st = self.conn.prepare("SELECT id FROM tag_groups WHERE parent_id IS ? ORDER BY sort_order, name").map_err(e)?;
+        let rows = st.query_map([parent], |r| r.get(0)).map_err(e)?;
+        Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    /// The place of a new group in `parent`: the last, or by name where nobody has ordered them.
+    fn next_tag_group_place(&self, parent: Option<i64>) -> DbResult<i64> {
+        self.conn.query_row("SELECT CASE WHEN COALESCE(max(sort_order), 0) = 0 THEN 0 ELSE max(sort_order) + 1 END FROM tag_groups WHERE parent_id IS ?", [parent], |r| r.get(0)).map_err(e)
+    }
+
+    fn order_tag_groups(&self, ids: &[i64]) -> DbResult<()> {
         for (i, id) in ids.iter().enumerate() {
-            self.conn.execute("UPDATE tag_groups SET sort_order = ? WHERE id = ?", params![i as i64, id]).map_err(e)?;
+            self.conn.execute("UPDATE tag_groups SET sort_order = ? WHERE id = ?", params![i as i64 + 1, id]).map_err(e)?;
         }
         Ok(())
     }
 
-    /// Items carrying any tag of a group.
+    fn tag_group_parent(&self, id: i64) -> DbResult<Option<i64>> {
+        self.conn.query_row("SELECT parent_id FROM tag_groups WHERE id = ?", [id], |r| r.get(0)).optional().map_err(e)?.ok_or_else(|| "There is no such tag group".into())
+    }
+
+    /// Put a group into `parent`, or the top level, just before `before` or last. Whether it left the group it was in.
+    pub fn place_tag_group(&self, id: i64, parent: Option<i64>, before: Option<i64>) -> DbResult<bool> {
+        let mut above = parent;
+        while let Some(p) = above {
+            if p == id {
+                return Err("A tag group can't be moved into itself".into());
+            }
+            above = self.tag_group_parent(p)?;
+        }
+        let from = self.tag_group_parent(id)?;
+        self.conn.execute("UPDATE tag_groups SET parent_id = ? WHERE id = ?", params![parent, id]).map_err(e)?;
+        let mut list = self.tag_groups_in(parent)?;
+        list.retain(|x| *x != id);
+        let at = before.and_then(|b| list.iter().position(|x| *x == b)).unwrap_or(list.len());
+        list.insert(at, id);
+        self.order_tag_groups(&list)?;
+        Ok(from != parent)
+    }
+
+    /// Items carrying any tag of a group or of those inside it.
     pub fn tag_group_items(&self, group: i64) -> DbResult<Vec<AssetId>> {
         let mut st = self
             .conn
-            .prepare("SELECT DISTINCT x.asset_id FROM asset_tags x JOIN tag_group_members m ON m.tag_id = x.tag_id JOIN assets a ON a.id = x.asset_id WHERE m.group_id = ? AND a.deleted = 0")
+            .prepare("WITH RECURSIVE sub(id) AS (SELECT ? UNION SELECT g.id FROM tag_groups g JOIN sub ON g.parent_id = sub.id)
+                 SELECT DISTINCT x.asset_id FROM asset_tags x JOIN tag_group_members m ON m.tag_id = x.tag_id JOIN assets a ON a.id = x.asset_id WHERE m.group_id IN (SELECT id FROM sub) AND a.deleted = 0")
             .map_err(e)?;
         let rows = st.query_map([group], |r| r.get(0)).map_err(e)?;
         Ok(rows.filter_map(|r| r.ok()).collect())
@@ -278,10 +316,47 @@ impl Db {
         self.conn.query_row("SELECT uid_text(uid), thumb_ver, ext FROM assets WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(e)
     }
 
+    pub fn tag_groups_counted(&self) -> DbResult<Vec<TagGroup>> {
+        let mut groups = self.tag_groups()?;
+        let parents: std::collections::HashMap<i64, Option<i64>> = groups.iter().map(|g| (g.id, g.parent_id)).collect();
+        let mut items: std::collections::HashMap<i64, Vec<AssetId>> = Default::default();
+        let mut st = self
+            .conn
+            .prepare("SELECT m.group_id, x.asset_id FROM tag_group_members m JOIN asset_tags x ON x.tag_id = m.tag_id WHERE x.asset_id NOT IN (SELECT id FROM assets WHERE deleted <> 0)")
+            .map_err(e)?;
+        let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, AssetId>(1)?))).map_err(e)?;
+        for (group, item) in rows.flatten() {
+            let mut at = Some(group);
+            while let Some(g) = at {
+                items.entry(g).or_default().push(item);
+                at = parents.get(&g).copied().flatten();
+            }
+        }
+        for g in groups.iter_mut() {
+            if let Some(mut list) = items.remove(&g.id) {
+                list.sort_unstable();
+                list.dedup();
+                g.count = list.len() as i64;
+            }
+        }
+        Ok(groups)
+    }
+
+    /// Every tag group, each followed by those inside it, without counting their items.
     pub fn tag_groups(&self) -> DbResult<Vec<TagGroup>> {
-        let mut st = self.conn.prepare("SELECT id, uid_text(uid), name, color, icon, description FROM tag_groups ORDER BY sort_order, name").map_err(e)?;
-        let rows = st.query_map([], |r| Ok(TagGroup { id: r.get(0)?, uid: r.get(1)?, name: r.get(2)?, color: r.get(3)?, icon: r.get(4)?, description: r.get(5)? })).map_err(e)?;
-        Ok(rows.filter_map(|r| r.ok()).collect())
+        let mut st = self.conn.prepare("SELECT id, uid_text(uid), parent_id, name, color, icon, description FROM tag_groups ORDER BY sort_order, name").map_err(e)?;
+        let rows = st.query_map([], |r| Ok(TagGroup { id: r.get(0)?, uid: r.get(1)?, parent_id: r.get(2)?, name: r.get(3)?, color: r.get(4)?, icon: r.get(5)?, description: r.get(6)?, count: 0 })).map_err(e)?;
+        let mut inside: std::collections::HashMap<Option<i64>, Vec<TagGroup>> = Default::default();
+        for g in rows.flatten() {
+            inside.entry(g.parent_id).or_default().push(g);
+        }
+        let mut out = vec![];
+        let mut next: Vec<TagGroup> = inside.remove(&None).into_iter().flatten().rev().collect();
+        while let Some(g) = next.pop() {
+            next.extend(inside.remove(&Some(g.id)).into_iter().flatten().rev());
+            out.push(g);
+        }
+        Ok(out)
     }
 
     pub fn rename_tag_group(&self, id: i64, name: &str) -> DbResult<()> {
@@ -294,15 +369,26 @@ impl Db {
         Ok(())
     }
 
-    /// Its tags stay and become ungrouped.
+    /// Its tags stay, and the groups inside it take its place.
     pub fn delete_tag_group(&self, id: i64) -> DbResult<()> {
+        let parent = self.tag_group_parent(id)?;
+        let kids = self.tag_groups_in(Some(id))?;
+        if !kids.is_empty() {
+            let order: Vec<i64> = self.tag_groups_in(parent)?.into_iter().flat_map(|g| if g == id { kids.clone() } else { vec![g] }).collect();
+            self.conn.execute("UPDATE tag_groups SET parent_id = ? WHERE parent_id = ?", params![parent, id]).map_err(e)?;
+            self.order_tag_groups(&order)?;
+        }
         self.conn.execute("DELETE FROM tag_group_members WHERE group_id = ?", [id]).map_err(e)?;
         self.conn.execute("DELETE FROM tag_groups WHERE id = ?", [id]).map_err(e)?;
         Ok(())
     }
 
-    pub fn create_tag_group(&self, name: &str, color: Option<&str>) -> DbResult<i64> {
-        self.conn.execute(concat!("INSERT INTO tag_groups(id, uid, name, color) VALUES(", next_id!("tag_groups"), ", uid_bytes(?), ?, ?)"), params![new_uid(), name, color]).map_err(e)?;
+    pub fn create_tag_group(&self, name: &str, color: Option<&str>, parent: Option<i64>) -> DbResult<i64> {
+        if let Some(p) = parent {
+            self.tag_group_parent(p)?;
+        }
+        let place = self.next_tag_group_place(parent)?;
+        self.conn.execute(concat!("INSERT INTO tag_groups(id, uid, name, color, parent_id, sort_order) VALUES(", next_id!("tag_groups"), ", uid_bytes(?), ?, ?, ?, ?)"), params![new_uid(), name, color, parent, place]).map_err(e)?;
         Ok(self.conn.last_insert_rowid())
     }
 }

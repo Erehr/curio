@@ -453,6 +453,12 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         catch_up: &[CatchUp::RefreshGroups],
         sql: "",
     },
+    // tag groups inside others; an older version shows them side by side
+    Migration {
+        floor: Floor::Keep,
+        catch_up: &[],
+        sql: "ALTER TABLE tag_groups ADD COLUMN parent_id INTEGER REFERENCES tag_groups(id) ON DELETE SET NULL;",
+    },
 ];
 
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;

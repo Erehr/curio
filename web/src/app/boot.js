@@ -9,7 +9,7 @@ import { answerAsked, serveWindowApi } from './windowRequests.js'
 import { cancelDrag, carriedDrag } from './dragDrop.js'
 import { dropAction } from './drops.js'
 import { carryHere } from '../library/transfers.js'
-import { S, folderOpen, isMainWindow, smartOpen, rootOpen } from './state.js'
+import { S, folderOpen, isMainWindow, smartOpen, rootOpen, tagGroupOpen } from './state.js'
 import { onPageDrops, onPagePaste, ownFiles } from '../platform/pageFiles.js'
 import { android, arrive, browser, onStartAnew, remote, runsPages } from '../platform/webBridge.js'
 import { installBackButton } from './backButton.js'
@@ -128,7 +128,7 @@ async function runAfterOpen() {
   S.sideFilter = ''
   S.sideScope = { empty: null, colors: [] }
   S.newFolder = null
-  for (const map of [folderOpen, smartOpen, rootOpen]) {
+  for (const map of [folderOpen, smartOpen, rootOpen, tagGroupOpen]) {
     for (const k of Object.keys(map)) delete map[k]
   }
   S.scrollTo = 0

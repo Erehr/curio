@@ -229,5 +229,6 @@ export const themeShown = { theme: null, seeThrough: false }
 // open/closed state of sidebar folders, kept for the session
 export const folderOpen = reactive({})
 export const smartOpen = reactive({})
+export const tagGroupOpen = reactive({})
 // open locations, and their open folders as "<location id>:<path>"
 export const rootOpen = reactive({})

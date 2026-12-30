@@ -3114,7 +3114,8 @@
       },
       "removeGroup": {
         "title": "Remove group \"{name}\"?",
-        "body": "Its tags stay."
+        "body": "Its tags stay.",
+        "bodyInside": "Its tags stay, and the groups inside it move up a level."
       },
       "groups": "Groups ({n})",
       "newGroup": "New group",
@@ -3134,6 +3135,7 @@
         "moveToGroup": "Move to group",
         "removeFromGroup": "Remove from group",
         "removeFromAll": "Remove from all groups",
+        "newSubgroup": "New subgroup",
         "changeIcon": "Change icon",
         "remove": "Remove",
         "copyTo": "Copy to another library"

@@ -313,10 +313,13 @@ pub struct Tag {
 pub struct TagGroup {
     pub id: i64,
     pub uid: String,
+    pub parent_id: Option<i64>,
     pub name: String,
     pub color: Option<String>,
     pub icon: Option<String>,
     pub description: Option<String>,
+    /// Items with any of its tags or of those of the groups inside it.
+    pub count: i64,
 }
 
 #[derive(Clone, Debug, Serialize)]

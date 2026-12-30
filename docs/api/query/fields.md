@@ -43,7 +43,7 @@ Every built-in field and alias recognized by Curio's query language, plus how cu
 | `annotation`<br>*Aliases:* `note`, `notes`, `description`, `comment` | Text | `annotation IS NOT EMPTY` |
 | `url`<br>*Aliases:* `source`, `source_url`, `link` | Text | `url CONTAINS "pixiv.net"` |
 | `tag`<br>*Alias:* `tags` | Multi-value text (tag names) | `tags HAS ALL (sky, cloud)` |
-| `tag_group`<br>*Alias:* `tag_groups` | Tag group names, UUIDs or numeric IDs; matches assets with any tag of the group | `tag_group = "Fanfiction"` |
+| `tag_group`<br>*Alias:* `tag_groups` | Tag group names, UUIDs or numeric IDs; matches assets with any tag of the group or of the groups inside it | `tag_group = "Fanfiction"` |
 | `tag_count`<br>*Alias:* `tagcount` | Integer (number of attached tags) | `tag_count = 0` |
 | `folder`<br>*Aliases:* `folders`, `collection`, `collections` | Multi-value text (folder names, folder UUIDs or numeric IDs; includes subfolders) | `folder IN ("Concept art", Finals)` |
 | `folder_color`<br>*Alias:* `folder_colour` | Hex `#rrggbb` or `"var(--accent)"` (direct folders only) | `folder_color = "#e5686b"` |

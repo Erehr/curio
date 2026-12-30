@@ -1,6 +1,6 @@
 # tagGroup
 
-Tag group operations organize tags into named collections with optional colors, icons and descriptions. A tag can belong to multiple tag groups simultaneously; the first of its groups in display order (`groupIds[0]` on [`tag.list`](tag.md#tag-list)) supplies its fallback color when the tag has no color override of its own.
+Tag group operations organize tags into named collections with optional colors, icons and descriptions. Groups can be inside other groups. A tag can belong to multiple tag groups simultaneously; the first of its groups in display order (`groupIds[0]` on [`tag.list`](tag.md#tag-list)) supplies its fallback color when the tag has no color override of its own.
 
 Every operation in this namespace targets a single library (see [Choose a library or window](../connect/routing.md)).
 
@@ -9,6 +9,7 @@ Every operation in this namespace targets a single library (see [Choose a librar
 | [`tagGroup.list`](#taggroup-list) | `metadata.read` | List all tag groups in display order. |
 | [`tagGroup.create`](#taggroup-create) | `organize` | Create a new tag group. |
 | [`tagGroup.update`](#taggroup-update) | `organize` | Update a tag group's name, color, icon or description. |
+| [`tagGroup.move`](#taggroup-move) | `organize` | Move a tag group into another, to the top level or to another place. |
 | [`tagGroup.delete`](#taggroup-delete) | `organize` | Delete a tag group while keeping all its tags. |
 | [`tagGroup.addTags`](#taggroup-addtags) | `organize` | Add existing or new tags to a tag group. |
 | [`tagGroup.removeTags`](#taggroup-removetags) | `organize` | Remove tags from a tag group. |
@@ -23,7 +24,7 @@ Every operation in this namespace targets a single library (see [Choose a librar
   <span class="curio-badge">MCP: tagGroup_list</span>
 </div>
 
-Returns every tag group in the library in display order, then by `name`. To see which tags belong to each group, cross-reference `groupIds` on entries from [`tag.list`](tag.md#tag-list).
+Returns every tag group in the library in display order, each followed by the groups inside it (`parentId`). To see which tags belong to each group, cross-reference `groupIds` on entries from [`tag.list`](tag.md#tag-list).
 
 **Parameters**
 
@@ -68,18 +69,22 @@ Returns every tag group in the library in display order, then by `name`. To see 
   {
     "id": 1,
     "uid": "0198f0c2-6b1e-7c31-9d54-3f0a5b7e2c11",
+    "parentId": null,
     "name": "Environment",
     "color": "#3b9160",
     "icon": "trees",
-    "description": "Outdoor weather, skies, and terrain"
+    "description": "Outdoor weather, skies, and terrain",
+    "count": 128
   },
   {
     "id": 2,
     "uid": "0198f0c2-9a47-7d02-8e6b-71c4d2f8a935",
+    "parentId": 1,
     "name": "Lighting",
     "color": "#e09f3e",
     "icon": "sun",
-    "description": null
+    "description": null,
+    "count": 42
   }
 ]
 ```
@@ -108,6 +113,7 @@ Creates a new tag group with a trimmed non-empty name and an optional CSS color.
 |---|---|---|
 | `name` *(required)* | `string` | Tag group name; trimmed, must not be blank. |
 | `color` | `string` | Optional CSS color value (for example `"#3b9160"`). Default: `null`. |
+| `parent` | `number` | ID of the group to create it in. Default: `null` (top level). |
 | `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
@@ -234,6 +240,74 @@ Renames a tag group or updates its `color`, `icon` or `description`. Omitted fie
 - **Errors**: `bad_request` (`Give it a name` if `name` is blank), `failed` (`There is no such tag group` when `id` does not exist, or duplicate group name), `not_allowed` (missing `organize`).
 - **Related**: [`tagGroup.list`](#taggroup-list), [`tagGroup.delete`](#taggroup-delete).
 
+## tagGroup.move {#taggroup-move}
+
+<div class="curio-meta">
+  <span class="curio-badge">POST /api/v1/tagGroup/move</span>
+  <span class="curio-badge">Permission: organize</span>
+  <span class="curio-badge curio-badge--muted">Target: Library</span>
+  <span class="curio-badge curio-badge--muted">Callers: Web, MCP, Plugin</span>
+  <span class="curio-badge">MCP: tagGroup_move</span>
+</div>
+
+Moves a tag group, with the groups inside it, into another group, to the top level or to another place among its siblings.
+
+**Parameters**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `number` | Integer tag group ID to move. |
+| `parent` | `number` | ID of the group to move it into. Default: `null` (top level). |
+| `before` | `number` | ID of the group in `parent` to place it before. Default: `null` (last). |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
+
+**Returns**
+
+[`Done`](../types/runtime.md#done) — `{ success: true }`.
+
+**Example request**
+
+=== "HTTP"
+
+    ```bash
+    curl -sS -X POST http://127.0.0.1:41733/api/v1/tagGroup/move \
+      -H "Authorization: Bearer $CURIO_TOKEN" \
+      -H "Content-Type: application/json" \
+      -d '{"id": 3, "parent": 1}'
+    ```
+
+=== "JavaScript"
+
+    ```js
+    await curio.tagGroup.move({ id: 3, parent: 1 });
+    ```
+
+=== "MCP"
+
+    ```json
+    {
+      "name": "tagGroup_move",
+      "arguments": {
+        "id": 3,
+        "parent": 1
+      }
+    }
+    ```
+
+**Example response**
+
+```json
+{
+  "success": true
+}
+```
+
+**Events and errors**
+
+- **Events emitted**: [`tagGroups.changed`](../events/items.md#taggroups-changed).
+- **Errors**: `failed` (`There is no such tag group` when `id` or `parent` does not exist, or `A tag group can't be moved into itself`), `not_allowed` (missing `organize`).
+- **Related**: [`tagGroup.create`](#taggroup-create), [`tagGroup.list`](#taggroup-list).
+
 ## tagGroup.delete {#taggroup-delete}
 
 <div class="curio-meta">
@@ -244,7 +318,7 @@ Renames a tag group or updates its `color`, `icon` or `description`. Omitted fie
   <span class="curio-badge">MCP: tagGroup_delete</span>
 </div>
 
-Deletes a tag group and removes its membership links. All tags that belonged to the group remain in the library and on their items; a tag whose color came from the deleted group takes it from the next group it still belongs to, or has none.
+Deletes a tag group and removes its membership links. Groups inside it move up a level. All tags that belonged to the group remain in the library and on their items; a tag whose color came from the deleted group takes it from the next group it still belongs to, or has none.
 
 **Parameters**
 

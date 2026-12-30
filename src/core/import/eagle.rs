@@ -112,7 +112,7 @@ fn dot_library_structure(db: &Db, lib: &Path, meta: &serde_json::Value, under: O
         let gid = match before {
             Some((id, _)) => *id,
             None => {
-                let id = db.create_tag_group(name, g["color"].as_str().and_then(eagle_color).as_deref())?;
+                let id = db.create_tag_group(name, g["color"].as_str().and_then(eagle_color).as_deref(), None)?;
                 if let Some(e) = g["id"].as_str() {
                     made.groups.insert(e.to_string(), (id, name.to_string()));
                 }

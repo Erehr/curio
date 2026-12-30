@@ -6,6 +6,7 @@ import { ensureItems, requestSearch } from '../library/results.js'
 import { resetFilters, setScope } from '../library/navigation.js'
 import { search } from '../platform/ipc.js'
 import { quote } from '../filters/smartRules.js'
+import { tagTree } from './tagGroups.js'
 import { KIND_ICON, thumbOf } from '../formats/index.js'
 import AppIcon from '../shared/AppIcon.vue'
 
@@ -19,7 +20,10 @@ const names = computed(() => {
   if (f.names.length) return f.names
   const tags = S.sidebar.tags.filter((t) => t.count > 0)
   if (f.place === 'starred') return tags.filter((t) => t.starred).map((t) => t.name)
-  if (typeof f.place === 'number') return tags.filter((t) => t.group_ids?.includes(f.place)).map((t) => t.name)
+  if (typeof f.place === 'number') {
+    const within = tagTree.value.within(f.place)
+    return tags.filter((t) => t.group_ids?.some((g) => within.has(g))).map((t) => t.name)
+  }
   return []
 })
 const title = computed(() => {

@@ -239,6 +239,15 @@ const placeRow = (id, parent, before) => (rows) => {
   sibs.splice(at < 0 ? sibs.length : at, 0, f)
   sibs.forEach((r, i) => (r.sort_order = i + 1))
 }
+// Db::place_tag_group; these rows come in the order they show in, without a number for it
+const placeGroup = (id, parent, before) => (rows) => {
+  const g = rows.find((r) => r.id === id)
+  if (!g) return
+  rows.splice(rows.indexOf(g), 1)
+  g.parent_id = parent
+  const at = rows.findIndex((r) => r.id === before)
+  rows.splice(at < 0 ? rows.length : at, 0, g)
+}
 // items moved out of the folder on show leave it at once, unless they land in a subfolder it shows too
 function leavesView(from, to) {
   if (S.scope.kind !== 'folder' || S.scope.id !== from) return false
@@ -312,7 +321,8 @@ async function tagOp(op, a) {
     case 'group_look': return shownAtOnce('tagGroups', setRow(a.id, { color: a.color || null, icon: a.name || null }), () => run('tagGroup.update', { id: a.id, color: a.color ?? '', icon: a.name ?? '' }))
     case 'group_description': return shownAtOnce('tagGroups', setRow(a.id, { description: a.name || null }), () => run('tagGroup.update', { id: a.id, description: a.name ?? '' }))
     case 'delete_group': return run('tagGroup.delete', { id: a.id })
-    case 'new_group': return run('tagGroup.create', { name: a.name ?? t('library.newGroupName'), color: a.color ?? null })
+    case 'new_group': return run('tagGroup.create', { name: a.name ?? t('library.newGroupName'), color: a.color ?? null, parent: a.parent ?? null })
+    case 'place_group': return shownAtOnce('tagGroups', placeGroup(a.id, a.parent ?? null, a.before ?? null), () => run('tagGroup.move', { id: a.id, parent: a.parent ?? null, before: a.before ?? null }))
     case 'add_to_group': return run('tagGroup.addTags', { groupId: a.group, tags: [a.id] })
     case 'remove_from_group': return run('tagGroup.removeTags', { groupId: a.group, tags: [a.id] })
     default: return run('tag_op', { op, id: null, name: null, group: null, color: null, ...a })

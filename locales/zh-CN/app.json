@@ -2944,7 +2944,8 @@
       },
       "removeGroup": {
         "title": "移除标签组「{name}」？",
-        "body": "组内标签会保留。"
+        "body": "组内标签会保留。",
+        "bodyInside": "其中的标签会保留，子标签组会上移一级。"
       },
       "groups": "标签组（{n}）",
       "newGroup": "新建标签组",
@@ -2964,6 +2965,7 @@
         "moveToGroup": "移至标签组",
         "removeFromGroup": "从标签组中移除",
         "removeFromAll": "从所有标签组中移除",
+        "newSubgroup": "新建子标签组",
         "changeIcon": "更改图标",
         "remove": "移除",
         "copyTo": "复制到其他资料库"

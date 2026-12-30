@@ -210,10 +210,14 @@ declare namespace Curio {
     id: number;
     /** Stays the same through renames; what a query should name. */
     uid: string;
+    /** The group it is in; null at the top level. */
+    parentId: number | null;
     name: string;
     color: string | null;
     icon: string | null;
     description: string | null;
+    /** Items with any of its tags or of those of the groups inside it. */
+    count: number;
   }
 
   interface Field {
@@ -1667,6 +1671,8 @@ declare namespace Curio {
   interface TagGroupCreateParams {
     color?: string;
     name: string;
+    /** The group to make it in; null or missing for the top level. */
+    parent?: number;
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
     library?: string;
   }
@@ -1679,6 +1685,16 @@ declare namespace Curio {
     icon?: string;
     id: number;
     name?: string;
+    /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
+    library?: string;
+  }
+
+  interface TagGroupMoveParams {
+    /** The group there to put it before; null or missing for the last place. */
+    before?: number;
+    id: number;
+    /** The group to put it in; null or missing for the top level. */
+    parent?: number;
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
     library?: string;
   }
@@ -2609,7 +2625,9 @@ declare namespace Curio {
       create(params: TagGroupCreateParams): Promise<{ success: true; id: number }>;
       /** Rename a tag group or set its colour, icon or description. Needs organize. Takes library. */
       update(params: TagGroupUpdateParams): Promise<Done>;
-      /** Delete a tag group; its tags stay. Needs organize. Takes library. */
+      /** Move a tag group into another, to the top level or to another place. Needs organize. Takes library. */
+      move(params: TagGroupMoveParams): Promise<Done>;
+      /** Delete a tag group; its tags stay, and groups inside it move up a level. Needs organize. Takes library. */
       delete(params: TagGroupDeleteParams): Promise<Done>;
       /** Put tags into a group; new tag names are created. Needs organize. Takes library. */
       addTags(params: TagGroupAddTagsParams): Promise<Done>;

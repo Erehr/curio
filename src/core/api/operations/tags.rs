@@ -82,7 +82,7 @@ pub(super) fn tag_set_color(c: &Ctx, p: TagColor) -> ApiResult {
 }
 
 pub(super) fn tag_group_list(c: &Ctx, _: Nothing) -> ApiResult {
-    to_json(read(c.host, |db| db.tag_groups())?)
+    to_json(read(c.host, |db| db.tag_groups_counted())?)
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -90,11 +90,14 @@ pub(super) struct GroupCreate {
     name: String,
     #[serde(default)]
     color: Option<String>,
+    /// The group to make it in; null or missing for the top level.
+    #[serde(default)]
+    parent: Option<i64>,
 }
 
 pub(super) fn tag_group_create(c: &Ctx, p: GroupCreate) -> ApiResult {
     let name = given_name(&p.name)?;
-    let id = write_for(c, move |db| Ok((db.create_tag_group(&name, p.color.as_deref())?, Changed::looks(Parts::TAG_GROUPS))))?;
+    let id = write_for(c, move |db| Ok((db.create_tag_group(&name, p.color.as_deref(), p.parent)?, Changed::looks(Parts::TAG_GROUPS))))?;
     Ok(json!({"success": true, "id": id}))
 }
 
@@ -135,6 +138,21 @@ pub(super) fn tag_group_update(c: &Ctx, mut p: GroupUpdate) -> ApiResult {
         }
         Ok(if renamed { Changed::parts(Parts::TAG_GROUPS) } else { Changed::looks(Parts::TAG_GROUPS) })
     })
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub(super) struct GroupMove {
+    id: i64,
+    /// The group to put it in; null or missing for the top level.
+    #[serde(default)]
+    parent: Option<i64>,
+    /// The group there to put it before; null or missing for the last place.
+    #[serde(default)]
+    before: Option<i64>,
+}
+
+pub(super) fn tag_group_move(c: &Ctx, p: GroupMove) -> ApiResult {
+    write(c, move |db| Ok(if db.place_tag_group(p.id, p.parent, p.before)? { Changed::parts(Parts::TAG_GROUPS) } else { Changed::looks(Parts::TAG_GROUPS) }))
 }
 
 pub(super) fn tag_group_delete(c: &Ctx, p: ById) -> ApiResult {

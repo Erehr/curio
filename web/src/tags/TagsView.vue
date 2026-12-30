@@ -6,16 +6,16 @@ import { S } from '../app/state.js'
 import { edit } from '../library/edits.js'
 import { setScope, resetFilters } from '../library/navigation.js'
 import { requestSearch } from '../library/results.js'
-import { toLibraries } from '../library/transfers.js'
-import { toast } from '../app/notify.js'
-import { LOOK_COLORS, colorName } from '../sidebar/sidebar.js'
-import { call, errorText } from '../platform/ipc.js'
 import { beginDrag } from '../app/dragDrop.js'
 import { byTouch } from '../shared/touch.js'
 import { fuzzy } from '../shared/text.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppHighlight from '../shared/AppHighlight.vue'
 import AppMenu from '../shared/AppMenu.vue'
+import { useTagGroups } from './tagEditing.js'
+import { countTags, tagTree } from './tagGroups.js'
+import { tagColor } from './tags.js'
+import TagGroupRow from './TagGroupRow.vue'
 
 // The tag manager: All, Uncategorized, Starred and the groups on the left; tags on the right, as a
 // grid or a list, sorted and grouped as asked. A tag can sit in several groups; its first group's
@@ -33,35 +33,25 @@ const menuItems = ref([])
 const groupMenu = ref()
 const groupItems = ref([])
 const renaming = ref(null)
-const renamingGroup = ref(null)
 const addingTag = ref(null)
-const addingGroup = ref(null)
+const groupEdits = useTagGroups({ onRemoved: () => (place.value = 'all') })
 
 const groups = computed(() => S.sidebar.tagGroups)
-const groupById = computed(() => new Map(groups.value.map((g) => [g.id, g])))
-const colorOf = (t) => groupById.value.get(t.group_ids?.[0])?.color || t.color || null
 const allTags = computed(() => S.sidebar.tags)
-const tagCounts = computed(() => {
-  const byGroup = new Map()
-  let uncat = 0
-  let starred = 0
-  for (const tag of allTags.value) {
-    if (tag.starred) starred++
-    if (!tag.group_ids?.length) uncat++
-    else for (const g of tag.group_ids) byGroup.set(g, (byGroup.get(g) || 0) + 1)
-  }
-  return { byGroup, uncat, starred }
-})
-const inGroup = (id) => allTags.value.filter((t) => t.group_ids?.includes(id))
-const currentGroup = computed(() => (typeof place.value === 'number' ? groupById.value.get(place.value) : null))
+const tagCounts = computed(() => ({ ...countTags(tagTree.value, allTags.value), starred: allTags.value.filter((t) => t.starred).length }))
+const inGroup = (id) => {
+  const within = tagTree.value.within(id)
+  return allTags.value.filter((t) => t.group_ids?.some((g) => within.has(g)))
+}
+const currentGroup = computed(() => (typeof place.value === 'number' ? tagTree.value.byId.get(place.value) : null))
 const shown = computed(() => {
   let list = allTags.value
   if (place.value === 'none') list = list.filter((t) => !t.group_ids?.length)
   else if (place.value === 'starred') list = list.filter((t) => t.starred)
-  else if (currentGroup.value) list = list.filter((t) => t.group_ids?.includes(place.value))
+  else if (currentGroup.value) list = inGroup(place.value)
   if (q.value.trim()) {
     const term = q.value.trim()
-    list = list.filter((t) => fuzzy(t.name, term) || t.group_ids?.some((g) => fuzzy(groupById.value.get(g)?.name || '', term)))
+    list = list.filter((t) => fuzzy(t.name, term) || t.group_ids?.some((g) => fuzzy(tagTree.value.path(g), term)))
   }
   const by = view.value.sort
   const name = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
@@ -69,8 +59,8 @@ const shown = computed(() => {
 })
 const sections = computed(() => {
   // inside a group, or sorted by count, letters would only get in the way
-  if (currentGroup.value) return [{ key: 'one', list: shown.value }]
-  if (view.value.groupBy === 'groups') {
+  if (currentGroup.value || view.value.groupBy === 'groups') {
+    const within = currentGroup.value && tagTree.value.within(place.value)
     const byGroup = new Map()
     const rest = []
     for (const tag of shown.value) {
@@ -86,7 +76,9 @@ const sections = computed(() => {
     const out = []
     for (const g of groups.value) {
       const list = byGroup.get(g.id)
-      if (list?.length) out.push({ key: 'g' + g.id, name: g.name, color: g.color, list })
+      if (!list?.length || !(within?.has(g.id) ?? true)) continue
+      // the heading above names the group shown
+      out.push({ key: 'g' + g.id, name: g.id === place.value ? null : tagTree.value.path(g.id), color: tagTree.value.color(g.id), list })
     }
     if (rest.length) out.push({ key: 'g0', name: t('tags.view.uncategorized'), list: rest })
     return out
@@ -154,14 +146,19 @@ function ctx(e, tag) {
     { label: t('tags.view.menu.unstar'), icon: 'star-off', disabled: !list.some((x) => x.starred), command: () => each((x) => edit.tag('unstar', { id: x.id })) },
     { label: t('tags.view.menu.rename'), icon: 'cursor-text', shortcut: 'F2', visible: one, command: () => (renaming.value = { id: tag.id, name: tag.name }) },
     { separator: true },
-    { label: t('tags.view.menu.addToGroup'), icon: 'bookmark-plus', disabled: !groups.value.length, items: groups.value.map((g) => ({ label: g.name, icon: 'bookmark', iconColor: g.color, checked: list.every((x) => x.group_ids?.includes(g.id)), command: () => each((x) => edit.tag('add_to_group', { id: x.id, group: g.id })) })) },
-    { label: t('tags.view.menu.moveToGroup'), icon: 'bookmarks', disabled: !groups.value.length, items: groups.value.map((g) => ({ label: g.name, icon: 'bookmark', iconColor: g.color, command: () => each((x) => edit.tag('group', { id: x.id, group: g.id })) })) },
-    { label: t('tags.view.menu.removeFromGroup'), icon: 'bookmark-minus', visible: !!here, command: () => each((x) => edit.tag('remove_from_group', { id: x.id, group: here.id })) },
+    { label: t('tags.view.menu.addToGroup'), icon: 'bookmark-plus', disabled: !groups.value.length, items: groups.value.map((g) => ({ label: tagTree.value.path(g.id), icon: g.icon || 'bookmark', iconColor: tagTree.value.color(g.id), checked: list.every((x) => x.group_ids?.includes(g.id)), command: () => each((x) => edit.tag('add_to_group', { id: x.id, group: g.id })) })) },
+    { label: t('tags.view.menu.moveToGroup'), icon: 'bookmarks', disabled: !groups.value.length, items: groups.value.map((g) => ({ label: tagTree.value.path(g.id), icon: g.icon || 'bookmark', iconColor: tagTree.value.color(g.id), command: () => each((x) => edit.tag('group', { id: x.id, group: g.id })) })) },
+    { label: t('tags.view.menu.removeFromGroup'), icon: 'bookmark-minus', visible: !!here, command: () => takeOut(here.id) },
     { label: t('tags.view.menu.removeFromAll'), icon: 'bookmark-off', visible: !here && list.some((x) => x.group_ids?.length), command: () => each((x) => edit.tag('group', { id: x.id, group: null })) },
     { separator: true },
     { label: one ? t('tags.view.deleteTag') : t('tags.view.deleteTags', { count: list.length }), icon: 'trash', shortcut: 'Delete', command: () => confirmRemove(list) },
   ]
   menu.value.show(e)
+}
+/** Out of a group and of those inside it, as it lists their tags too. */
+function takeOut(group) {
+  const within = tagTree.value.within(group)
+  return each((x) => Promise.all(x.group_ids.filter((g) => within.has(g)).map((g) => edit.tag('remove_from_group', { id: x.id, group: g }))))
 }
 function confirmRemove(list) {
   S.dialogs.confirm = {
@@ -263,57 +260,16 @@ onBeforeUnmount(() => {
 // ---------------------------------------------------------------- groups
 function ctxGroup(e, g) {
   place.value = g.id
-  const copyTo = toLibraries((l) => call('tag_group_items', { id: g.id }).then((ids) => edit.sendTo(l, ids, false), (err) => toast(errorText(err), 'error')))
-  groupItems.value = [
-    { label: t('tags.view.menu.showItems'), icon: 'photo-search', disabled: !inGroup(g.id).length, command: () => filterItems(inGroup(g.id).map((t) => t.name)) },
-    { separator: true },
-    { label: t('tags.view.menu.rename'), icon: 'cursor-text', shortcut: 'F2', command: () => (renamingGroup.value = { id: g.id, name: g.name }) },
-    { label: t('tags.view.menu.changeIcon'), icon: 'mood-smile', command: () => (S.dialogs.icon = { kind: 'tagGroup', id: g.id, current: g.icon, color: g.color }) },
-    { label: t('tags.view.menu.remove'), icon: 'trash', shortcut: 'Delete', command: () => removeGroup(g) },
-    { separator: true, visible: copyTo.length > 0 },
-    { label: t('tags.view.menu.copyTo'), icon: 'books', visible: copyTo.length > 0, items: copyTo },
-    { separator: true },
-    { dots: LOOK_COLORS.map(([n, c]) => ({ label: colorName(n), color: c, selected: (g.color || null) === c, command: () => edit.tag('group_look', { id: g.id, color: c, name: g.icon }) })) },
-  ]
+  groupItems.value = [{ label: t('tags.view.menu.showItems'), icon: 'photo-search', disabled: !inGroup(g.id).length, command: () => filterItems(inGroup(g.id).map((t) => t.name)) }, { separator: true }, ...groupEdits.menu(g)]
   groupMenu.value.show(e)
-}
-function removeGroup(g) {
-  S.dialogs.confirm = {
-    title: t('tags.view.removeGroup.title', { name: g.name }),
-    body: t('tags.view.removeGroup.body'),
-    ok: () => {
-      edit.tag('delete_group', { id: g.id })
-      place.value = 'all'
-    },
-  }
-}
-async function finishGroupRename() {
-  const r = renamingGroup.value
-  renamingGroup.value = null
-  if (r && r.name.trim()) await edit.tag('rename_group', { id: r.id, name: r.name.trim() })
-}
-async function finishAddGroup() {
-  const name = (addingGroup.value || '').trim()
-  addingGroup.value = null
-  if (name) await edit.tag('new_group', { name })
 }
 watch(() => S.renameSide, (r) => {
   if (r?.kind !== 'tagGroup') return
   S.renameSide = null
   const [one] = targets()
   if (selected.value.size === 1 && one) renaming.value = { id: one.id, name: one.name }
-  else if (currentGroup.value) renamingGroup.value = { id: currentGroup.value.id, name: currentGroup.value.name }
+  else if (currentGroup.value) groupEdits.rename(currentGroup.value)
 })
-function dragGroup(e, g) {
-  beginDrag(e, {
-    drop: (target, zone) => {
-      const list = groups.value.map((x) => x.id).filter((id) => id !== g.id)
-      const at = list.indexOf(Number(target.split(':')[1])) + (zone === 'after' ? 1 : 0)
-      list.splice(at, 0, g.id)
-      edit.tag('group_order', { name: list.join(',') })
-    },
-  }, g.name, { sort: true, accept: (x) => /^tgroup:\d+$/.test(x) })
-}
 const description = ref('')
 // not by other changes to the group, which would take what is being typed
 watch([() => currentGroup.value?.id, () => currentGroup.value?.description || ''], ([, text]) => (description.value = text), { immediate: true })
@@ -324,7 +280,7 @@ function saveDescription() {
 function key(e) {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return
   if (e.key === 'Delete' && selected.value.size) confirmRemove(targets())
-  else if (e.key === 'Delete' && currentGroup.value) removeGroup(currentGroup.value)
+  else if (e.key === 'Delete' && currentGroup.value) groupEdits.remove(currentGroup.value)
 }
 function startAddTag() {
   addingTag.value = ''
@@ -336,15 +292,11 @@ function startAddTag() {
   <div class="tagsview" tabindex="-1" @keydown="key">
     <aside class="groups">
       <div class="g" :class="{ active: place === 'all' }" @click="place = 'all'"><AppIcon name="bookmark" :size="18" /><span class="grow">{{ $t('tags.view.allTags') }}</span><span class="count">{{ allTags.length }}</span></div>
-      <div class="g" :class="{ active: place === 'none' }" data-drop="tgroup:none" @click="place = 'none'"><AppIcon name="folder-question" :size="18" /><span class="grow">{{ $t('tags.view.uncategorized') }}</span><span class="count">{{ tagCounts.uncat }}</span></div>
+      <div class="g" :class="{ active: place === 'none' }" data-drop="tgroup:none" @click="place = 'none'"><AppIcon name="folder-question" :size="18" /><span class="grow">{{ $t('tags.view.uncategorized') }}</span><span class="count">{{ tagCounts.none }}</span></div>
       <div class="g" :class="{ active: place === 'starred' }" data-drop="tgroup:star" @click="place = 'starred'"><AppIcon name="star" :size="18" /><span class="grow">{{ $t('tags.view.starred') }}</span><span class="count">{{ tagCounts.starred }}</span></div>
-      <div class="head row"><span class="section-title grow">{{ $t('tags.view.groups', { n: groups.length }) }}</span><button class="icon-btn mini" v-tooltip="$t('tags.view.newGroup')" @click="addingGroup = ''"><AppIcon name="plus" :size="15" /></button></div>
-      <div v-if="addingGroup !== null" class="g"><AppIcon name="bookmark" :size="18" /><InputText v-model="addingGroup" v-focus class="field inline grow" :placeholder="$t('tags.view.groupName')" @keydown.enter="finishAddGroup" @keydown.esc="addingGroup = null" @blur="finishAddGroup" /></div>
-      <div v-for="g in groups" :key="g.id" class="g" :class="{ active: place === g.id }" :data-drop="'tgroup:' + g.id" @click="place = g.id" @pointerdown="dragGroup($event, g)" @contextmenu.prevent="ctxGroup($event, g)">
-        <AppIcon :name="g.icon || 'bookmark'" :size="18" :style="{ color: g.color || undefined }" />
-        <InputText v-if="renamingGroup && renamingGroup.id === g.id" v-model="renamingGroup.name" v-focus class="field inline grow" @click.stop @pointerdown.stop @keydown.enter="finishGroupRename" @keydown.esc="renamingGroup = null" @blur="finishGroupRename" />
-        <span v-else class="grow ellipsis">{{ g.name }}</span>
-        <span class="count">{{ tagCounts.byGroup.get(g.id) || 0 }}</span>
+      <div class="head row" data-drop="tgroup-root"><span class="section-title grow">{{ $t('tags.view.groups', { n: groups.length }) }}</span><button class="icon-btn mini" v-tooltip="$t('tags.view.newGroup')" @click="groupEdits.add()"><AppIcon name="plus" :size="15" /></button></div>
+      <div data-drop-list>
+        <TagGroupRow v-for="r in groupEdits.rows()" :key="r.key" :row="r" :edits="groupEdits" :active="place === r.g?.id" :count="tagCounts.byGroup.get(r.g?.id) || 0" @choose="place = r.g.id" @menu="ctxGroup($event, r.g)" />
       </div>
     </aside>
     <div class="main">
@@ -358,8 +310,8 @@ function startAddTag() {
           <h3 v-if="s.name"><span v-if="s.color" class="head-dot" :style="{ background: s.color }" />{{ s.name }} <span class="count big">({{ s.list.length }})</span></h3>
           <div class="tag-list" :class="view.layout">
             <div v-for="t in s.list" :key="t.id" class="tag" :class="{ sel: selected.has(t.id) }" :data-tag="t.name" @click="click($event, t)" @dblclick="filterItems([t.name])" @pointerdown="dragTag($event, t)" @contextmenu.prevent="ctx($event, t)">
-              <AppIcon v-if="t.starred" name="star-filled" :size="12" class="star" :style="{ color: colorOf(t) || undefined }" />
-              <span v-else class="bullet" :style="{ background: colorOf(t) || undefined }" />
+              <AppIcon v-if="t.starred" name="star-filled" :size="12" class="star" :style="{ color: tagColor(t) || undefined }" />
+              <span v-else class="bullet" :style="{ background: tagColor(t) || undefined }" />
               <InputText v-if="renaming && renaming.id === t.id" v-model="renaming.name" v-focus class="field inline" @click.stop @pointerdown.stop @keydown.enter="finishRename" @keydown.esc="renaming = null" @blur="finishRename" />
               <span v-else class="ellipsis name"><AppHighlight :text="t.name" :q="q" /></span>
               <span class="count">({{ t.count }})</span>
@@ -379,7 +331,7 @@ function startAddTag() {
 <style scoped>
 .tagsview { position: absolute; inset: 0; display: flex; outline: none; }
 .groups { width: round(18.32rem, 1px); flex: none; border-right: 1px solid var(--border); padding: calc(0.7rem * var(--g)) var(--pane-pad); overflow-y: auto; }
-.g { position: relative; display: flex; align-items: center; gap: calc(0.7rem * var(--g)); height: round(2.31rem, 1px); padding: 0 calc(0.7rem * var(--g)); border-radius: calc(6px * var(--r)); font-size: 1rem; }
+.g { position: relative; display: flex; align-items: center; gap: calc(0.56rem * var(--g)); height: round(2.1rem * var(--row), 1px); padding: 0 calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); font-size: 1rem; }
 .g .ico { color: var(--text-muted); }
 .g:hover { background: var(--hover); }
 .g.active { background: var(--active); }

@@ -717,14 +717,11 @@ impl<'a> Compiler<'a> {
         })
     }
 
-    /// Items carrying any tag of a group matching `seed_where`.
+    /// Items carrying any tag of a group matching `seed_where` or of the groups inside it.
     fn in_tag_group(&self, seed_where: &str, neg: bool) -> String {
-        let tags = "SELECT x.asset_id FROM asset_tags x JOIN tag_group_members g ON g.tag_id = x.tag_id JOIN tag_groups n ON n.id = g.group_id";
-        if neg {
-            format!("NOT EXISTS ({tags} WHERE x.asset_id = a.id AND ({seed_where}))")
-        } else {
-            format!("a.id IN ({tags} WHERE ({seed_where}){})", self.own("x.asset_id"))
-        }
+        let cte = format!("WITH RECURSIVE sub(id) AS (SELECT n.id FROM tag_groups n WHERE {seed_where} UNION SELECT c.id FROM tag_groups c JOIN sub ON c.parent_id = sub.id)");
+        let tags = format!("{cte} SELECT x.asset_id FROM asset_tags x JOIN tag_group_members m ON m.tag_id = x.tag_id WHERE m.group_id IN (SELECT id FROM sub){}", self.own("x.asset_id"));
+        format!("a.id {}IN ({tags})", if neg { "NOT " } else { "" })
     }
 
     /// Tag group membership through an item's tags: groups are matched by UUID, numeric ID or name.
