@@ -11,6 +11,7 @@ import Button from 'openvue/button'
 import ButtonGroup from 'openvue/buttongroup'
 import { badgeShown, L, cycleLibrary, cycleInspector, dockSide, folderViewState, inspectorNarrow, libraryNarrow, resetFolderView } from './arrangement.js'
 import { openPrefs, saveUi } from '../app/preferences.js'
+import { TAG_LAYOUTS, TAG_SORTS, setTagView } from '../tags/tags.js'
 import { S } from '../app/state.js'
 import { goBack, goForward, scopeTitle, setScope, showTags, shownView } from '../library/navigation.js'
 import { tagTree } from '../tags/tagGroups.js'
@@ -212,12 +213,6 @@ function toggleGroup(g) {
 // ---------------------------------------------------------------- the tag manager's controls
 const tagView = computed(() => S.ui.tagView)
 const tagSortPop = ref()
-const TAG_LAYOUTS = computed(() => [{ value: 'grid', label: t('layout.tags.grid'), icon: 'layout-grid' }, { value: 'list', label: t('layout.tags.list'), icon: 'menu-2' }])
-const TAG_SORTS = ['az', 'za', 'high', 'low']
-function setTagView(k, v) {
-  tagView.value[k] = v
-  saveUi()
-}
 
 // ---------------------------------------------------------------- an opened item's controls
 const rawMenu = ref()

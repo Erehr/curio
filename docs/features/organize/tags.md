@@ -59,6 +59,8 @@ While the Tag Manager is open, the toolbar has these controls:
     - **Group by**: **Alphabet** (grouped under initial letters, or `#` for non-letters; omitted when sorting by count or viewing one group) or **Groups** (grouped under each tag group, plus **Uncategorized**).
 - **Search**: Type in the toolbar search box to fuzzy-filter tags by tag name or group name.
 
+Right-click an empty area for **New tag**, **New group** (**New subgroup** in a tag group) and the same sorting, grouping and view options. A new tag joins the open tag group.
+
 Select multiple tags with ++ctrl++-click, ++shift++-click or by dragging a selection box across empty space. Press ++escape++ to clear the tag selection.
 
 ## Edit & merge

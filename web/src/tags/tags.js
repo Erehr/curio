@@ -1,6 +1,8 @@
 // Tag colours, and the tag and folder picker.
 import { computed } from 'vue'
 import { S } from '../app/state.js'
+import { saveUi } from '../app/preferences.js'
+import { t } from '../shared/i18n.js'
 import { tagTree } from './tagGroups.js'
 
 // ------------------------------------------------------------------ tag colours
@@ -17,6 +19,15 @@ export function tagColor(nameOrTag) {
 export function tagTint(name) {
   const c = tagColor(name)
   return c ? { '--tint': c } : {}
+}
+
+// ------------------------------------------------------------------ how the tag manager lists them
+
+export const TAG_SORTS = ['az', 'za', 'high', 'low']
+export const TAG_LAYOUTS = computed(() => [{ value: 'grid', label: t('layout.tags.grid'), icon: 'layout-grid' }, { value: 'list', label: t('layout.tags.list'), icon: 'menu-2' }])
+export function setTagView(key, value) {
+  S.ui.tagView[key] = value
+  saveUi()
 }
 
 // ------------------------------------------------------------------ folder refs and labels

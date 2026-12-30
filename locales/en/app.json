@@ -2380,7 +2380,9 @@
         "high": "Count (High→Low)",
         "low": "Count (Low→High)"
       },
+      "sortBy": "Sort by",
       "groupBy": "Group by",
+      "view": "View",
       "alphabet": "Alphabet",
       "groups": "Groups",
       "sortTip": "Sort and group"

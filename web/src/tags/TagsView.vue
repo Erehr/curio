@@ -12,7 +12,7 @@ import AppHighlight from '../shared/AppHighlight.vue'
 import AppMenu from '../shared/AppMenu.vue'
 import { dragTags, removeTags, tagMenu, useTagGroups } from './tagEditing.js'
 import { countTags, tagTree } from './tagGroups.js'
-import { tagColor } from './tags.js'
+import { TAG_LAYOUTS, TAG_SORTS, setTagView, tagColor } from './tags.js'
 import TagGroupRow from './TagGroupRow.vue'
 
 // The tag manager: All, Uncategorized, Starred and the groups on the left; tags on the right, as a
@@ -30,6 +30,7 @@ const menu = ref()
 const menuItems = ref([])
 const groupMenu = ref()
 const groupItems = ref([])
+const bgMenu = ref()
 const renaming = ref(null)
 const addingTag = ref(null)
 const groupEdits = useTagGroups({ keys: true, onRemoved: () => (place.value = 'all') })
@@ -138,8 +139,20 @@ async function finishRename() {
 async function finishAddTag() {
   const name = (addingTag.value || '').trim()
   addingTag.value = null
-  if (name) await edit.tag('new_tag', { name, group: currentGroup.value?.id ?? null })
+  if (!name) return
+  await edit.tag('new_tag', { name, group: currentGroup.value?.id ?? null })
+  added.value = name.toLowerCase()
 }
+// a tag just made is chosen and scrolled to once it is listed, as sorting may put it far from the field
+const added = ref(null)
+watch([added, flat], () => {
+  const tag = added.value && flat.value.find((x) => x.name.toLowerCase() === added.value)
+  if (!tag) return
+  added.value = null
+  selected.value = new Set([tag.id])
+  anchor = tag.id
+  nextTick(() => cols.value?.querySelector('.tag.sel')?.scrollIntoView({ block: 'nearest' }))
+})
 function dragTag(e, t) {
   // a finger scrolls the list, and a tag it is held on is chosen with its menu
   if (e.pointerType === 'touch') return
@@ -210,6 +223,25 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', escape, true)
 })
 
+// ---------------------------------------------------------------- the empty background
+function bgItems() {
+  const group = currentGroup.value
+  const choice = (key, value, label, icon) => ({ label, icon, checked: view.value[key] === value, command: () => setTagView(key, value) })
+  return [
+    { label: t('tags.view.newTag'), icon: 'plus', visible: place.value !== 'starred', command: startAddTag },
+    { label: group ? t('tags.view.menu.newSubgroup') : t('tags.view.newGroup'), icon: 'bookmark-plus', command: () => groupEdits.add(group?.id) },
+    { separator: true },
+    { label: t('layout.tags.sortBy'), icon: 'arrows-sort', items: TAG_SORTS.map((v) => choice('sort', v, t(`layout.tags.sorts.${v}`))) },
+    { label: t('layout.tags.groupBy'), icon: 'layout-list', visible: !group, items: [choice('groupBy', 'alphabet', t('layout.tags.alphabet')), choice('groupBy', 'groups', t('layout.tags.groups'))] },
+    { label: t('layout.tags.view'), icon: 'layout-grid', items: TAG_LAYOUTS.value.map((x) => choice('layout', x.value, x.label, x.icon)) },
+  ]
+}
+function ctxBackground(e) {
+  if (e.defaultPrevented || e.target.closest('input, textarea')) return
+  e.preventDefault()
+  bgMenu.value.show(e)
+}
+
 // ---------------------------------------------------------------- groups
 function ctxGroup(e, g) {
   place.value = g.id
@@ -235,7 +267,7 @@ function startAddTag() {
 </script>
 
 <template>
-  <div class="tagsview" tabindex="-1" @keydown="key">
+  <div class="tagsview" tabindex="-1" @keydown="key" @contextmenu="ctxBackground">
     <aside class="groups">
       <div class="g" :class="{ active: place === 'all' }" @click="place = 'all'"><AppIcon name="bookmark" :size="18" /><span class="grow">{{ $t('tags.view.allTags') }}</span><span class="count">{{ allTags.length }}</span></div>
       <div class="g" :class="{ active: place === 'none' }" data-drop="tgroup:none" @click="place = 'none'"><AppIcon name="folder-question" :size="18" /><span class="grow">{{ $t('tags.view.uncategorized') }}</span><span class="count">{{ tagCounts.none }}</span></div>
@@ -268,6 +300,7 @@ function startAddTag() {
       </div>
     </div>
     <AppMenu ref="menu" :model="() => menuItems" searchable />
+    <AppMenu ref="bgMenu" :model="bgItems" />
     <AppMenu ref="groupMenu" :model="() => groupItems" searchable />
   </div>
 </template>
