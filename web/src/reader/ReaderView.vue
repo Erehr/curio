@@ -12,7 +12,7 @@ import { pluginKeys } from '../plugins/pluginActions.js'
 import AppMenu from '../shared/AppMenu.vue'
 import { Comic } from './comic.js'
 import { BOOK_EXTS, openBook } from './bookfile.js'
-import { ReadState } from './readstate.js'
+import { isAway, ReadState } from './readstate.js'
 import { current } from './defaults.js'
 import { createReaderHost } from './readerHost.js'
 import { keyText, t } from './readerText.js'
@@ -136,12 +136,21 @@ function publishTools(args) {
 const curio = createReaderHost({ showMenu, setTools: publishTools })
 
 let saveFailed = false
+let unsaved = false
 // said once until a save works again, since every page turned saves; a lost connection has a notice of its own
 function notSaved(e) {
-  if (saveFailed || e?.code === 'unreachable') return
+  if (isAway(e)) unsaved = true
+  if (saveFailed || isAway(e)) return
   saveFailed = true
   curio.ui.notify({ text: t('reader.notSaved', { error: errorText(e) }), severity: 'error' })
 }
+
+// in a browser nothing waits for the computer but this page
+watch(() => S.linkLost, (lost) => {
+  if (lost || !unsaved) return
+  unsaved = false
+  reading?.saveSoon(true)
+})
 
 function say(what) {
   const note = noteEl.value

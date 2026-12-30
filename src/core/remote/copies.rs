@@ -19,7 +19,7 @@ use crate::core::remote::computers::ask;
 use crate::core::remote::keeper::{self, Keeper};
 use crate::core::remote::kept::{self, Chosen, Form};
 use crate::core::remote::network::{self, Computer, Keep, Place};
-use crate::core::remote::outbox;
+use crate::core::remote::outbox::{self, Apart};
 use crate::core::remote::replica::{Replica, SPARE_SPACE};
 use crate::core::remote::service::Service;
 use crate::core::said::Said;
@@ -31,6 +31,7 @@ const CHOSEN_AT_ONCE: usize = 100_000;
 /// What a window asks about copies (`network_copy` of the shells). `list` says what is kept and how far it is, `set` picks a library's mode and `update` brings its copy up to date now.
 /// `size`, `keep`, `release`, `chosen` and `marks` are about what is chosen with Keep offline, `cache` sets the room for opened files, and `mobile` whether copies are kept up to date over mobile data (`on`).
 /// `refused` lists the changes made offline that the library didn't take, `settle` decides about some of them (`ids`) and `held` about all that wait, to be made (`mine`) or not.
+/// `read` notes what was read (`reading`) while a library without a copy couldn't be reached, and `send` gives the library all that waits, now rather than in its turn.
 #[derive(Default)]
 pub(crate) struct Asked {
     pub(crate) op: String,
@@ -43,6 +44,7 @@ pub(crate) struct Asked {
     pub(crate) ids: Option<Vec<String>>,
     pub(crate) mine: Option<bool>,
     pub(crate) on: Option<bool>,
+    pub(crate) reading: Option<Apart>,
 }
 
 impl Asked {
@@ -100,6 +102,18 @@ impl Asked {
                 return aside(move || marks(&place)).await;
             }
             "refused" => return Ok(json!(outbox::refused(&place?)?)),
+            "read" => {
+                let (place, reading) = (place?, self.reading.ok_or("Nothing was read")?);
+                aside(move || outbox::note_apart(&place, reading).map(|()| keeper::poke(&place))).await?;
+            }
+            "send" => {
+                let place = place?;
+                if outbox::waiting(&place) > 0 {
+                    let link = link(network::load().there(&place)?);
+                    aside(move || outbox::send(&place, &link)).await?;
+                }
+                return Ok(Value::Null);
+            }
             "settle" | "held" => {
                 let (place, ids, held) = (place?, self.ids.unwrap_or_default(), self.op == "held");
                 let of = place.clone();

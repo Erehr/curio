@@ -5,6 +5,9 @@
 const PROGRESS_STEP = 5
 const ISO_DAY = /^(\d{4}-\d{2}-\d{2})/
 
+/** Whether a save failed only because the library's computer can't be reached. */
+export const isAway = (e) => ['unreachable', 'local_network'].includes(e?.code)
+
 /** Local calendar day as YYYY-MM-DD. */
 export function today() {
   const d = new Date()
@@ -105,12 +108,17 @@ export class ReadState {
       fields.read_progress = r.progress
     }
     if (!Object.keys(fields).length) return
+    const before = { ...r.written }
     Object.assign(r.written, {
       state: 'read_state' in fields ? r.state : r.written.state,
       progress: 'read_progress' in fields ? r.progress : r.written.progress,
       dates: 'read_date' in fields ? r.dates : r.written.dates,
     })
     r.writing++
-    return this.curio.item.update({ ids: [r.id], fields }).catch((e) => this.curio.ui.notify({ text: e.message || String(e), severity: 'error' })).finally(() => r.writing--)
+    return this.curio.item.update({ ids: [r.id], fields }).catch((e) => {
+      // a lost connection has a notice of its own, and what wasn't written goes with the next write
+      if (isAway(e)) r.written = before
+      else this.curio.ui.notify({ text: String(e), severity: 'error' })
+    }).finally(() => r.writing--)
   }
 }

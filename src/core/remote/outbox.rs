@@ -192,13 +192,40 @@ pub(super) fn of_reading(fields: &serde_json::Map<String, Value>) -> bool {
 
 /// Notes a change to what was read of an item, for when its library can be reached again. `current` is when the copy is from.
 pub(super) fn note(place: &Place, db: &Db, id: i64, current: i64, change: Change) -> R<()> {
+    noted(place, &uid(db, id)?, Read::of(db, id)?, current, change)
+}
+
+/// What was read of an item whose library has no copy here, as the window knows it.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct Apart {
+    /// The item's id.
+    item: String,
+    /// What the library had when it last answered: the time of its record, the status and the days read.
+    at: i64,
+    status: String,
+    days: Vec<String>,
+    record: Option<Value>,
+    fields: Option<serde_json::Map<String, Value>>,
+}
+
+/// `note` for such an item.
+pub(super) fn note_apart(place: &Place, read: Apart) -> R<()> {
+    let had = Read { record: json!({"at": read.at}), status: read.status, days: read.days, ..Default::default() };
+    let change = match (&read.record, &read.fields) {
+        (Some(record), _) => Change::Record(record),
+        (_, Some(fields)) if of_reading(fields) => Change::Fields(fields),
+        _ => return Err("That isn't about reading".into()),
+    };
+    noted(place, &read.item, had, i64::MAX, change)
+}
+
+fn noted(place: &Place, uid: &str, mut now: Read, current: i64, change: Change) -> R<()> {
     let e = |e: rusqlite::Error| e.to_string();
-    let uid = uid(db, id)?;
     let mut c = open(place, true)?.ok_or("The change couldn't be kept")?;
     let tx = c.transaction_with_behavior(TransactionBehavior::Immediate).map_err(e)?;
-    let mut now = Read::of(db, id)?;
     let theirs = reading::at(&now.record);
-    let before = readings(&tx, &uid, current).map_err(e)?;
+    let before = readings(&tx, uid, current).map_err(e)?;
     before.iter().for_each(|(.., r)| now.with(r));
     let (seq, mut r) = before.into_iter().rev().find(|(_, sent, _)| !sent).map(|(seq, _, r)| (Some(seq), r)).unwrap_or_else(|| (None, Reading { before: now.status.clone(), ..Default::default() }));
     let newer = matches!(&change, Change::Fields(f) if f.contains_key(reading::STATUS) || f.contains_key(reading::PROGRESS));

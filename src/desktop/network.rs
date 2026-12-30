@@ -16,6 +16,7 @@ use crate::core::remote::computers::{self, ask, Change, Problems};
 use crate::core::remote::copies::Asked;
 use crate::core::remote::kept::Chosen;
 use crate::core::remote::network::{self, Computer, Place};
+use crate::core::remote::outbox::Apart;
 use crate::core::remote::{auto_transfer, carrier, router};
 use crate::core::system::{app_dirs, clipboard};
 use crate::desktop::api_host::AppHost;
@@ -212,9 +213,9 @@ pub(super) async fn network_save(state: tauri::State<'_, AppState>, ids: Vec<i64
 
 /// Copies of libraries of other computers on this one (`copies::Asked`); `make` turns one into a library of this computer.
 #[tauri::command]
-pub(super) async fn network_copy(app: tauri::AppHandle, state: tauri::State<'_, AppState>, op: String, path: Option<PathBuf>, mode: Option<String>, locations: Option<bool>, chosen: Option<Vec<Chosen>>, limit: Option<u64>, ids: Option<Vec<String>>, mine: Option<bool>) -> Result<Value, ApiError> {
+pub(super) async fn network_copy(app: tauri::AppHandle, state: tauri::State<'_, AppState>, op: String, path: Option<PathBuf>, mode: Option<String>, locations: Option<bool>, chosen: Option<Vec<Chosen>>, limit: Option<u64>, ids: Option<Vec<String>>, mine: Option<bool>, reading: Option<Apart>) -> Result<Value, ApiError> {
     let open = state.network.lock().clone();
-    let asked = Asked { op, path, mode, locations, chosen, limit, ids, mine, on: None };
+    let asked = Asked { op, path, mode, locations, chosen, limit, ids, mine, on: None, reading };
     if asked.op == "make" {
         let made = asked.make(open, app_dirs::data_dir().join("Libraries")).await?;
         announce_list(&app);
