@@ -13,7 +13,7 @@ Tag one asset or a whole selection from anywhere in the library:
 | Paste copied tags onto the selection | ++ctrl+shift+v++ | Asset context menu › **Paste tags**, or right-click Inspector **Tags** heading › **Paste tags** |
 | Remove a single tag | None | Click the remove button on its Inspector chip, or uncheck it in the tag picker |
 | Remove all tags from the selection | None | Asset context menu › **Remove all tags** (disabled when none have tags), or right-click Inspector **Tags** heading › **Remove all tags** |
-| Drag assets onto a tag | None | Drop selected assets onto any tag in the sidebar **Tags** list |
+| Drag assets onto a tag | None | Drop selected assets onto any tag in the sidebar **Tag list** |
 
 Copying tags stores the unique tag names for pasting onto other assets in the same window and copies them to the system clipboard as a comma-separated list. Right-click any tag chip in the Inspector to **Rename tag**, **Copy tag** or **Remove** it from the selection.
 
@@ -85,4 +85,4 @@ A tag can belong to zero, one or multiple tag groups at the same time:
 | Right-click tag(s) › **Remove from group** (inside a group) | Removes the tag from the current group only |
 | Right-click tag(s) › **Remove from all groups** (outside a group) | Removes the tag from every group |
 
-Everywhere a tag appears (in the Tag Manager, tag picker, sidebar **Tags** list, Inspector chips and List view **Tags** column), it inherits the color of its **first group** according to the Tag Manager group order. A subgroup without a color takes the color of the group it is in. Reordering groups updates inherited colors automatically. For automation and scripting, see the [Tag API](../../api/operations/tag.md) and [Tag group API](../../api/operations/tag-group.md).
+Everywhere a tag appears (in the Tag Manager, tag picker, sidebar **Tag list**, Inspector chips and List view **Tags** column), it inherits the color of its **first group** according to the Tag Manager group order. A subgroup without a color takes the color of the group it is in. Reordering groups updates inherited colors automatically. For automation and scripting, see the [Tag API](../../api/operations/tag.md) and [Tag group API](../../api/operations/tag-group.md).

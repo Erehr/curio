@@ -1920,6 +1920,9 @@
       "tags": {
         "label": "标签列表"
       },
+      "taggroups": {
+        "label": "标签组"
+      },
       "locations": {
         "label": "位置"
       },
@@ -2717,6 +2720,7 @@
       "smart": "智能文件夹",
       "folders": "文件夹",
       "tags": "标签",
+      "taggroups": "标签组",
       "locations": "位置",
       "panels": "插件面板"
     },
@@ -2867,7 +2871,8 @@
       "libraries": "资料库（{n}）",
       "smart": "智能文件夹（{n}）",
       "folders": "文件夹（{n}）",
-      "tags": "标签",
+      "tags": "标签（{n}）",
+      "taggroups": "标签组（{n}）",
       "locations": "位置（{n}）"
     },
     "folderName": "文件夹名称",
@@ -2885,6 +2890,7 @@
       "trash": "回收站"
     },
     "subfolderName": "子文件夹名称",
+    "moreTags": "还有 {count} 个",
     "scope": {
       "folders": "文件夹",
       "empty": "空文件夹",

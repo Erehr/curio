@@ -3,7 +3,10 @@ import { t } from '../shared/i18n.js'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { listedRoot, sideClick, sideSelected, sideTargets, sideMenuClosed, deleteSide, startNewFolder, finishNewFolder, newFolderListed, rootIcon, LOOK_COLORS, colorName, sideScoped, sideItemInScope, folderInScope, rootDirsMap, loadRootDirs, focusSide, sideCurrent, intoView, treeRowStyle, treeCaretLeft, treeGuides, createLocationDir, renameLocationDir, deleteLocationDir, locationDirToLibrary } from './sidebar.js'
 import { tagColor } from '../tags/tags.js'
-import { smartOpen, rootOpen, folderOpen, S } from '../app/state.js'
+import { tagTree } from '../tags/tagGroups.js'
+import { dragTags, tagMenu, tagRows, useTagGroups } from '../tags/tagEditing.js'
+import TagGroupRow from '../tags/TagGroupRow.vue'
+import { smartOpen, rootOpen, folderOpen, tagGroupOpen, S } from '../app/state.js'
 import { openPrefs, saveUi } from '../app/preferences.js'
 import { L, cycleLibrary, togglePhoneRail } from '../layout/arrangement.js'
 import { setScope, filterByTag, showTags, showView, shownView } from '../library/navigation.js'
@@ -48,7 +51,7 @@ const isMenuForm = computed(() => props.id.startsWith('m.'))
 const isList = computed(() => props.mode === 'panel' && !isMenuForm.value)
 const rail = computed(() => props.mode === 'rail')
 const q = computed(() => S.sideFilter)
-const LISTS = ['favorites', 'libraries', 'quick', 'smart', 'folders', 'tags', 'locations', 'panels']
+const LISTS = ['favorites', 'libraries', 'quick', 'smart', 'folders', 'tags', 'taggroups', 'locations', 'panels']
 const fmt = (n) => (n == null ? '' : Number(n).toLocaleString())
 // a list's count, left out when there is nothing to count
 const cnt = (n) => (n ? fmt(n) : '')
@@ -370,7 +373,11 @@ function dirRows(r) {
 }
 const dirActive = (r, d) => S.view === 'grid' && S.scope.kind === 'rootdir' && S.scope.id === r.id && S.scope.path === d.path
 
-// the folder or location the view shows, wherever it was opened from (an item's folder in the Inspector, the breadcrumb, back and forward, a subfolder in the grid): its list opens down to it and scrolls its row into view
+// the groups with the tags in them, or alone
+const TAG_LISTS = ['tags', 'taggroups']
+const withTags = computed(() => listId.value === 'tags')
+
+// the folder, location, tag or tag group the view shows, wherever it was opened from (an item's folder in the Inspector, the breadcrumb, back and forward, a subfolder in the grid): its list opens down to it and scrolls its row into view
 const REVEAL_TRIES = 20
 const REVEAL_WAIT_MS = 50
 watch(() => [S.scope.kind, S.scope.id, S.scope.path], async () => {
@@ -390,6 +397,16 @@ watch(() => [S.scope.kind, S.scope.id, S.scope.path], async () => {
       loadRootDirs(id)
     }
     row = kind === 'root' ? `[data-drop="root:${id}"]` : `[data-dir="${CSS.escape(id + ':' + path)}"]`
+  } else if (TAG_LISTS.includes(listId.value) && kind === 'tagGroup') {
+    for (const g of tagTree.value.trail(id).slice(0, -1)) tagGroupOpen[g.id] = true
+    row = `[data-side-nav="tagGroup:${id}"]`
+  } else if (withTags.value && kind === 'tag') {
+    // a tag in several groups is listed in each: one already open will do, or else its first
+    const groups = S.sidebar.tags.find((x) => x.id === id)?.group_ids || []
+    const isOpen = (g) => tagTree.value.trail(g).every((x) => tagGroupOpen[x.id])
+    if (!groups.length) tagGroupOpen.none = true
+    else if (!groups.some(isOpen)) for (const g of tagTree.value.trail(groups[0])) tagGroupOpen[g.id] = true
+    row = `[data-side-nav^="tag:${id}:"]`
   } else return
   // the opened rows are drawn first, and a location's folders come from disk
   for (let i = 0; i < REVEAL_TRIES; i++) {
@@ -472,12 +489,76 @@ function rootRowItems(r) {
 }
 
 // ---------------------------------------------------------------- tags
-const tags = computed(() => [...S.sidebar.tags].filter((t) => t.count > 0 && fuzzy(t.name, q.value)).sort((a, b) => b.count - a.count).slice(0, 12))
-function clickTag(e, tag) {
-  focusSide('tag:' + tag.id)
-  S.sideSel = { kind: null, ids: [], anchor: null }
+// a longer list than this ends in a row that opens the Tags view
+const TAGS_SHOWN = 100
+const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+/** The most used of these tags and the one in view, by name. */
+function someTags(list) {
+  const used = list.filter((t) => t.count > 0).sort((a, b) => b.count - a.count)
+  const tags = used.filter((x, i) => i < TAGS_SHOWN || (S.scope.kind === 'tag' && x.id === S.scope.id))
+  return { tags: tags.sort(byName), more: used.length - tags.length }
+}
+const tagsByGroup = computed(() => {
+  const m = new Map()
+  for (const tag of S.sidebar.tags) for (const g of tag.group_ids?.length ? tag.group_ids : ['none']) m.has(g) ? m.get(g).push(tag) : m.set(g, [tag])
+  return new Map([...m].map(([g, list]) => [g, someTags(list)]))
+})
+const NO_TAGS = { tags: [], more: 0 }
+const tagsIn = (g) => tagsByGroup.value.get(g) || NO_TAGS
+const groupEdits = useTagGroups({ keys: true })
+const tagListRows = computed(() => {
+  if (!TAG_LISTS.includes(listId.value)) return []
+  const none = withTags.value ? tagsIn('none') : NO_TAGS
+  if (q.value) {
+    const groups = S.sidebar.tagGroups.filter((g) => fuzzy(g.name, q.value)).map((g) => ({ g, key: g.id, depth: 0, tail: [], first: false, kids: false }))
+    const { tags, more } = withTags.value ? someTags(S.sidebar.tags.filter((x) => fuzzy(x.name, q.value))) : NO_TAGS
+    return [...groups, ...tagRows(tags, more, 'all', 0, [])]
+  }
+  // with nothing to tell them apart from, tags in no group need no row of their own
+  if (!S.sidebar.tagGroups.length) return [...groupEdits.rows(), ...tagRows(none.tags, none.more, 'none', 0, [])]
+  return [...groupEdits.rows(withTags.value ? tagsIn : null), ...(none.tags.length ? [{ none: true, key: 'none' }, ...(tagGroupOpen.none ? tagRows(none.tags, none.more, 'none', 1, []) : [])] : [])]
+})
+const renamingTag = ref(null) // { id, name, key }
+async function finishTagRename() {
+  const r = renamingTag.value
+  renamingTag.value = null
+  if (r?.name.trim()) await edit.tag('rename', { id: r.id, name: r.name.trim() })
+}
+function clickTag(e, tag, key = `tag:${tag.id}`) {
+  focusSide(key)
+  S.sideSel = { kind: 'tag', ids: [tag.id], anchor: tag.id }
   if (e.ctrlKey || e.metaKey) filterByTag(tag.name, true)
   else setScope('tag', tag.id)
+}
+function clickTagGroup(g) {
+  focusSide('tagGroup:' + g.id)
+  S.sideSel = { kind: 'tagGroup', ids: [g.id], anchor: g.id }
+  setScope('tagGroup', g.id)
+}
+const sideTagKey = (r) => `tag:${r.tag.id}:${r.parent}`
+const renameTagRow = (r) => (renamingTag.value = { id: r.tag.id, name: r.tag.name, key: r.key })
+const tagRowItems = (r) => tagMenu([r.tag], { here: typeof r.parent === 'number' ? r.parent : null, keys: true, rename: () => renameTagRow(r) })
+function openTagMenu(e, kind, id, items) {
+  sideTargets(kind, id)
+  openRow(e, items)
+}
+// F2 with a tag or a group selected
+watch(() => S.renameSide, (r) => {
+  if (r?.id == null || !TAG_LISTS.includes(props.id)) return
+  const row = r.kind === 'tag' ? tagListRows.value.find((x) => x.tag?.id === r.id) : null
+  const g = r.kind === 'tagGroup' && tagTree.value.byId.get(r.id)
+  if (!row && !g) return
+  if (row) renameTagRow(row)
+  else groupEdits.rename(g)
+  S.renameSide = null
+})
+const tagMenuEntries = (parent = null) => {
+  const tagEntries = ({ tags, more }, place) => [...tags.map((x) => ({ label: x.name, icon: 'hash', iconColor: tagColor(x), count: cnt(x.count), drop: 'tag:' + x.id, current: S.scope.kind === 'tag' && S.scope.id === x.id, command: () => setScope('tag', x.id) })), ...(more ? [{ label: t('sidebar.moreTags', { count: more }), icon: 'dots', command: () => showTags(place) }] : [])]
+  const groups = tagTree.value.kidsOf(parent).map((g) => {
+    const items = tagMenuEntries(g.id)
+    return { label: g.name, icon: g.icon || 'bookmark', iconColor: tagTree.value.color(g.id), count: cnt(g.count), current: S.scope.kind === 'tagGroup' && S.scope.id === g.id, items: items.length ? items : undefined, command: () => setScope('tagGroup', g.id) }
+  })
+  return withTags.value ? [...groups, ...tagEntries(tagsIn(parent ?? 'none'), parent ?? 'none')] : groups
 }
 
 // ---------------------------------------------------------------- favorites
@@ -599,7 +680,7 @@ const menuEntries = () => {
       return [...tree(null), { separator: true }, { label: t('sidebar.menu.newSmart'), icon: 'plus', command: () => newSmart() }]
     }
     case 'folders': return [...folderMenuItems(), { separator: true }, { label: t('sidebar.menu.newFolder'), icon: 'plus', shortcut: shortcutLabel(S.ui.keys, 'folder.new'), command: () => startNewFolder() }]
-    case 'tags': return tags.value.map((t) => ({ label: t.name, icon: 'hash', count: cnt(t.count), drop: 'tag:' + t.id, command: () => setScope('tag', t.id) }))
+    case 'tags': case 'taggroups': return tagMenuEntries()
     case 'locations': return [...allRoots.value.map((r) => ({ label: r.label, icon: rootIcon(r), color: r.color, count: cnt(r.asset_count), current: S.scope.kind === 'root' && S.scope.id === r.id, command: () => setScope('root', r.id) })), { separator: true }, { label: t('sidebar.menu.addLocation'), icon: 'plus', visible: S.can.manage, command: () => addPick('folder', false) }]
     case 'panels': return S.contrib.panels.flatMap((p) => p.filters.map((f) => ({ label: f.label, icon: 'filter', command: () => usePanelFilter(f) })))
     case 'libswitcher': case 'libcard': return libItems()
@@ -613,17 +694,18 @@ const menuCount = computed(() => {
     case 'quick': return quick.value.filter((x) => !x.hidden).length
     case 'smart': return S.sidebar.smart.length
     case 'folders': return S.sidebar.folders.length
-    case 'tags': return tags.value.length
+    case 'tags': return S.sidebar.tags.length + S.sidebar.tagGroups.length
+    case 'taggroups': return S.sidebar.tagGroups.length
     case 'locations': return allRoots.value.length
     case 'panels': return S.contrib.panels.reduce((n, x) => n + x.filters.length, 0)
     case 'libraries': return libraries.value.length
     default: return null
   }
 })
-const emptyMenu = computed(() => ['favorites', 'tags', 'panels'].includes(listId.value) && menuCount.value === 0)
+const emptyMenu = computed(() => ['favorites', 'tags', 'taggroups', 'panels'].includes(listId.value) && menuCount.value === 0)
 const label = computed(() => (LISTS.includes(listId.value) ? t(`sidebar.lists.${listId.value}`) : ['library', 'libcard'].includes(listId.value) ? libName.value : undefined))
 // every widget has an icon of its own, which is all the compact sidebar shows of it
-const icon = computed(() => ({ favorites: 'pin', libraries: 'books', quick: 'inbox', smart: 'layout-grid', folders: 'folder', tags: 'hash', locations: 'device-desktop', panels: 'puzzle', library: 'books', libcard: 'books', libswitcher: 'books' })[listId.value] || WIDGETS[props.id]?.icon || 'point')
+const icon = computed(() => ({ favorites: 'pin', libraries: 'books', quick: 'inbox', smart: 'layout-grid', folders: 'folder', tags: 'hash', taggroups: 'bookmarks', locations: 'device-desktop', panels: 'puzzle', library: 'books', libcard: 'books', libswitcher: 'books' })[listId.value] || WIDGETS[props.id]?.icon || 'point')
 // ---------------------------------------------------------------- a section's heading folds it
 const sectionState = computed(() => L().widgetState?.['list.' + props.id] || {})
 const closed = computed(() => !props.popup && !!sectionState.value.collapsed && !q.value && !sideScoped())
@@ -665,6 +747,7 @@ const railResults = computed(() => {
   const out = []
   for (const s of S.sidebar.smart) if (hit(s.name) && (!scoped || smartInScope(s))) out.push({ key: 's' + s.id, icon: s.icon || 'layout-grid', label: s.name, count: s.count, go: () => setScope('smart', s.id) })
   for (const f of S.sidebar.folders) if (hit(f.name) && folderInScope(f)) out.push({ key: 'f' + f.id, icon: f.icon || 'folder', color: f.color, label: f.name, count: f.count, go: () => setScope('folder', f.id) })
+  if (!scoped) for (const g of S.sidebar.tagGroups) if (hit(g.name)) out.push({ key: 'tg' + g.id, icon: g.icon || 'bookmark', color: tagTree.value.color(g.id), label: g.name, count: g.count, go: () => setScope('tagGroup', g.id) })
   if (!scoped) for (const g of S.sidebar.tags) if (g.count > 0 && hit(g.name)) out.push({ key: 't' + g.id, icon: 'bookmark', color: tagColor(g), label: g.name, count: g.count, go: () => setScope('tag', g.id) })
   for (const r of allRoots.value) if (hit(r.label) && (!scoped || rootInScope(r))) out.push({ key: 'r' + r.id, icon: rootIcon(r), color: r.color, label: r.label, count: r.asset_count, go: () => setScope('root', r.id) })
   return out.slice(0, 60)
@@ -828,13 +911,30 @@ function railClick(e) {
     </div>
   </template>
 
-  <template v-else-if="id === 'tags'">
-    <template v-if="S.sidebar.tags.length">
-      <div class="head row"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.tags') }}</span><AppIcon name="caret-right-filled" :size="11" class="sec-caret" :class="{ open: !closed }" /></span><span class="grow" /></div>
-      <div v-for="t in closed ? [] : tags" :key="t.id" class="item" :data-side-nav="'tag:' + t.id" :class="{ active: S.view === 'grid' && S.scope.kind === 'tag' && S.scope.id === t.id, 'side-cur': sideCurrent('tag:' + t.id) }" :data-drop="'tag:' + t.id" @click="clickTag($event, t)">
-        <AppIcon name="bookmark" :size="16" :style="{ color: tagColor(t) || undefined }" /><span class="name"><AppHighlight :text="t.name" :q="q" /></span><span class="count">{{ cnt(t.count) }}</span>
-      </div>
-    </template>
+  <template v-else-if="TAG_LISTS.includes(id)">
+    <div class="head row" data-drop="tgroup-root"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ withTags ? $t('sidebar.sections.tags', { n: S.sidebar.tags.length }) : $t('sidebar.sections.taggroups', { n: S.sidebar.tagGroups.length }) }}</span><AppIcon name="caret-right-filled" :size="11" class="sec-caret" :class="{ open: !closed }" /></span><span class="grow" />
+      <button class="icon-btn mini" v-tooltip="$t('tags.view.newGroup')" @click="groupEdits.add()"><AppIcon name="plus" :size="14" /></button></div>
+    <div v-if="!closed" data-drop-list>
+      <template v-for="r in tagListRows" :key="r.key">
+        <TagGroupRow v-if="r.g || r.adding" :row="r" :edits="groupEdits" :q="q" :count="cnt(r.g?.count)" :active="!!r.g && sideSelected('tagGroup', r.g.id)" :data-side-nav="r.g ? 'tagGroup:' + r.g.id : undefined" :class="{ 'side-cur': r.g && sideCurrent('tagGroup:' + r.g.id) }" @choose="clickTagGroup(r.g)" @menu="openTagMenu($event, 'tagGroup', r.g.id, groupEdits.menu(r.g))" />
+        <div v-else-if="r.none" class="item tree" :style="treeRowStyle(0)" data-drop="tgroup:none" @click="tagGroupOpen.none = !tagGroupOpen.none">
+          <span class="caret" :style="{ left: treeCaretLeft(0) }"><AppIcon :name="tagGroupOpen.none ? 'caret-down-filled' : 'caret-right-filled'" :size="10" /></span>
+          <AppIcon name="bookmark-question" :size="18" /><span class="name">{{ $t('tags.view.uncategorized') }}</span>
+        </div>
+        <div v-else class="item tree" :data-depth="r.depth" :style="treeRowStyle(r.depth)" :data-drag-with="r.together && r.depth ? '' : undefined" :data-side-nav="r.tag ? sideTagKey(r) : undefined" :data-drop="r.tag ? 'tag:' + r.tag.id : undefined"
+             :class="{ active: r.tag && sideSelected('tag', r.tag.id), 'side-cur': r.tag && sideCurrent(sideTagKey(r)) }"
+             @click="r.tag ? clickTag($event, r.tag, sideTagKey(r)) : showTags(r.parent)" @pointerdown="r.tag && dragTags($event, () => [r.tag])" @contextmenu.prevent="r.tag && openTagMenu($event, 'tag', r.tag.id, tagRowItems(r))">
+          <span v-for="(g, gi) in treeGuides(r.depth, r.tail, false, r.first)" :key="gi" class="guide" :class="g.cls" :style="{ left: g.left }" data-drag-skip />
+          <template v-if="r.tag">
+            <AppIcon name="hash" :size="16" :style="{ color: tagColor(r.tag) || undefined }" />
+            <InputText v-if="renamingTag?.key === r.key" v-model="renamingTag.name" v-focus class="field inline" @click.stop @pointerdown.stop @keydown.enter="finishTagRename" @keydown.esc="renamingTag = null" @blur="finishTagRename" />
+            <span v-else class="name"><AppHighlight :text="r.tag.name" :q="q" /></span>
+            <span class="count">{{ cnt(r.tag.count) }}</span>
+          </template>
+          <template v-else><AppIcon name="dots" :size="16" /><span class="name faint">{{ $t('sidebar.moreTags', { count: r.more }) }}</span></template>
+        </div>
+      </template>
+    </div>
   </template>
 
   <template v-else-if="id === 'locations'">

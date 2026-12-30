@@ -75,6 +75,7 @@ export const WIDGETS = {
   smart: { icon: 'layout-grid', group: 'browse', scroll: true },
   folders: { icon: 'folder', group: 'browse', scroll: true },
   tags: { icon: 'hash', group: 'browse', scroll: true },
+  taggroups: { icon: 'bookmarks', group: 'browse', scroll: true },
   locations: { icon: 'device-desktop', group: 'browse', scroll: true },
   libraries: { icon: 'books', group: 'browse', scroll: true },
   panels: { icon: 'puzzle', group: 'browse', scroll: true },
@@ -219,7 +220,7 @@ export const PIN_TOP = 'pin.top'
 export const PIN_BOTTOM = 'pin.bottom'
 
 export function defaultZones(sections = { smart: true, folders: true, tags: false, locations: true, panels: true }) {
-  const lists = ['favorites', 'smart', 'folders', 'tags', 'locations', 'libraries', 'panels'].filter((k) => sections[k] || (sections[k] === undefined && k === 'favorites'))
+  const lists = ['favorites', 'smart', 'folders', 'tags', 'taggroups', 'locations', 'libraries', 'panels'].filter((k) => sections[k] || (sections[k] === undefined && k === 'favorites'))
   return {
     toolbar: ['librarytoggle', 'nav', 'title', 'shuffle', 'spacer', 'plugins', 'actions', 'display', 'filtertoggle', 'search', 'inspectortoggle'],
     filterbar: ['filters'],

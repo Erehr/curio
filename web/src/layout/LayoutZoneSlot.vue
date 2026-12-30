@@ -31,7 +31,7 @@ import { widgetEmpty } from '../library/itemSelectors.js'
 // to read. Widgets about the selection only show while they apply.
 // `popup`: drawn inside the popup of its own icon, open in full and with nothing of the edit mode.
 const props = defineProps({ id: String, zone: String, index: Number, mode: String, popup: Boolean })
-const BROWSE = ['libswitcher', 'libcard', 'favorites', 'smart', 'folders', 'tags', 'locations', 'libraries', 'panels', 'libfilter', 'b.menu', 'b.add', 'b.libswitch', 'b.library', 'm.quick', 'm.favorites', 'm.smart', 'm.folders', 'm.tags', 'm.locations', 'm.libraries']
+const BROWSE = ['libswitcher', 'libcard', 'favorites', 'smart', 'folders', 'tags', 'taggroups', 'locations', 'libraries', 'panels', 'libfilter', 'b.menu', 'b.add', 'b.libswitch', 'b.library', 'm.quick', 'm.favorites', 'm.smart', 'm.folders', 'm.tags', 'm.locations', 'm.libraries']
 const base = computed(() => baseOf(props.id))
 const info = computed(() => widgetInfo(props.id, S.contrib, S.sidebar.fields, S.actions))
 const applies = computed(() => {
@@ -66,10 +66,10 @@ const collapsed = computed(() => {
   return (props.mode === 'rail' && (form === 'panel' || form === 'inline')) || (props.mode === 'bar' && form === 'panel')
 })
 // Beside a phone's grid these open as they are in the whole Library, whose rows a finger can unfold and hold, and go once something in them is chosen.
-const SHEETS = ['favorites', 'smart', 'folders', 'tags', 'locations', 'panels']
+const SHEETS = ['favorites', 'smart', 'folders', 'tags', 'taggroups', 'locations', 'panels']
 const sheet = computed(() => S.phone && props.mode === 'rail' && SHEETS.includes(base.value))
 const FAVORITES = { folder: 'folders', smart: 'smart', root: 'roots', tag: 'tags' }
-const listed = () => (base.value === 'favorites' ? S.sidebar.favorites?.some((f) => S.sidebar[FAVORITES[f.kind]]?.some((x) => x.id === f.id)) : base.value === 'tags' ? S.sidebar.tags.some((t) => t.count) : base.value === 'panels' ? S.contrib.panels.some((p) => p.filters.length) : true)
+const listed = () => (base.value === 'favorites' ? S.sidebar.favorites?.some((f) => S.sidebar[FAVORITES[f.kind]]?.some((x) => x.id === f.id)) : base.value === 'tags' ? S.sidebar.tags.some((t) => t.count) : base.value === 'taggroups' ? S.sidebar.tagGroups.length > 0 : base.value === 'panels' ? S.contrib.panels.some((p) => p.filters.length) : true)
 const closeSheet = props.popup && SHEETS.includes(baseOf(props.id)) ? inject('closeCollapsed', null) : null
 const chosen = closeSheet ? onChosen(closeSheet) : undefined
 const panelPad = computed(() => props.mode === 'panel' && !props.popup && !info.value?.scroll && ['launcher', 'inline'].includes(formOf(info.value)))

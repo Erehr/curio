@@ -6,8 +6,9 @@ import { setPagedExts } from '../formats/index.js'
 import { t } from '../shared/i18n.js'
 import { rem } from '../shared/rem.js'
 import { byTouch } from '../shared/touch.js'
+import { removeGroups, removeTags } from '../tags/tagEditing.js'
 import { tagTree } from '../tags/tagGroups.js'
-import { S, folderOpen, rootOpen, sameLibrary, smartOpen } from '../app/state.js'
+import { S, folderOpen, rootOpen, sameLibrary, smartOpen, tagGroupOpen } from '../app/state.js'
 import { spacingScale } from '../app/appearance.js'
 import { toast, run, playNotifySound } from '../app/notify.js'
 import { selectShown } from '../library/selection.js'
@@ -268,7 +269,8 @@ function parseSideKey(key) {
     return { kind, id: Number(rest.slice(0, j)), path: rest.slice(j + 1) }
   }
   if (kind === 'quick') return { kind: 'quick', view: rest }
-  return { kind, id: Number(rest) }
+  // a tag is listed once in each of its groups
+  return { kind, id: Number(kind === 'tag' ? rest.split(':')[0] : rest) }
 }
 
 function activateSideKey(key, rows, shift = false) {
@@ -289,7 +291,7 @@ function activateSideKey(key, rows, shift = false) {
       return showSideSelection()
     }
   }
-  if (p.kind === 'folder' || p.kind === 'smart' || p.kind === 'root') {
+  if (['folder', 'smart', 'root', 'tag', 'tagGroup'].includes(p.kind)) {
     S.sideSel = { kind: p.kind, ids: [p.id], anchor: p.id }
     return setScope(p.kind, p.id)
   }
@@ -302,8 +304,6 @@ function activateSideKey(key, rows, shift = false) {
     setScope(p.targetKind, p.id)
   } else if (p.kind === 'bucket') {
     setScope('smartBucket', p.id, null, p.path)
-  } else if (p.kind === 'tag') {
-    setScope('tag', p.id)
   } else if (p.kind === 'dir') {
     setScope('rootdir', p.id, null, p.path)
   }
@@ -358,6 +358,9 @@ export function stepSidebar(dx, dy, shift = false) {
       if (!hasKids) return true
       if (!S.sideFilter && !smartOpen[cur.id]) smartOpen[cur.id] = true
       else if ((next?.kind === 'smart' || next?.kind === 'bucket') && nextDepth > depth) selectSideRow(nextEl, rows)
+    } else if (cur.kind === 'tagGroup') {
+      if (!tagGroupOpen[cur.id]) tagGroupOpen[cur.id] = true
+      else if (nextDepth > depth) selectSideRow(nextEl, rows)
     } else if (cur.kind === 'root') {
       const hasKids = !S.sideFilter && (rootDirsMap[cur.id]?.length ?? 0) > 0
       if (!hasKids) return true
@@ -393,6 +396,15 @@ export function stepSidebar(dx, dy, shift = false) {
         return true
       }
       if (sf?.parent_id != null) parentKey = 'smart:' + sf.parent_id
+    } else if (cur.kind === 'tagGroup') {
+      if (!S.sideFilter && tagGroupOpen[cur.id]) {
+        tagGroupOpen[cur.id] = false
+        return true
+      }
+      const parent = S.sidebar.tagGroups.find((x) => x.id === cur.id)?.parent_id
+      if (parent != null) parentKey = 'tagGroup:' + parent
+    } else if (cur.kind === 'tag') {
+      parentKey = 'tagGroup:' + curEl.dataset.sideNav.split(':')[2]
     } else if (cur.kind === 'bucket') {
       parentKey = 'smart:' + cur.id
     } else if (cur.kind === 'root') {
@@ -497,8 +509,10 @@ export function withInside(rows, ids) {
 
 // the views of a sidebar entry; several folders or locations selected are one of `folders` or `roots`
 const SHOWS = { folder: ['folder'], smart: ['smart', 'smartBucket'], root: ['root', 'rootdir'] }
-/** Delete the selected folders, smart folders or locations (asks first). */
+/** Delete the selected folders, smart folders, locations, tags or tag groups (asks first). */
 export function deleteSide(kind, ids) {
+  if (kind === 'tag') return removeTags(S.sidebar.tags.filter((x) => ids.includes(x.id)))
+  if (kind === 'tagGroup') return removeGroups(S.sidebar.tagGroups.filter((x) => ids.includes(x.id)))
   const n = ids.length
   const nameOf = (id) => (kind === 'folder' ? S.sidebar.folders : kind === 'smart' ? S.sidebar.smart : S.sidebar.roots).find((x) => x.id === id)
   const one = n === 1 ? nameOf(ids[0])?.name || nameOf(ids[0])?.label : null

@@ -55,6 +55,8 @@ The left **Library** sidebar is shared across browsing screens and organized int
 | **Pinned** | Drag-reorderable shortcuts to favorite folders, smart folders, tags and location directories. |
 | **Folders** | Hierarchical library folders with asset counts, optional icons and colors, auto-tags and drag-and-drop filing. |
 | **Smart Folders** | Saved live queries that can nest and optionally expand into virtual **Automatic subfolders**. |
+| **Tag list** | Tag groups with their subgroups and tags. Hidden until it is added in **Edit layout**. |
+| **Tag groups** | The same tree without the tags. Hidden until it is added in **Edit layout**. |
 | **Locations** | Disk folders indexed in place, expandable into subdirectories, with online/offline status and access badges. |
 | **Plugin panels** | One-click query lists or sidebar widgets added by enabled plugins. |
 

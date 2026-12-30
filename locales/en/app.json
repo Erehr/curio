@@ -2035,6 +2035,9 @@
       "tags": {
         "label": "Tag list"
       },
+      "taggroups": {
+        "label": "Tag groups"
+      },
       "locations": {
         "label": "Locations"
       },
@@ -2882,6 +2885,7 @@
       "smart": "Smart Folders",
       "folders": "Folders",
       "tags": "Tags",
+      "taggroups": "Tag groups",
       "locations": "Locations",
       "panels": "Plugin panels"
     },
@@ -3034,7 +3038,8 @@
       "libraries": "Libraries ({n})",
       "smart": "Smart Folders ({n})",
       "folders": "Folders ({n})",
-      "tags": "Tags",
+      "tags": "Tags ({n})",
+      "taggroups": "Tag groups ({n})",
       "locations": "Locations ({n})"
     },
     "folderName": "Folder name",
@@ -3052,6 +3057,7 @@
       "trash": "Trash"
     },
     "subfolderName": "Subfolder name",
+    "moreTags": "{count} more",
     "scope": {
       "folders": "Folders",
       "empty": "Empty folders",
