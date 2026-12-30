@@ -125,6 +125,7 @@ calls! {
     folder_covers(f, ids: Vec<i64>) Beside => json(reads::folder_covers(f, ids)?);
     tag_group_covers(f, ids: Vec<i64>) Beside => json(reads::tag_group_covers(f, ids)?);
     tag_group_items(f, id: i64) Beside => json(reads::tag_group_items(f, id)?);
+    tags_together(f, ids: Vec<i64>, limit: i64) Beside => json(reads::tags_together(f, &ids, limit)?);
     item_summaries(f, ids: Vec<i64>) Beside => json(reads::item_summaries(f, &ids)?);
     item_summaries_by_uid(f, uids: Vec<String>) Beside => json(reads::item_summaries_by_uid(f, &uids)?);
     asset_detail(f, id: i64) Beside => json(reads::asset_detail(f, id)?);

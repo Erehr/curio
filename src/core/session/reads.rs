@@ -599,6 +599,10 @@ pub(crate) fn tag_group_covers(s: &Session, ids: Vec<i64>) -> R<serde_json::Valu
     s.read(|db| scope_covers(db, ids.into_iter().map(|id| (id.to_string(), Scope::TagGroup(id))).collect()))
 }
 
+pub(crate) fn tags_together(s: &Session, ids: &[i64], limit: i64) -> R<Vec<(i64, i64)>> {
+    s.read(|db| db.tags_together(ids, limit))
+}
+
 pub(crate) fn tag_group_items(s: &Session, id: i64) -> R<Vec<i64>> {
     s.read(|db| db.tag_group_items(id))
 }

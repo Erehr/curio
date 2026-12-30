@@ -273,6 +273,21 @@ impl Db {
         Ok(rows.filter_map(|r| r.ok()).collect())
     }
 
+    /// The tags most often on the same items as any of `ids`, with how many items they share.
+    pub fn tags_together(&self, ids: &[i64], limit: i64) -> DbResult<Vec<(i64, i64)>> {
+        let these = ids.iter().map(|id| id.to_string()).collect::<Vec<_>>().join(",");
+        let mut st = self
+            .conn
+            .prepare(&format!(
+                "SELECT tag_id, count(*) AS shared FROM asset_tags
+                 WHERE asset_id IN (SELECT asset_id FROM asset_tags WHERE tag_id IN ({these})) AND tag_id NOT IN ({these}) AND asset_id NOT IN (SELECT id FROM assets WHERE deleted <> 0)
+                 GROUP BY tag_id ORDER BY shared DESC, tag_id LIMIT ?"
+            ))
+            .map_err(e)?;
+        let rows = st.query_map([limit], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?;
+        Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
     /// Take items out of every folder.
     pub fn clear_folders(&self, ids: &[AssetId]) -> DbResult<()> {
         let mut st = self.conn.prepare_cached("DELETE FROM asset_folders WHERE asset_id = ?").map_err(e)?;

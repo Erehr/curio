@@ -146,7 +146,9 @@ export const WIDGETS = {
   'w.file': { icon: 'folder-search', group: 'item', scroll: true, panel: true, when: 'one' },
   'w.parts': { icon: 'files', group: 'item', scroll: true, panel: true, when: 'one' },
   'w.batch': { icon: 'stack-2', group: 'item', scroll: true, panel: true, when: 'many', headless: true },
-  't.best': { icon: 'star', group: 'tags', scroll: true, panel: true, headless: true },
+  // `tags`: shown only in the Tags view and where the grid shows a tag's or a tag group's items
+  't.best': { icon: 'star', group: 'tags', scroll: true, panel: true, headless: true, tags: true, hint: true },
+  't.similar': { icon: 'bookmarks', group: 'tags', scroll: true, panel: true, headless: true, tags: true, hint: true },
   'w.summary': { icon: 'info-circle', group: 'item', scroll: true, panel: true, when: 'none', headless: true },
   // `display`: shown only while the items use that display layout (Display in the toolbar)
   'w.spectrum': { icon: 'color-filter', group: 'browse', scroll: true, panel: true, when: 'none', headless: true, display: 'spectrum', hint: true },
@@ -274,14 +276,14 @@ export function pluginToolbar(v, contrib, phone = null) {
 export function screenDefaults(screen, main, phone = null) {
   if (!SCREEN_TOPS[screen]) return main
   const bar = SCREEN_TOPS[screen]
-  const ins = screen === 'tags' ? ['t.best'] : ITEM_INSPECTOR[screen] || itemInspector()
+  const ins = screen === 'tags' ? ['w.summary', 't.best', 't.similar'] : ITEM_INSPECTOR[screen] || itemInspector()
   return { ...main, toolbar: !phone ? bar : screen === 'tags' ? PHONE_TAGS : phoneViewBar(bar, screen, phone), filterbar: [], inspector: [PIN_TOP, ...ins, PIN_BOTTOM] }
 }
 
 /** Whether a widget belongs on a screen: viewer controls and widgets for selected items on the items' screens, the rest where nothing is selected. */
 export function fitsScreen(p, screen) {
   const items = isItemScreen(screen)
-  if (p.id === 't.best') return screen === 'tags'
+  if (p.tags) return screen === 'tags' || screen === 'main'
   if (p.id === 'search') return !items
   // a viewer page's controls on its own plugin's screens
   if (p.tool) return screen.startsWith(`${p.tool.plugin}/`)

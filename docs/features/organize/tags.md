@@ -38,8 +38,15 @@ Click **Tags** in the Library sidebar or press ++ctrl+6++ to open the Tag Manage
 
 Double-click any tag in the Tag Manager to open its view with every asset carrying it. With several tags selected, right-click and choose **Show items** to open **All** filtered by those tags. Right-click a tag group and choose **Show items** to open the view of that group.
 
-!!! tip "Best rated preview in the Inspector"
-    While the Tag Manager is open, the default Inspector shows the **Best rated** widget. It displays up to 12 top-rated assets matching the selected tags, the **Starred** view or the open tag group. Click any thumbnail to jump to all matching assets.
+## Tag widgets
+
+The default Inspector of the Tag Manager shows three widgets about the selected tags, the **Starred** view or the open tag group:
+
+- **Summary**: The number of assets, their size and types.
+- **Best rated**: Up to 12 top-rated assets. Hidden when none is rated. Click any thumbnail to open all matching assets.
+- **Similar tags**: Up to 12 tags most often on the same assets, with the number of shared assets. Click one to open its view.
+
+**Best rated** and **Similar tags** can also be added to the main Inspector in **Edit layout**. There they appear only in the view of a tag or tag group.
 
 ## Manager views
 

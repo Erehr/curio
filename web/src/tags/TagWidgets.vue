@@ -1,50 +1,35 @@
 <script setup>
-import { t } from '../shared/i18n.js'
 import { computed, ref, watch } from 'vue'
 import { S } from '../app/state.js'
 import { ensureItems } from '../library/results.js'
 import { setScope, showTagged } from '../library/navigation.js'
-import { search } from '../platform/ipc.js'
-import { quote } from '../filters/smartRules.js'
-import { tagTree } from './tagGroups.js'
+import { call, search } from '../platform/ipc.js'
 import { KIND_ICON, thumbOf } from '../formats/index.js'
+import AppChip from '../shared/AppChip.vue'
 import AppIcon from '../shared/AppIcon.vue'
+import { ratedOf, tagFocus } from './tagFocus.js'
+import { tagTint } from './tags.js'
 
-// On the Tags screen: the best-rated items carrying the selected tags, or the open group's.
+// About the tags in focus (`tagFocus`): their best-rated items, and the tags most often on the same items.
+const props = defineProps({ id: { type: String, default: 't.best' } })
 const SHOWN = 12
+const similar = computed(() => props.id === 't.similar')
+const focus = computed(() => (tagFocus.value?.open || !tagFocus.value?.tags.length ? null : tagFocus.value))
 const ids = ref([])
-const busy = ref(false)
-const names = computed(() => {
-  const f = S.tagFocus
-  if (!f) return []
-  if (f.names.length) return f.names
-  const tags = S.sidebar.tags.filter((t) => t.count > 0)
-  if (f.place === 'starred') return tags.filter((t) => t.starred).map((t) => t.name)
-  if (typeof f.place === 'number') {
-    const within = tagTree.value.within(f.place)
-    return tags.filter((t) => t.group_ids?.some((g) => within.has(g))).map((t) => t.name)
-  }
-  return []
-})
-const title = computed(() => {
-  const f = S.tagFocus
-  if (f?.names.length === 1) return f.names[0]
-  if (f?.names.length) return t('tags.best.count', { count: f.names.length })
-  if (f?.place === 'starred') return t('tags.best.starred')
-  return S.sidebar.tagGroups.find((g) => g.id === f?.place)?.name || ''
-})
+const together = ref([])
 let seq = 0
-watch(names, async (list) => {
+watch([focus, similar], async ([f]) => {
   const mine = ++seq
-  if (!list.length) {
+  if (!f) {
     ids.value = []
+    together.value = []
     return
   }
-  busy.value = true
-  const text = `tag IN (${list.map(quote).join(', ')}) AND rating >= 1`
-  const r = await search({ scope: 'all', scope_id: 0, scope_ids: [], scope_path: '', history: '', text, sort_key: 'rating', sort_field: '', descending: true, subfolders: false }).catch(() => null)
+  const r = similar.value
+    ? await call('tags_together', { ids: f.tags.map((x) => x.id), limit: SHOWN }).catch(() => [])
+    : await search({ scope: 'all', scope_id: 0, scope_ids: [], scope_path: '', history: '', text: ratedOf(f), sort_key: 'rating', sort_field: '', descending: true, subfolders: false }).catch(() => null)
   if (mine !== seq) return
-  busy.value = false
+  if (similar.value) return void (together.value = r)
   ids.value = r ? Array.from(r.ids.subarray(0, SHOWN)) : []
   ensureItems(ids.value)
 }, { immediate: true })
@@ -52,20 +37,23 @@ const items = computed(() => {
   void S.itemsVer
   return ids.value.map((id) => ({ id, item: S.items.get(id) }))
 })
+const alike = computed(() => together.value.map(([id, count]) => ({ tag: S.sidebar.tags.find((x) => x.id === id), count })).filter((x) => x.tag))
 function showAll() {
   const f = S.tagFocus
+  if (S.view !== 'tags') return
   if (!f.names.length && typeof f.place === 'number') return setScope('tagGroup', f.place)
-  const of = new Set(names.value)
-  showTagged(S.sidebar.tags.filter((x) => of.has(x.name)))
+  showTagged(focus.value.tags)
 }
 </script>
 
 <template>
-  <div class="tag-best">
-    <div class="tb-head"><span class="ellipsis">{{ title ? $t('tags.best.titleOf', { name: title }) : $t('tags.best.title') }}</span></div>
-    <div v-if="!names.length" class="faint tb-hint">{{ $t('tags.best.none') }}</div>
-    <div v-else-if="!busy && !items.length" class="faint tb-hint">{{ $t('tags.best.nothing', { count: names.length }) }}</div>
-    <div v-else class="tb-grid">
+  <div v-if="similar && alike.length" class="tag-widget">
+    <div class="tb-head">{{ $t('tags.similar.title') }}</div>
+    <div class="chips"><AppChip v-for="x in alike" :key="x.tag.id" class="chip-link" :style="tagTint(x.tag.name)" v-tooltip.bottom="$t('tags.similar.shared', { count: x.count })"><span @click="showTagged([x.tag])">{{ x.tag.name }} <span class="shared">{{ x.count.toLocaleString() }}</span></span></AppChip></div>
+  </div>
+  <div v-else-if="!similar && items.length" class="tag-widget">
+    <div class="tb-head">{{ $t('tags.best.title') }}</div>
+    <div class="tb-grid">
       <button v-for="x in items" :key="x.id" class="tb-cell" v-tooltip.bottom="x.item?.title" @click="showAll">
         <img v-if="thumbOf(x.item)" :src="thumbOf(x.item)" draggable="false" />
         <AppIcon v-else :name="KIND_ICON[x.item?.kind] || 'file'" :size="22" class="faint" />
@@ -76,9 +64,11 @@ function showAll() {
 </template>
 
 <style scoped>
-.tag-best { padding: 0 0.14rem calc(0.84rem * var(--g)); font-size: 1rem; }
+.tag-widget { padding: 0 0.14rem calc(0.84rem * var(--g)); font-size: 1rem; }
 .tb-head { padding: calc(0.56rem * var(--g)) 0 calc(0.42rem * var(--g)); font-size: 0.92rem; font-weight: 500; color: var(--text-faint); }
-.tb-hint { font-size: 0.92rem; }
+.chips { display: flex; flex-wrap: wrap; gap: calc(0.42rem * var(--g)); }
+.chip-link { cursor: pointer; }
+.shared { color: var(--text-faint); }
 .tb-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(0.42rem * var(--g)); }
 .tb-cell { position: relative; aspect-ratio: 1; padding: 0; border: 0; border-radius: calc(6px * var(--r)); overflow: hidden; background: var(--grid-item); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .tb-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }

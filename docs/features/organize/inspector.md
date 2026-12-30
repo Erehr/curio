@@ -8,7 +8,7 @@ The Inspector adapts automatically to how many assets are selected:
 
 | Selection state | What the Inspector shows |
 |---|---|
-| **Nothing selected** | **Summary**: current view title (marked `· filtered` when a search or filter is active), asset count, total file size, breakdown by asset type and unavailable count when viewing **All**. In **Spectrum** view, the **Spectrum map** minimap also appears. |
+| **Nothing selected** | **Summary**: current view title (marked `· filtered` when a search or filter is active), asset count, total file size, breakdown by asset type and unavailable count when viewing **All**. In **Spectrum** view, the **Spectrum map** minimap also appears. In the Tag Manager, **Summary** covers the assets of the selected tags or the open tag group, with **Best rated** and **Similar tags** below it. |
 | **One asset selected** | Single-asset widgets: **Preview**, **Colors** palette, **Name**, **Notes**, **URL**, **Rating** (stars, Favorite, Explicit), **Tags**, **Folders**, **Files** (when grouped), **Properties** (plus visible custom fields) and applicable format or plugin widgets (Camera, Audio, Video, Font, AI generation, Book, 3D model and custom single-field widgets). |
 | **Several assets selected** | **Preview** shows a fanned stack of the last three selected assets with the selection count. **Notes**, **URL**, **Rating**, **Tags**, **Folders** and **Properties** switch to multi-selection mode, and **Batch edit** appears at the bottom for setting a field or trashing and restoring the selection. |
 
@@ -28,7 +28,7 @@ In the default Inspector layout, the primary editable fields sit directly under 
 
 ## Tags & fields
 
-- **Tags**: Shows all tags on one asset, or tags shared by **all** selected assets. Click **+** (or press ++t++ / ++ctrl+k++) to open the tag picker. Click a chip to filter by that tag, or middle-click or click its remove button to remove it. Right-click a chip to **Rename tag** (globally), **Copy tag**, **Paste tags** or **Remove**. Right-click the **Tags** heading to **Copy tags**, **Paste tags** or **Remove all tags**.
+- **Tags**: Shows all tags on one asset, or tags shared by **all** selected assets. Click **+** (or press ++t++ / ++ctrl+k++) to open the tag picker. Click a chip to open the view of that tag, or ++ctrl++-click it to add it to the filters, or middle-click or click its remove button to remove it. Right-click a chip to **Rename tag** (globally), **Copy tag**, **Paste tags** or **Remove**. Right-click the **Tags** heading to **Copy tags**, **Paste tags** or **Remove all tags**.
 - **Folders**: Shows every folder containing the asset (or containing **all** selected assets). Click **+** (or press ++f++ / ++ctrl+shift+d++) to open the folder picker. Click a folder chip to open that folder. Middle-click a chip or click its remove button to remove the selection from that folder without deleting the asset.
 - **Custom and plugin fields**: Visible custom fields appear at the bottom of **Properties**, and any field can be placed as its own widget in **Edit layout**. Plugin and built-in reader widgets render populated fields as type-aware editors or read-only rows:
     - Read-only values that are links, such as book identifiers or URLs, open in the browser when clicked.

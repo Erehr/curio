@@ -2176,7 +2176,12 @@
           "label": "Syntax colors"
         },
         "best": {
-          "label": "Top rated"
+          "label": "Best rated",
+          "hint": "Shows only for tags and tag groups"
+        },
+        "similar": {
+          "label": "Similar tags",
+          "hint": "Shows only for tags and tag groups"
         }
       },
       "w": {
@@ -3153,10 +3158,11 @@
     "best": {
       "count": "{count} tag | {count} tags",
       "starred": "Starred tags",
-      "none": "Select tags to see their best-rated items.",
-      "nothing": "Nothing rated carries this tag yet. | Nothing rated carries these tags yet.",
-      "title": "Best rated",
-      "titleOf": "Best rated · {name}"
+      "title": "Best rated"
+    },
+    "similar": {
+      "title": "Similar tags",
+      "shared": "{count} shared item | {count} shared items"
     }
   },
   "shared": {

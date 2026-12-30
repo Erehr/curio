@@ -15,6 +15,7 @@ import ItemWidgets from '../library/ItemWidgets.vue'
 import SelectionWidgets from '../library/SelectionWidgets.vue'
 import DisplaySpectrumMap from '../display/DisplaySpectrumMap.vue'
 import TagWidgets from '../tags/TagWidgets.vue'
+import { tagFocus } from '../tags/tagFocus.js'
 import FilterBar from '../filters/FilterBar.vue'
 import LayoutZone from './LayoutZone.vue'
 import PluginWidgets from '../plugins/PluginWidgets.vue'
@@ -51,7 +52,7 @@ const filtersOff = computed(() => base.value === 'filters' && L().filterbar === 
 // a viewer page's control shows while the page gives it
 const toolOff = computed(() => !!info.value?.tool && !S.customize && !supplied(info.value.tool))
 // a widget for one display layout shows while items are in it
-const viewOff = computed(() => !!info.value?.display && !S.customize && L().layout !== info.value.display)
+const viewOff = computed(() => !S.customize && ((!!info.value?.display && L().layout !== info.value.display) || (!!info.value?.tags && !tagFocus.value)))
 // in-document search, contents and bookmarks show only while the open viewer supplies them
 const searchOff = computed(() => base.value === 'v.search' && !S.customize && !viewerSearch.available)
 const navOff = computed(() => !S.customize && ((base.value === 'v.contents' && (!viewerNav.available || !viewerNav.contents.length)) || (base.value === 'v.bookmarks' && !viewerNav.available)))
@@ -109,7 +110,7 @@ function remove() {
       <FilterBar v-else-if="base === 'filters'" :mode="mode" />
       <SelectionWidgets v-else-if="base === 'w.batch' || base === 'w.summary'" :many="base === 'w.batch'" />
       <DisplaySpectrumMap v-else-if="base === 'w.spectrum'" />
-      <TagWidgets v-else-if="base === 't.best'" />
+      <TagWidgets v-else-if="info.tags" :id="base" />
       <ViewerSearch v-else-if="base === 'v.search'" :popup="popup" />
       <ViewerContents v-else-if="base === 'v.contents'" :id="id" :popup="popup" />
       <ViewerBookmarks v-else-if="base === 'v.bookmarks'" :id="id" :popup="popup" />
