@@ -1,6 +1,6 @@
 # Tags
 
-Tags describe assets whatever folder they are in, such as by subject, style, status or client. Tag groups organize tags into named collections with icons, descriptions, inherited colors and subgroups. A single tag can belong to multiple groups at once.
+Tags describe assets whatever folder they are in, such as by subject, style, status or client. Tag groups organize tags into named collections with icons, inherited colors and subgroups. A single tag can belong to multiple groups at once.
 
 ## Assign & copy
 
@@ -55,7 +55,7 @@ While the Tag Manager is open, the toolbar has these controls:
 - **Tags as grid or list**: Switch between a multi-column **Grid** and a single-column **List**.
 - **Sort tags**: Open the sort popover to choose:
     - **A > Z** or **Z > A** (case-insensitive alphabetical).
-    - **Count (High→Low)** or **Count (Low→High)** (by asset count, ties broken alphabetically).
+    - **Count (High→Low)** (the default) or **Count (Low→High)** (by asset count, ties broken alphabetically).
     - **Group by**: **Alphabet** (grouped under initial letters, or `#` for non-letters; omitted when sorting by count or viewing one group) or **Groups** (grouped under each tag group, plus **Uncategorized**).
 - **Search**: Type in the toolbar search box to fuzzy-filter tags by tag name or group name.
 
@@ -76,7 +76,7 @@ Manage tag groups in the Tag Manager's left pane:
 
 - **Create**: Click **+** beside **Groups**, type a name and press ++enter++. Right-click a group and choose **New subgroup** to create one inside it.
 - **Order and nest**: Drag any group up or down to reorder it, onto another group to put it inside, or onto the **Groups** heading to move it to the top level. Group order controls both the sidebar lists and which group's color wins when a tag belongs to multiple groups.
-- **Description and inline creation**: Click a group to open it and edit its **Description** beneath the heading (saved on clicking away or pressing ++enter++). Click **+** beside the group title to create a tag inside it.
+- **Inline tag creation**: Click a group to open it, then click **+** beside its title to create a tag inside it.
 - **Group context menu**: Right-click a group to **Show items**, **Rename** (++f2++), **Change icon** (from the Tabler set) or pick a **Color** swatch. The menu also has **Copy to another library** (copies all assets carrying that group's tags) and **Remove** (++delete++). Removing a group deletes only the group: its tags stay in the library and its subgroups move up a level.
 
 ## Inherited color

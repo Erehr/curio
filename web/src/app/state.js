@@ -46,7 +46,7 @@ export const DEFAULT_UI = () => ({
   windowMaterial: 'off', acrylicTransparency: 'medium', windowButtons: true, keepMaterial: false, edgeReveal: false, railOpen: 'hover',
   imageRotation: 'preview', defaultImageSize: 'fit', rawPreview: 'embedded', folderPreview: 'cover', histogramMode: 'rgb', videoAutoplay: true, videoRememberPosition: true,
   hoverAudioAutoplay: true,
-  tagView: { layout: 'grid', sort: 'az', groupBy: 'alphabet' },
+  tagView: { layout: 'grid', sort: 'high', groupBy: 'alphabet' },
   // the edit window: tiles or a list
   editView: 'grid',
   // a .css file read after the theme, and read again whenever the window comes back to the front

@@ -18,7 +18,7 @@ import TagGroupRow from './TagGroupRow.vue'
 // The tag manager: All, Uncategorized, Starred and the groups on the left; tags on the right, as a
 // grid or a list, sorted and grouped as asked. A tag can sit in several groups; its first group's
 // colour follows it everywhere in the app.
-const view = computed(() => (S.ui.tagView ||= { layout: 'grid', sort: 'az', groupBy: 'alphabet' }))
+const view = computed(() => S.ui.tagView)
 const place = computed({ get: () => S.tagPlace, set: (v) => (S.tagPlace = v) })
 // typed into the toolbar's one search box
 const q = computed(() => S.tagSearch)
@@ -223,13 +223,6 @@ watch(() => S.renameSide, (r) => {
   if (selected.value.size === 1 && one) renaming.value = { id: one.id, name: one.name }
   else if (currentGroup.value) groupEdits.rename(currentGroup.value)
 })
-const description = ref('')
-// not by other changes to the group, which would take what is being typed
-watch([() => currentGroup.value?.id, () => currentGroup.value?.description || ''], ([, text]) => (description.value = text), { immediate: true })
-function saveDescription() {
-  const g = currentGroup.value
-  if (g && description.value !== (g.description || '')) edit.tag('group_description', { id: g.id, name: description.value })
-}
 function key(e) {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return
   if (e.key === 'Delete' && selected.value.size) confirmRemove(targets())
@@ -256,8 +249,6 @@ function startAddTag() {
       <div ref="cols" class="cols" @pointerdown="bandDown" @click="clearByTouch">
         <template v-if="currentGroup">
           <h2><span>{{ currentGroup.name }}</span> <span class="count big">({{ shown.length }})</span><button class="icon-btn mini" v-tooltip="$t('tags.view.newTag')" @click="startAddTag"><AppIcon name="plus" :size="16" /></button></h2>
-          <InputText v-model="description" class="desc" :placeholder="$t('tags.view.description')" spellcheck="false" @blur="saveDescription" @keydown.enter="$event.target.blur()" />
-          <hr class="sep" />
         </template>
         <section v-for="s in sections" :key="s.key">
           <h3 v-if="s.name"><span v-if="s.color" class="head-dot" :style="{ background: s.color }" />{{ s.name }} <span class="count big">({{ s.list.length }})</span></h3>
@@ -283,7 +274,7 @@ function startAddTag() {
 
 <style scoped>
 .tagsview { position: absolute; inset: 0; display: flex; outline: none; }
-.groups { width: round(18.32rem, 1px); flex: none; border-right: 1px solid var(--border); padding: calc(0.7rem * var(--g)) var(--pane-pad); overflow-y: auto; }
+.groups { width: round(18.32rem, 1px); flex: none; padding: calc(0.7rem * var(--g)) var(--pane-pad); overflow-y: auto; }
 .g { position: relative; display: flex; align-items: center; gap: calc(0.56rem * var(--g)); height: round(2.1rem * var(--row), 1px); padding: 0 calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); font-size: 1rem; }
 .g .ico { color: var(--text-muted); }
 .g:hover { background: var(--hover); }
@@ -291,19 +282,19 @@ function startAddTag() {
 .head { margin: calc(1.12rem * var(--g)) 0 calc(0.28rem * var(--g)); padding: 0 calc(0.42rem * var(--g)) 0 calc(0.7rem * var(--g)); }
 .icon-btn.mini { min-width: round(1.54rem, 1px); height: round(1.54rem, 1px); padding: 0; }
 .main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.cols { position: relative; flex: 1; min-height: 0; overflow-y: auto; user-select: none; padding: calc(0.98rem * var(--g)) var(--pane-pad) calc(2.1rem * var(--g)); }
-h2 { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); margin: 0.14rem 0 calc(0.56rem * var(--g)); font-weight: 500; font-size: 1.45rem; }
-.desc { width: 100%; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; padding: 0.14rem 0; }
-.desc::placeholder { color: var(--text-faint); }
-.sep { border: 0; border-top: 1px solid var(--border); margin: calc(0.84rem * var(--g)) 0 calc(0.56rem * var(--g)); }
+.cols { position: relative; flex: 1; min-height: 0; overflow-y: auto; user-select: none; padding: calc(0.7rem * var(--g)) var(--pane-pad) calc(2.1rem * var(--g)); }
+h2 { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); height: round(2.1rem * var(--row), 1px); margin: 0 0 calc(0.7rem * var(--g)); font-weight: 500; font-size: 1.45rem; }
 section { padding: calc(0.56rem * var(--g)) 0 calc(0.84rem * var(--g)); }
+/* level with the rows of the groups beside it */
+section:first-of-type { padding-top: 0; }
+section:first-of-type h3 { margin-top: 0; min-height: round(2.1rem * var(--row), 1px); }
 section + section { border-top: 1px solid var(--border); }
 h3 { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); font-weight: 400; font-size: 1.15rem; margin: calc(0.28rem * var(--g)) 0 calc(0.7rem * var(--g)); }
 .head-dot { width: round(0.7rem, 1px); height: round(0.7rem, 1px); border-radius: var(--round); }
 .count.big { font-size: 0.92rem; }
-.tag-list.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(16.78rem, 1fr)); gap: 0.14rem calc(1.68rem * var(--g)); }
-.tag-list.list { display: flex; flex-direction: column; gap: 1px; }
-.tag { display: flex; align-items: center; gap: calc(0.63rem * var(--g)); height: round(2.1rem, 1px); padding: 0 calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); font-size: 1rem; cursor: default; min-width: 0; }
+.tag-list.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(16.78rem, 1fr)); gap: 0 calc(1.68rem * var(--g)); }
+.tag-list.list { display: flex; flex-direction: column; }
+.tag { display: flex; align-items: center; gap: calc(0.63rem * var(--g)); height: round(2.1rem * var(--row), 1px); padding: 0 calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); font-size: 1rem; cursor: default; min-width: 0; }
 .tag:hover { background: var(--hover); }
 .tag.sel { background: var(--selection); }
 .name { min-width: 0; }

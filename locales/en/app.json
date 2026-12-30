@@ -3135,7 +3135,6 @@
       "renameGroup": "Rename group",
       "groupName": "Group name",
       "newTag": "New tag",
-      "description": "Description",
       "tagName": "Tag name",
       "noMatch": "No tags match",
       "emptyGroup": "No tags yet. Drag tags here or press +.",

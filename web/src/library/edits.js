@@ -333,7 +333,6 @@ async function tagOp(op, a) {
     case 'star': case 'unstar': return shownAtOnce('tags', setRow(a.id, { starred: op === 'star' }), () => run('tag_op', { op, id: null, name: null, group: null, color: null, ...a }))
     case 'rename_group': return shownAtOnce('tagGroups', setRow(a.id, { name: a.name }), () => run('tagGroup.update', { id: a.id, name: a.name }))
     case 'group_look': return shownAtOnce('tagGroups', setRow(a.id, { color: a.color || null, icon: a.name || null }), () => run('tagGroup.update', { id: a.id, color: a.color ?? '', icon: a.name ?? '' }))
-    case 'group_description': return shownAtOnce('tagGroups', setRow(a.id, { description: a.name || null }), () => run('tagGroup.update', { id: a.id, description: a.name ?? '' }))
     case 'delete_group': return leaving('tagGroup', a.id, () => run('tagGroup.delete', { id: a.id }))
     case 'new_group': return run('tagGroup.create', { name: a.name ?? t('library.newGroupName'), color: a.color ?? null, parent: a.parent ?? null })
     case 'place_group': return shownAtOnce('tagGroups', placeGroup(a.id, a.parent ?? null, a.before ?? null), () => run('tagGroup.move', { id: a.id, parent: a.parent ?? null, before: a.before ?? null }))

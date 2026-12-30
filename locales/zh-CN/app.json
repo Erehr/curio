@@ -2965,7 +2965,6 @@
       "renameGroup": "重命名标签组",
       "groupName": "标签组名称",
       "newTag": "新建标签",
-      "description": "描述",
       "tagName": "标签名称",
       "noMatch": "没有匹配的标签",
       "emptyGroup": "还没有标签。请将标签拖到此处，或点击 +。",
