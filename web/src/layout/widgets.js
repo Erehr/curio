@@ -49,6 +49,7 @@ export const WIDGETS = {
   'b.library': { icon: 'layout-sidebar', group: 'buttons' },
   'b.inspector': { icon: 'layout-sidebar-right', group: 'buttons' },
   'b.ontop': { icon: 'pin', group: 'buttons', uses: 'app' },
+  'b.fullscreen': { icon: 'maximize', group: 'buttons', uses: 'fullscreen' },
   // Curio's tools, for the selected items
   'b.duplicates': { icon: 'copy-check', group: 'buttons' },
   'b.rename': { icon: 'cursor-text', group: 'buttons' },

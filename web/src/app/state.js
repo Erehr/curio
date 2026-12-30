@@ -84,7 +84,7 @@ export const S = reactive({
   libVer: 0,
   // what this window can do beside showing the library, adding to it and editing its items: use the files, folders and programs of the computer with it, open its tools and plugins in windows of their own, manage it, as also the app for Android does with those kept on its phone, and open what plugins bring; `app`: it is a window of Curio's on a desktop, which has others, settings and libraries here; `transfer`: it copies and moves assets to other libraries; `network`: it keeps computers whose libraries it lists; `apart`: an item can have a window or tab of its own; `folders`: whole folders can be picked, for which Android's web view has no picker; `outside`: another app can open a file; `reveal`: the library's folders are here to be shown in the file manager
   can: {
-    files: !remote, windows: !remote, manage: !remote || onPhone, app: windowed, transfer: windowed || android, network: !browser, apart: !android, folders: !android, share: android, outside: !remote || android, reveal: !remote || onPhone,
+    files: !remote, windows: !remote, manage: !remote || onPhone, app: windowed, transfer: windowed || android, network: !browser, apart: !android, folders: !android, share: android, outside: !remote || android, reveal: !remote || onPhone, fullscreen: android || (browser && !!document.fullscreenEnabled),
     get plugins() {
       return !remote || !!(S.contrib.windows?.length || S.contrib.views?.length || S.contrib.actions?.length)
     },
@@ -199,6 +199,8 @@ export const S = reactive({
   // this window is Settings
   prefsWindow: false,
   fullscreen: false,
+  // the whole window fills the screen, as asked with its Full screen button
+  wholeScreen: false,
   // a Mac's window buttons are shown (MacWindowButtons; not in full screen)
   lights: false,
   // the window is maximised, on a Mac zoomed

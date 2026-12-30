@@ -46,6 +46,7 @@ In **Edit layout** mode, placed widgets show drag handles and remove (`×`) butt
   - **Inline widgets** (Search, Filters, Breadcrumb, Back and forward, Thumbnail size, Zoom) stay inline inside bars.
   - **Panel widgets** (Preview, Rating, Tags, Folders, Properties, Summary, Spectrum map and plugin widgets) span the width of sidebars and collapse to popup icons inside toolbars or compact rails.
   - **Buttons** (Menu, Add, Switch library, Actions and plugin windows) stay compact buttons in every zone.
+- **Full screen**: This button is available in a browser and in the Android app on a tablet. It hides the bars of the browser or of Android and keeps Curio's own.
 
 ## Spacers & pins
 

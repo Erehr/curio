@@ -1942,6 +1942,9 @@
         "inspector": {
           "label": "Inspector"
         },
+        "fullscreen": {
+          "label": "Full screen"
+        },
         "ontop": {
           "label": "Always on top"
         },

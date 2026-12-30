@@ -156,7 +156,7 @@ const mediaItems = () =>
     : []
 // Full screen is the viewer over the whole screen with its bar hidden; the picture fits again on the way in and out.
 watch(() => S.fullscreen, (on) => {
-  setFullscreen(!!on).catch(() => {})
+  setFullscreen(!!on || S.wholeScreen).catch(() => {})
   V.zoom = 1
   V.pan = { x: 0, y: 0 }
 })
@@ -164,7 +164,7 @@ onBeforeUnmount(() => {
   if (!S.fullscreen) return
   S.fullscreen = false
   // the watch above ends with the viewer, before it would hear of this
-  setFullscreen(false).catch(() => {})
+  setFullscreen(S.wholeScreen).catch(() => {})
 })
 const WHEEL_PAGING_MS = 70
 let pagingTimer = null

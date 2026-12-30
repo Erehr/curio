@@ -75,7 +75,7 @@ export function installBackButton() {
     follow()
   })
   // full screen left by the browser's own key or gesture, which says so nowhere else
-  document.addEventListener('fullscreenchange', () => document.fullscreenElement || (S.fullscreen = false))
+  document.addEventListener('fullscreenchange', () => document.fullscreenElement || (S.fullscreen = S.wholeScreen = false))
   new MutationObserver(countSheets).observe(document.body, { childList: true })
   watch(() => steps().length, follow, { flush: 'post', immediate: true })
 }

@@ -19,7 +19,7 @@ import { requestSearch, reshuffle, viewRequest } from '../library/results.js'
 import { shareItems } from '../library/shares.js'
 import { SEARCH_SCOPES, plainWords, searchableFields, sortsBy, fitsView, ownerName, ownerIcon, groupFields, filterQuery } from '../filters/query.js'
 import { call } from '../platform/ipc.js'
-import { toggleOnTop } from '../app/windowChrome.js'
+import { toggleOnTop, toggleWholeScreen } from '../app/windowChrome.js'
 import { stepViewer, itemFiles, stepFile, viewerFile, viewerPosition } from '../viewer/session.js'
 import { keyTip, shortcutLabel, withKey } from '../app/shortcuts.js'
 import { atFit, closeViewer, customZoomProvider, effectiveRawMode, fit, flip, hasFit, hasZoom, isPicture, isRawItem, isText, isVideo, liveClip, oneToOne, openExternally, pairFile, revealItem, rotate, setDefaultRawMode, setRawMode, setTextMode, textAsWritten, textMode, textModes, textRendered, textView, toggleFit, stripSide, toggleStrip, toggleText, V, zoomDragValue, zoomLabel, zoomRaw, zoomStep, zoomSteps, zoomTo, zoomUnit, zoomValue } from '../viewer/viewerControls.js'
@@ -497,6 +497,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
   <button v-else-if="id === 'b.edit'" class="icon-btn" v-tooltip.bottom="$t('layout.tips.editLayout')" @click="S.customize = true"><AppIcon name="layout-board" :size="18" /></button>
   <button v-else-if="id === 'shuffle' && (S.customize || (S.libOpen && S.scope.kind === 'random' && S.view === 'grid' && !S.viewer))" class="icon-btn" v-tooltip.bottom="$t('layout.tips.shuffle')" @click="reshuffle"><AppIcon name="refresh" :size="16" /></button>
   <button v-else-if="id === 'b.ontop'" class="icon-btn" :class="{ on: S.onTop }" v-tooltip.bottom="$t('layout.tips.onTop')" @click="toggleOnTop"><AppIcon :name="S.onTop ? 'pinned-filled' : 'pin'" :size="18" /></button>
+  <button v-else-if="id === 'b.fullscreen'" class="icon-btn" v-tooltip.bottom="$t('layout.parts.b.fullscreen.label')" :aria-pressed="S.wholeScreen" @click="toggleWholeScreen"><AppIcon :name="S.wholeScreen ? 'arrows-minimize' : 'maximize'" :size="18" /></button>
   <button v-else-if="id === 'b.duplicates'" class="icon-btn" v-tooltip.bottom="$t('library.menu.items.findDuplicates')" @click="openTool('duplicates', S.selected, { action: 'find' })"><AppIcon name="copy-check" :size="18" /></button>
   <button v-else-if="id === 'b.rename'" class="icon-btn" :disabled="!S.customize && (S.selected.length < 2 || !someRenamable)" v-tooltip.bottom="withKey($t('library.menu.items.renameAll'), 'item.rename')" @click="openTool('rename', S.selected)"><AppIcon name="cursor-text" :size="18" /></button>
   <button v-else-if="id === 'b.compare'" class="icon-btn" :disabled="!S.customize && S.selected.length < 2" v-tooltip.bottom="$t('library.menu.items.compare')" @click="openTool('compare', S.selected.slice(0, 2))"><AppIcon name="layout-columns" :size="18" /></button>

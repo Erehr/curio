@@ -1827,6 +1827,9 @@
         "inspector": {
           "label": "属性面板"
         },
+        "fullscreen": {
+          "label": "全屏"
+        },
         "ontop": {
           "label": "始终置顶"
         },
