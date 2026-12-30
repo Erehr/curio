@@ -107,6 +107,8 @@ const groups = computed(() => {
 .dock-grid > .zone-scroll, .dock-masonry > .zone-scroll, .dock-row > .zone-scroll { flex: 1; }
 .rail .zone-scroll { display: flex; flex-direction: column; padding: 0 calc(0.42rem * var(--g)); }
 .slot { display: contents; }
+/* a list with its own heading keeps the same room below as above, the margins of two in a row collapse into one */
+.zone.panel .slot:has(> .head):not(:last-child) > :nth-last-child(1 of :not(.slot-over)) { margin-bottom: calc(1.12rem * var(--g)); }
 /* in a toolbar the filters take the room before an elastic gap does, so their chips stay on one line */
 .bar .part-filters { display: flex; flex: 1000 1 0; min-width: 0; }
 .bar .part-spacer { min-width: 0; }
