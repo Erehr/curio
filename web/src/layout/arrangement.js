@@ -410,6 +410,8 @@ export function watchWindowShape() {
       S.phone = !S.phone
       S.drawer = null
       document.documentElement.classList.toggle('phone', S.phone)
+      // a phone's layout is fixed
+      if (S.phone) S.customize = false
     }
     const a = window.innerWidth >= window.innerHeight ? 'horizontal' : 'vertical'
     if (a !== S.windowAspect) S.windowAspect = a

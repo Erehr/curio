@@ -183,6 +183,8 @@ const groups = computed(() => {
 .slot-over.row-grip { inset: 0 auto 0 0; width: round(1.12rem, 1px); border-radius: 0; display: flex; align-items: center; justify-content: center; color: var(--text-faint); background: color-mix(in srgb, var(--text) 6%, transparent); }
 .slot-x { all: unset; position: absolute; top: -0.35rem; right: -0.35rem; width: round(1.05rem, 1px); height: round(1.05rem, 1px); display: none; align-items: center; justify-content: center; border-radius: var(--round); background: var(--text-muted); color: var(--bg); cursor: pointer; }
 .slot-over:hover .slot-x { display: inline-flex; }
+/* a tap shows it, and a finger needs more room to meet it */
+@media (hover: none) { .slot-x::before { content: ''; position: absolute; inset: -0.5rem; } }
 .slot-over.row-grip .slot-x { top: 0; right: auto; left: 0; }
 .slot.drop-hover { outline: none !important; background: none !important; }
 .slot.drop-hover::before { content: ''; position: absolute; z-index: 41; left: 0; right: 0; top: -0.14rem; height: 0.21rem; border-radius: calc(2px * var(--r)); background: var(--accent); }

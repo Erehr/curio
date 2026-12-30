@@ -41,6 +41,7 @@ In **Edit layout** mode, placed widgets show drag handles and remove (`×`) butt
 - **Add**: Drag any widget from the palette into the **Toolbar**, **Filter bar**, **Library** or **Inspector**. The same widget can be placed more than once.
 - **Move or reorder**: Drag placed widgets within a zone or across zones.
 - **Remove**: Click a widget's `×` button or drag it back onto the **Edit layout** window.
+- **On a tablet**: Hold a widget, then drag it. A tap on a placed widget shows its `×` button. Swiping scrolls the palette and the sidebars.
 - **Adaptive rendering**:
   - **Inline widgets** (Search, Filters, Breadcrumb, Back and forward, Thumbnail size, Zoom) stay inline inside bars.
   - **Panel widgets** (Preview, Rating, Tags, Folders, Properties, Summary, Spectrum map and plugin widgets) span the width of sidebars and collapse to popup icons inside toolbars or compact rails.

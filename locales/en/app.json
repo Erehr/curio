@@ -2299,6 +2299,7 @@
       "searchTile": "Search",
       "none": "No widgets match",
       "about": "Drag widgets onto the window; drop them here to remove.",
+      "aboutTouch": "Hold a widget, then drag it onto the window. Drop it here to remove it.",
       "done": "Done",
       "resetTip": "Reset layout",
       "reset": "Reset"

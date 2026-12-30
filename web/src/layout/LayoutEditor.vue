@@ -9,7 +9,7 @@ import { saveUi } from '../app/preferences.js'
 import { localizePlugins } from '../plugins/pluginText.js'
 import { call } from '../platform/ipc.js'
 import { GROUPS, WIDGETS, allScreens, barRoom, fitsScreen, fitsZone, isPlaced, newInstance, widgetInfo, placePart, viewKey, toolKey, winKey } from './widgets.js'
-import { beginDrag } from '../app/dragDrop.js'
+import { beginDrag, keepHold } from '../app/dragDrop.js'
 import { fuzzy } from '../shared/text.js'
 import Select from 'openvue/select'
 import Button from 'openvue/button'
@@ -20,13 +20,18 @@ import AppSearchField from '../shared/AppSearchField.vue'
 // onto the real window. Each drag adds one more, so a widget can appear several times; dragging one
 // back here removes it. Each screen (main, folder, tags, an open image…) has a layout of its own.
 const pos = reactive({ x: null, y: 130 })
-const width = computed(() => 640)
+const room = reactive({ w: window.innerWidth, h: window.innerHeight })
+const measure = () => Object.assign(room, { w: window.innerWidth, h: window.innerHeight })
+window.addEventListener('resize', measure)
+onBeforeUnmount(() => window.removeEventListener('resize', measure))
+const width = computed(() => Math.min(640, room.w - 16))
+const left = computed(() => Math.max(0, Math.min(pos.x ?? room.w / 2 - width.value / 2, room.w - width.value)))
 const q = ref('')
 // one filter: a type of widget, or what one plugin adds
 const show = ref('all')
 // in a short window it opens higher, and it never runs past the window's foot, where its Done button is
-const top = computed(() => Math.max(8, Math.min(pos.y, window.innerHeight - 360)))
-const style = computed(() => ({ left: (pos.x ?? window.innerWidth / 2 - width.value / 2) + 'px', top: top.value + 'px', width: width.value + 'px', maxHeight: `min(620px, calc(100vh - ${top.value + 12}px))` }))
+const top = computed(() => Math.max(8, Math.min(pos.y, room.h - 360)))
+const style = computed(() => ({ left: left.value + 'px', top: top.value + 'px', width: width.value + 'px', maxHeight: `min(620px, calc(100dvh - ${top.value + 12}px))` }))
 
 const all = computed(() => {
   // the font sample's field only while a plugin gives the list a Font sample column
@@ -78,14 +83,14 @@ function dragNew(e, p) {
       if (p.isRow && !zones[id]) zones[id] = []
       saveUi()
     },
-  }, p.label, { ...look, room: (box) => barRoom(p, box), sort: (t) => t.startsWith('zone:'), radius: p.isRow ? '0' : undefined, wide: !!p.isRow, accept: (t) => t.startsWith('zone:') && fitsZone(p, t.split(':')[1]) })
+  }, p.label, { ...look, hold: true, room: (box) => barRoom(p, box), sort: (t) => t.startsWith('zone:'), radius: p.isRow ? '0' : undefined, wide: !!p.isRow, accept: (t) => t.startsWith('zone:') && fitsZone(p, t.split(':')[1]) })
 }
 // moved by any part of its edges that isn't a control
 let moveOff = null
 function moveWindow(e) {
   if (e.button !== 0 || e.target.closest('button, input, select, .p-select')) return
   moveOff?.()
-  const x0 = e.clientX - (pos.x ?? window.innerWidth / 2 - width.value / 2)
+  const x0 = e.clientX - left.value
   const y0 = e.clientY - top.value
   const move = (ev) => {
     pos.x = Math.max(0, Math.min(window.innerWidth - width.value, ev.clientX - x0))
@@ -111,6 +116,7 @@ const ASPECTS = computed(() => {
   const name = (n) => (f.horizontal === f.vertical ? t('layout.editor.shared', { name: layoutLabel(n) }) : layoutLabel(n))
   return [{ value: 'horizontal', label: t('layout.editor.landscape', { name: name(f.horizontal) }), icon: 'device-desktop' }, { value: 'vertical', label: t('layout.editor.portrait', { name: name(f.vertical) }), icon: 'device-mobile' }]
 })
+const byFinger = window.matchMedia('(hover: none)').matches
 function setView(v) {
   S.ui.editView = v
   saveUi()
@@ -134,7 +140,7 @@ function setView(v) {
       <template v-for="s in sections" :key="s.id">
         <div class="ew-group">{{ s.label }}</div>
         <div class="ew-rows">
-          <div v-for="p in s.rows" :key="p.id" class="ew-part" :class="{ used: used(p.id) }" @pointerdown="dragNew($event, p)">
+          <div v-for="p in s.rows" :key="p.id" class="ew-part" :class="{ used: used(p.id) }" @pointerdown="dragNew($event, p)" @touchmove="keepHold">
             <span v-if="p.id === 'search'" class="tile wide"><AppIcon name="search" :size="14" class="faint" /><i>{{ $t('layout.editor.searchTile') }}</i></span>
             <span v-else-if="p.id === 'v.zoom'" class="tile wide"><AppIcon name="minus" :size="12" class="faint" /><i class="mono">{{ (100).toLocaleString() }}%</i><AppIcon name="plus" :size="12" class="faint" /></span>
             <span v-else-if="p.id === 'zoom' || p.tool?.kind === 'slider'" class="tile wide slider"><i class="knob" /></span>
@@ -147,7 +153,7 @@ function setView(v) {
       <div v-if="!sections.length" class="faint none">{{ $t('layout.editor.none') }}</div>
     </div>
     <div class="ew-foot" @pointerdown="moveWindow">
-      <span class="grow faint">{{ $t('layout.editor.about') }}</span>
+      <span class="grow faint">{{ byFinger ? $t('layout.editor.aboutTouch') : $t('layout.editor.about') }}</span>
       <Button :label="$t('layout.editor.done')" size="small" @click="S.customize = false" />
       <Button :label="$t('layout.editor.reset')" severity="secondary" size="small" v-tooltip.top="$t('layout.editor.resetTip')" @click="resetZones" />
     </div>
@@ -157,11 +163,12 @@ function setView(v) {
 <style scoped>
 .edit-window { position: fixed; z-index: 1500; display: flex; flex-direction: column; border-radius: calc(8px * var(--r)); background: var(--surface); border: 1px solid var(--float-border); font-size: 1rem; }
 .edit-window.drop-hover { border-color: var(--danger); outline-color: var(--danger) !important; background: color-mix(in srgb, var(--danger) 10%, var(--surface)) !important; }
-.ew-head { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); padding: calc(0.7rem * var(--g)) calc(0.84rem * var(--g)) calc(0.56rem * var(--g)); cursor: move; flex: none; }
+.ew-head { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); padding: calc(0.7rem * var(--g)) calc(0.84rem * var(--g)) calc(0.56rem * var(--g)); cursor: move; touch-action: none; flex: none; }
 .ew-sel { flex: 0 1 9rem; min-width: 0; }
 .ew-head .search-field { flex: 1 1 8rem; min-width: 0; cursor: auto; }
 .ew-opt { display: inline-flex; align-items: center; gap: calc(0.56rem * var(--g)); }
 .ew-list { flex: 1; min-height: round(8.39rem, 1px); overflow-y: auto; padding: 0 calc(0.84rem * var(--g)) calc(0.56rem * var(--g)); }
+.ew-part { user-select: none; -webkit-touch-callout: none; }
 .ew-group { margin: calc(0.42rem * var(--g)) 0 calc(0.28rem * var(--g)); color: var(--text-faint); font-weight: 500; }
 .as-tiles .ew-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.43rem, 1fr)); gap: calc(0.56rem * var(--g)) calc(0.28rem * var(--g)); }
 .as-tiles .ew-part { position: relative; display: flex; flex-direction: column; align-items: center; gap: calc(0.28rem * var(--g)); padding: 0.14rem; text-align: center; cursor: grab; border-radius: calc(8px * var(--r)); }
@@ -184,5 +191,5 @@ function setView(v) {
 .as-list .ew-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .as-list .ew-used { top: 0.56rem; right: 0.42rem; }
 .none { padding: calc(1.26rem * var(--g)); text-align: center; }
-.ew-foot { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); padding: calc(0.56rem * var(--g)) calc(0.84rem * var(--g)); border-top: 1px solid var(--border); font-size: 0.92rem; flex: none; cursor: move; }
+.ew-foot { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); padding: calc(0.56rem * var(--g)) calc(0.84rem * var(--g)); border-top: 1px solid var(--border); font-size: 0.92rem; flex: none; cursor: move; touch-action: none; }
 </style>

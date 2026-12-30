@@ -4,7 +4,7 @@ import { S } from '../app/state.js'
 import { L, editZones, movePart } from './arrangement.js'
 import { saveUi } from '../app/preferences.js'
 import { baseOf, barRoom, fitsZone, formOf, hidePart, orderPinMarkers, widgetInfo } from './widgets.js'
-import { beginDrag } from '../app/dragDrop.js'
+import { beginDrag, keepHold } from '../app/dragDrop.js'
 import AppIcon from '../shared/AppIcon.vue'
 import BrowseWidgets from '../sidebar/BrowseWidgets.vue'
 import { onChosen } from '../sidebar/sidebar.js'
@@ -87,11 +87,16 @@ function dragPart(e) {
       }
       saveUi()
     },
-  }, info.value?.label || props.id, { room: (box) => barRoom(info.value, box), sort: (t) => t.startsWith('zone:'), lift: e.currentTarget.closest('.slot'), radius: info.value?.isRow ? '0' : undefined, wide: !!info.value?.isRow, accept: (t) => t === 'palette' || (t.startsWith('zone:') && fitsZone(info.value, t.split(':')[1])) })
+  }, info.value?.label || props.id, { hold: true, room: (box) => barRoom(info.value, box), sort: (t) => t.startsWith('zone:'), lift: e.currentTarget.closest('.slot'), radius: info.value?.isRow ? '0' : undefined, wide: !!info.value?.isRow, accept: (t) => t === 'palette' || (t.startsWith('zone:') && fitsZone(info.value, t.split(':')[1])) })
 }
 // the button's own tooltip shows alone
 const overRemove = ref(false)
+// a finger's tap that only brings the button up can still end on it
+let pressed = false
+const press = () => (pressed = true)
 function remove() {
+  if (!pressed) return
+  pressed = false
   hidePart(editZones(), props.id)
   saveUi()
 }
@@ -121,9 +126,9 @@ function remove() {
       <ToolbarWidgets v-else :id="base" :mode="mode" />
     </template>
     <!-- the pinned edges stay where they are: widgets move across them -->
-    <div v-if="S.customize && !popup && !info.fixed" class="slot-over" :class="{ 'row-grip': base === 'row' }" v-tooltip.bottom="overRemove ? '' : info.label" @pointerdown="dragPart">
+    <div v-if="S.customize && !popup && !info.fixed" class="slot-over" :class="{ 'row-grip': base === 'row' }" v-tooltip.bottom="overRemove ? '' : info.label" @pointerdown="dragPart" @touchmove="keepHold">
       <AppIcon v-if="base === 'row'" name="grip-vertical" :size="14" />
-      <button class="slot-x" data-drag-skip v-tooltip="$t('common.remove')" @pointerenter="overRemove = true" @pointerleave="overRemove = false" @pointerdown.stop @click="remove"><AppIcon name="x" :size="11" /></button>
+      <button class="slot-x" data-drag-skip v-tooltip="$t('common.remove')" @pointerenter="overRemove = true" @pointerleave="overRemove = false" @pointerdown.stop="press" @click="remove"><AppIcon name="x" :size="11" /></button>
     </div>
   </div>
   <Teleport v-if="kept" to="body">

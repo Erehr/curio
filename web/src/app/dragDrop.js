@@ -1,6 +1,7 @@
 // Pointer-based drag and drop inside the window: items onto folders, tags, the Trash and plugin pages, and the lists reordered by dragging (folders, libraries, filters, columns, widgets).
 // Native HTML5 drag events are reserved by the web view for dropping files from the desktop, which Tauri hands to us with real paths.
 import { call } from '../platform/ipc.js'
+import { STILL_PX } from '../shared/touch.js'
 import { dropAction } from './drops.js'
 import { liftCopy, liftLabel, dropSlot, shift, trim, unshiftAll } from './dragLook.js'
 
@@ -29,6 +30,25 @@ let settled = null
 // ends the drag under way with nothing dropped
 let dragging = null
 export const cancelDrag = () => dragging?.()
+
+const HOLD_MS = 300
+/** Calls `go` with the press once its finger has stayed still long enough. */
+function onHold({ pointerId, pointerType, clientX, clientY, currentTarget, target }, go) {
+  const end = () => {
+    clearTimeout(timer)
+    window.removeEventListener('pointermove', moved)
+    for (const k of ['pointerup', 'pointercancel', 'pointerdown']) window.removeEventListener(k, end, true)
+  }
+  const moved = (e) => Math.hypot(e.clientX - clientX, e.clientY - clientY) > STILL_PX && end()
+  const timer = setTimeout(() => {
+    end()
+    go({ button: 0, pointerId, pointerType, clientX, clientY, currentTarget, target })
+  }, HOLD_MS)
+  window.addEventListener('pointermove', moved)
+  for (const k of ['pointerup', 'pointercancel', 'pointerdown']) window.addEventListener(k, end, true)
+}
+/** Keeps the page from scrolling along with what a finger holds. On the element from the start, as a browser asks no listener added after the finger landed. */
+export const keepHold = (e) => dragging && e.cancelable && e.preventDefault()
 // a drag of this window's own that the operating system carries now: what it tells of the drag over this window goes on moving it here
 let carried = null
 export const carriedDrag = () => carried
@@ -143,6 +163,7 @@ function flowPlace(f, sizes) {
  * `opts.zones: true` makes them a tree, each row's depth in `data-depth`: near a row's top or bottom edge the drop lands before it or after it and what it holds, with room made there; over its middle, into it, the room left where it was and dimmed.
  * `opts.fill` draws the lifted element as big as one carried beside the pointer may be, also a smaller one.
  * `opts.onLeaveWindow` hands the drag to the operating system as the pointer or the focus leaves; `carriedDrag()` then takes what it tells of the drag, and its end.
+ * `opts.hold` lets a finger held still take hold of it too, one that moves first still scrolling; the element pressed needs `@touchmove="keepHold"`.
  * `opts.room` says how wide the room made in a list across should be (given its box, in px), where what lands there takes another size than its entries.
  * `opts.radius` rounds the room shown for the drop (a CSS length) and `opts.wide` makes it span the whole list across, for something that wraps others.
  * Any other target takes the drop whole (`zone` 'inside'). `opts.describe(target, mods)` says under the lifted element what dropping on the target (or on nothing) will do; `mods.how` is what the keys held ask for (`dropAction`), and the drop handler gets the same, with the pointer's `x` and `y`. Escape puts it back.
@@ -150,7 +171,11 @@ function flowPlace(f, sizes) {
 export function beginDrag(ev, payload, label, opts = {}) {
   // a finger on a list scrolls it, except on a grip made for dragging
   carried?.end()
-  if (ev.button !== 0 || (ev.pointerType === 'touch' && getComputedStyle(ev.currentTarget).touchAction !== 'none')) return
+  if (ev.button !== 0) return
+  if (ev.pointerType === 'touch' && !opts.now && getComputedStyle(ev.currentTarget).touchAction !== 'none') {
+    if (opts.hold) onHold(ev, (e) => beginDrag(e, payload, label, { ...opts, now: true }))
+    return
+  }
   const sx = ev.clientX
   const sy = ev.clientY
   const from = opts.lift !== undefined ? opts.lift : ev.currentTarget
@@ -754,4 +779,5 @@ export function beginDrag(ev, payload, label, opts = {}) {
   window.addEventListener('blur', blur)
   window.addEventListener('keydown', key, true)
   window.addEventListener('keyup', key, true)
+  if (opts.now) start()
 }

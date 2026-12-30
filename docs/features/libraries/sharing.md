@@ -173,6 +173,7 @@ A phone shows the grid or one asset at a time. The button at the start of the to
 | Close an open asset | Tap the arrow at the start of the toolbar, or go back |
 | Show the Inspector on a phone | Swipe up on an open picture, video or song, or on a page of a book, comic or PDF that fits the screen |
 | Open the menu of a folder in the Library, a tag, location, open asset or page | Hold it |
+| Change the layout on a tablet | Choose **Main menu › Edit layout**, hold a widget and drag it. A phone's layout is fixed |
 | Show the options of a tool or plugin on a phone | Tap the button at the start of its bottom bar |
 
 The browser's Back button, or its gesture, closes what is on top: a menu, a tool, the selection, the open asset. Then it goes back through the visited folders and views, and only then leaves the page. This also works on a computer.
