@@ -1,6 +1,6 @@
 # tagGroup
 
-Tag group operations organize tags into named collections with optional colors, icons and descriptions. Groups can be inside other groups. A tag can belong to multiple tag groups simultaneously; the first of its groups in display order (`groupIds[0]` on [`tag.list`](tag.md#tag-list)) supplies its fallback color when the tag has no color override of its own.
+Tag group operations organize tags into named collections with optional colors and icons. Groups can be inside other groups. A tag can belong to multiple tag groups simultaneously; the first of its groups in display order (`groupIds[0]` on [`tag.list`](tag.md#tag-list)) supplies its fallback color when the tag has no color override of its own.
 
 Every operation in this namespace targets a single library (see [Choose a library or window](../connect/routing.md)).
 
@@ -8,7 +8,7 @@ Every operation in this namespace targets a single library (see [Choose a librar
 |---|---|---|
 | [`tagGroup.list`](#taggroup-list) | `metadata.read` | List all tag groups in display order. |
 | [`tagGroup.create`](#taggroup-create) | `organize` | Create a new tag group. |
-| [`tagGroup.update`](#taggroup-update) | `organize` | Update a tag group's name, color, icon or description. |
+| [`tagGroup.update`](#taggroup-update) | `organize` | Update a tag group's name, color or icon. |
 | [`tagGroup.move`](#taggroup-move) | `organize` | Move a tag group into another, to the top level or to another place. |
 | [`tagGroup.delete`](#taggroup-delete) | `organize` | Delete a tag group while keeping all its tags. |
 | [`tagGroup.addTags`](#taggroup-addtags) | `organize` | Add existing or new tags to a tag group. |
@@ -73,7 +73,6 @@ Returns every tag group in the library in display order, each followed by the gr
     "name": "Environment",
     "color": "#3b9160",
     "icon": "trees",
-    "description": "Outdoor weather, skies, and terrain",
     "count": 128
   },
   {
@@ -83,7 +82,6 @@ Returns every tag group in the library in display order, each followed by the gr
     "name": "Lighting",
     "color": "#e09f3e",
     "icon": "sun",
-    "description": null,
     "count": 42
   }
 ]
@@ -105,7 +103,7 @@ Returns every tag group in the library in display order, each followed by the gr
   <span class="curio-badge">MCP: tagGroup_create</span>
 </div>
 
-Creates a new tag group with a trimmed non-empty name and an optional CSS color. To set an `icon` or `description`, follow up with [`tagGroup.update`](#taggroup-update).
+Creates a new tag group with a trimmed non-empty name and an optional CSS color. To set an `icon`, follow up with [`tagGroup.update`](#taggroup-update).
 
 **Parameters**
 
@@ -179,7 +177,7 @@ Creates a new tag group with a trimmed non-empty name and an optional CSS color.
   <span class="curio-badge">MCP: tagGroup_update</span>
 </div>
 
-Renames a tag group or updates its `color`, `icon` or `description`. Omitted fields retain their current values. Passing an empty string `""` for `color` or `icon` clears that attribute to `null`; passing `""` for `description` sets it to an empty string.
+Renames a tag group or updates its `color` or `icon`. Omitted fields retain their current values. Passing an empty string `""` for `color` or `icon` clears that attribute to `null`.
 
 **Parameters**
 
@@ -189,7 +187,6 @@ Renames a tag group or updates its `color`, `icon` or `description`. Omitted fie
 | `name` | `string` | New group name; trimmed, must not be blank when supplied. Default: Unchanged. |
 | `color` | `string` | CSS color value; pass `""` to clear. Default: Unchanged. |
 | `icon` | `string` | Tabler icon name; pass `""` to clear. Default: Unchanged. |
-| `description` | `string` | Descriptive note shown in the tag manager. Default: Unchanged. |
 | `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
@@ -204,13 +201,13 @@ Renames a tag group or updates its `color`, `icon` or `description`. Omitted fie
     curl -sS -X POST http://127.0.0.1:41733/api/v1/tagGroup/update \
       -H "Authorization: Bearer $CURIO_TOKEN" \
       -H "Content-Type: application/json" \
-      -d '{"id": 3, "icon": "texture", "description": "Surface shaders and fabrics"}'
+      -d '{"id": 3, "icon": "texture", "color": "#6366f1"}'
     ```
 
 === "JavaScript"
 
     ```js
-    await curio.tagGroup.update({ id: 3, icon: 'texture', description: 'Surface shaders and fabrics' });
+    await curio.tagGroup.update({ id: 3, icon: 'texture', color: '#6366f1' });
     ```
 
 === "MCP"
@@ -221,7 +218,7 @@ Renames a tag group or updates its `color`, `icon` or `description`. Omitted fie
       "arguments": {
         "id": 3,
         "icon": "texture",
-        "description": "Surface shaders and fabrics"
+        "color": "#6366f1"
       }
     }
     ```

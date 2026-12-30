@@ -607,7 +607,6 @@ pub fn tag_op(db: &mut Db, op: &str, a: TagArgs) -> DbResult<Changed> {
         "group" => db.set_tag_group(id()?, a.group)?,
         "add_to_group" => db.add_tag_to_group(id()?, group()?)?,
         "remove_from_group" => db.remove_tag_from_group(id()?, group()?)?,
-        "group_description" => db.set_tag_group_description(id()?, a.name.as_deref().unwrap_or(""))?,
         "new_tag" => {
             let t = db.get_or_create_tag(a.name.as_deref().unwrap_or("New tag"))?;
             if let Some(g) = a.group {
@@ -621,7 +620,7 @@ pub fn tag_op(db: &mut Db, op: &str, a: TagArgs) -> DbResult<Changed> {
     }
     // a search names tags and their groups, never their stars or colours
     Ok(match op {
-        "group_look" | "group_description" => Changed::looks(Parts::TAG_GROUPS),
+        "group_look" => Changed::looks(Parts::TAG_GROUPS),
         "rename_group" | "delete_group" => Changed::parts(Parts::TAG_GROUPS),
         "delete" | "group" | "add_to_group" | "remove_from_group" => Changed::parts(Parts::TAGS | Parts::TAG_GROUPS),
         "new_tag" if a.group.is_some() => Changed::parts(Parts::TAGS | Parts::TAG_GROUPS),

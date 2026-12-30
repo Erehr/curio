@@ -215,11 +215,6 @@ impl Db {
         Ok(())
     }
 
-    pub fn set_tag_group_description(&self, id: i64, text: &str) -> DbResult<()> {
-        self.conn.execute("UPDATE tag_groups SET description = ? WHERE id = ?", params![text, id]).map_err(e)?;
-        Ok(())
-    }
-
     /// The groups right in `parent`, in their order.
     fn tag_groups_in(&self, parent: Option<i64>) -> DbResult<Vec<i64>> {
         let mut st = self.conn.prepare("SELECT id FROM tag_groups WHERE parent_id IS ? ORDER BY sort_order, name").map_err(e)?;
@@ -359,8 +354,8 @@ impl Db {
 
     /// Every tag group, each followed by those inside it, without counting their items.
     pub fn tag_groups(&self) -> DbResult<Vec<TagGroup>> {
-        let mut st = self.conn.prepare("SELECT id, uid_text(uid), parent_id, name, color, icon, description FROM tag_groups ORDER BY sort_order, name").map_err(e)?;
-        let rows = st.query_map([], |r| Ok(TagGroup { id: r.get(0)?, uid: r.get(1)?, parent_id: r.get(2)?, name: r.get(3)?, color: r.get(4)?, icon: r.get(5)?, description: r.get(6)?, count: 0 })).map_err(e)?;
+        let mut st = self.conn.prepare("SELECT id, uid_text(uid), parent_id, name, color, icon FROM tag_groups ORDER BY sort_order, name").map_err(e)?;
+        let rows = st.query_map([], |r| Ok(TagGroup { id: r.get(0)?, uid: r.get(1)?, parent_id: r.get(2)?, name: r.get(3)?, color: r.get(4)?, icon: r.get(5)?, count: 0 })).map_err(e)?;
         let mut inside: std::collections::HashMap<Option<i64>, Vec<TagGroup>> = Default::default();
         for g in rows.flatten() {
             inside.entry(g.parent_id).or_default().push(g);

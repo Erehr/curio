@@ -59,7 +59,6 @@ A tag group returned by [`tagGroup.list`](../operations/tag-group.md#taggroup-li
 | `name` | `string` | Group name. |
 | `color` | `string \| null` | CSS color inherited by member tags and by groups inside it without a color of their own. |
 | `icon` | `string \| null` | Tabler icon name. |
-| `description` | `string \| null` | Optional description text. |
 | `count` | `number` | Assets with any tag of the group or of the groups inside it. |
 
 ## Field {#field}

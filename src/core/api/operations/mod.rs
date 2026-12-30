@@ -453,7 +453,7 @@ pub(super) fn all() -> Vec<Op> {
         op("tag.setColor", Organize, Wr, "Set or clear a tag's own colour", tag_set_color).returns("Done"),
         op("tagGroup.list", MetadataRead, R, "Every tag group", tag_group_list).returns("TagGroup[]"),
         op("tagGroup.create", Organize, Wr, "Make a tag group", tag_group_create).returns("{ success: true; id: number }"),
-        op("tagGroup.update", Organize, Wr, "Rename a tag group or set its colour, icon or description", tag_group_update).returns("Done"),
+        op("tagGroup.update", Organize, Wr, "Rename a tag group or set its colour or icon", tag_group_update).returns("Done"),
         op("tagGroup.move", Organize, Wr, "Move a tag group into another, to the top level or to another place", tag_group_move).returns("Done"),
         op("tagGroup.delete", Organize, Wr, "Delete a tag group; its tags stay, and groups inside it move up a level", tag_group_delete).returns("Done"),
         op("tagGroup.addTags", Organize, Wr, "Put tags into a group; new tag names are created", tag_group_add_tags).returns("Done"),

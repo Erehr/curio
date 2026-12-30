@@ -317,7 +317,6 @@ pub struct TagGroup {
     pub name: String,
     pub color: Option<String>,
     pub icon: Option<String>,
-    pub description: Option<String>,
     /// Items with any of its tags or of those of the groups inside it.
     pub count: i64,
 }

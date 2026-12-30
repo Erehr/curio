@@ -215,7 +215,6 @@ declare namespace Curio {
     name: string;
     color: string | null;
     icon: string | null;
-    description: string | null;
     /** Items with any of its tags or of those of the groups inside it. */
     count: number;
   }
@@ -1680,7 +1679,6 @@ declare namespace Curio {
   interface TagGroupUpdateParams {
     /** A CSS colour; empty clears it. */
     color?: string;
-    description?: string;
     /** A Tabler icon name; empty clears it. */
     icon?: string;
     id: number;
@@ -2623,7 +2621,7 @@ declare namespace Curio {
       list(params?: TagGroupListParams): Promise<TagGroup[]>;
       /** Make a tag group. Needs organize. Takes library. */
       create(params: TagGroupCreateParams): Promise<{ success: true; id: number }>;
-      /** Rename a tag group or set its colour, icon or description. Needs organize. Takes library. */
+      /** Rename a tag group or set its colour or icon. Needs organize. Takes library. */
       update(params: TagGroupUpdateParams): Promise<Done>;
       /** Move a tag group into another, to the top level or to another place. Needs organize. Takes library. */
       move(params: TagGroupMoveParams): Promise<Done>;

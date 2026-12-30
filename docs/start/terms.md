@@ -28,7 +28,7 @@ Words used in Curio, in this documentation and in the API.
 ## Tags & fields
 
 - **Tag**: A freeform keyword attached to any number of assets. Tags can be starred, colored, merged, renamed or applied automatically through folder **auto-tags**.
-- **Tag group**: A named collection of tags (with optional color, icon and description) used to organize tags in the **Tag Manager** and tag pickers. Groups can hold subgroups. A tag can belong to multiple tag groups and inherits its primary group's color when it has no color of its own.
+- **Tag group**: A named collection of tags (with optional color and icon) used to organize tags in the **Tag Manager** and tag pickers. Groups can hold subgroups. A tag can belong to multiple tag groups and inherits its primary group's color when it has no color of its own.
 - **Custom field**: A typed metadata attribute (text, integer, float, boolean, date, date/time, single choice, multiple choice, JSON, URL or file reference) attached to assets. Fields can be **user-defined** (in **Settings › Fields** or via `field.define`), **built-in** or **plugin-owned** (declared in `plugin.json`). A field can also be **paired** with another field (such as `LoRA` paired with `LoRA strength`, or `Series` paired with `Number in series`).
 - **Reader (Extractor)**: A built-in or plugin component that reads metadata from files (EXIF camera info, audio tags, font metrics, PNG text chunks, companion JSON files, HTML extractor pages or CLI commands) and writes values into indexed fields. Manual edits override reader output so rescans keep those edits.
 

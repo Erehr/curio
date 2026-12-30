@@ -112,8 +112,6 @@ pub(super) struct GroupUpdate {
     /// A Tabler icon name; empty clears it.
     #[serde(default)]
     icon: Option<String>,
-    #[serde(default)]
-    description: Option<String>,
 }
 
 pub(super) fn tag_group_update(c: &Ctx, mut p: GroupUpdate) -> ApiResult {
@@ -132,9 +130,6 @@ pub(super) fn tag_group_update(c: &Ctx, mut p: GroupUpdate) -> ApiResult {
                 None => old,
             };
             edits::tag_op(db, "group_look", TagArgs { id, name: keep(p.icon, cur.icon), color: keep(p.color, cur.color), ..Default::default() })?;
-        }
-        if p.description.is_some() {
-            edits::tag_op(db, "group_description", TagArgs { id, name: p.description, ..Default::default() })?;
         }
         Ok(if renamed { Changed::parts(Parts::TAG_GROUPS) } else { Changed::looks(Parts::TAG_GROUPS) })
     })

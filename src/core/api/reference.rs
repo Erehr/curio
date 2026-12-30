@@ -165,7 +165,6 @@ interface TagGroup {
   name: string;
   color: string | null;
   icon: string | null;
-  description: string | null;
   /** Items with any of its tags or of those of the groups inside it. */
   count: number;
 }
