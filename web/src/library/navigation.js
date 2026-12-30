@@ -124,8 +124,10 @@ export function resetFilters() {
 /** The key of the View plugin on show, by its page or by the items it listed in the grid; null for the library's own views. */
 export const shownView = () => (S.view.startsWith('view:') ? S.view : S.view === 'grid' && S.scope.kind === 'listed' ? S.scope.path : null)
 
+/** What is on show, for Back and Forward; `tags` is what the Tags view over it lists. */
+const shownNow = () => (S.view === 'tags' ? { ...S.scope, tags: S.tagPlace } : { ...S.scope })
 function leaveScope() {
-  S.back.push({ ...S.scope })
+  S.back.push(shownNow())
   S.fwd = []
 }
 function showList(key) {
@@ -186,8 +188,7 @@ export function setScope(kind, id = 0, ids = null, path = null) {
     if (S.viewer && !S.itemWindow) S.viewer = null
     return
   }
-  S.back.push({ ...S.scope })
-  S.fwd = []
+  leaveScope()
   S.scope = ids ? { kind, id, ids } : path != null ? { kind, id, path } : { kind, id }
   // rows selected in the sidebar stay lit only while they are what the view shows
   const sel = S.sideSel
@@ -305,15 +306,17 @@ const sideSelOf = (scope) => (scope.ids && scope.kind !== 'listed' ? { kind: sco
 const viewKeyOf = (scope) => scope.view ?? (scope.kind === 'listed' ? scope.path : null)
 
 /** Shows a view been to before; the one left goes to `to`. A View plugin's page and what was listed from it share their search and filters. */
-function showAgain(scope, to) {
+function showAgain({ tags, ...scope }, to) {
   const shared = viewKeyOf(scope) != null && viewKeyOf(scope) === viewKeyOf(S.scope)
-  to.push(S.scope)
+  to.push(shownNow())
   S.scope = scope
   if (scope.view) delete S.viewLists[scope.view]
   else if (scope.kind === 'listed') S.viewLists[scope.path] = { ids: scope.ids, title: scope.title }
   S.sideKey = null
   S.sideSel = sideSelOf(scope)
   startClean(S.filterLock || shared)
+  // a group removed since gives way to all tags
+  if (tags != null) showTags(typeof tags === 'number' && !S.sidebar.tagGroups.some((g) => g.id === tags) ? 'all' : tags)
 }
 
 export function goBack() {
@@ -321,7 +324,9 @@ export function goBack() {
     S.viewer = null
     return
   }
-  if (S.back.length) showAgain(S.back.pop(), S.fwd)
+  // under the Tags view is what it was opened from
+  if (S.view === 'tags') S.view = S.scope.view || 'grid'
+  else if (S.back.length) showAgain(S.back.pop(), S.fwd)
 }
 
 export function goForward() {

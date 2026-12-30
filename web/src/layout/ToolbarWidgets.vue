@@ -424,7 +424,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
       <button class="icon-btn step-btn" :disabled="viewPos.pos >= viewPos.length - 1" v-tooltip.bottom="$t('layout.tips.nextItem')" @click="stepViewer(1)"><AppIcon name="chevron-right" :size="18" /></button>
     </template>
     <template v-else>
-      <button class="icon-btn" :disabled="!S.back.length" v-tooltip.bottom="withKey($t('layout.tips.back'), 'nav.back')" @click="goBack"><AppIcon name="chevron-left" :size="18" /></button>
+      <button class="icon-btn" :disabled="!S.back.length && S.view !== 'tags'" v-tooltip.bottom="withKey($t('layout.tips.back'), 'nav.back')" @click="goBack"><AppIcon name="chevron-left" :size="18" /></button>
       <button class="icon-btn" :disabled="!S.fwd.length" v-tooltip.bottom="withKey($t('layout.tips.forward'), 'nav.forward')" @click="goForward"><AppIcon name="chevron-right" :size="18" /></button>
     </template>
   </span>
