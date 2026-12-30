@@ -1,6 +1,6 @@
 # Tags
 
-Tags describe assets whatever folder they are in, such as by subject, style, status or client. Tag groups organize tags into named collections with icons, descriptions and inherited colors. A single tag can belong to multiple groups at once.
+Tags describe assets whatever folder they are in, such as by subject, style, status or client. Tag groups organize tags into named collections with icons, descriptions, inherited colors and subgroups. A single tag can belong to multiple groups at once.
 
 ## Assign & copy
 
@@ -34,9 +34,9 @@ Click **Tags** in the Library sidebar or press ++ctrl+6++ to open the Tag Manage
 - **All tags**: Every tag in the library, including unused tags with count `0`.
 - **Uncategorized**: Tags that belong to no tag group.
 - **Starred**: Starred tags that appear at the top of the tag picker with a star icon.
-- **Groups**: Every tag group in the custom order, with its icon, color and member tag count.
+- **Groups**: Every tag group in the custom order, with its icon, color and tag count. A group's count and tags include those of its subgroups.
 
-Double-click any tag in the Tag Manager to filter the grid by that tag, or right-click selected tags and choose **Show items**. Right-click a tag group and choose **Show items** to filter the grid by all tags in that group.
+Double-click any tag in the Tag Manager to open its view with every asset carrying it. With several tags selected, right-click and choose **Show items** to open **All** filtered by those tags. Right-click a tag group and choose **Show items** to open the view of that group.
 
 !!! tip "Best rated preview in the Inspector"
     While the Tag Manager is open, the default Inspector shows the **Best rated** widget. It displays up to 12 top-rated assets matching the selected tags, the **Starred** view or the open tag group. Click any thumbnail to jump to all matching assets.
@@ -67,10 +67,10 @@ Select one or more tags in the Tag Manager and right-click, or use keyboard shor
 
 Manage tag groups in the Tag Manager's left pane:
 
-- **Create**: Click **+** beside **Groups**, type a name and press ++enter++.
-- **Order**: Drag any group up or down in **Groups** to reorder it. Group order controls both the sidebar list and which group's color wins when a tag belongs to multiple groups.
+- **Create**: Click **+** beside **Groups**, type a name and press ++enter++. Right-click a group and choose **New subgroup** to create one inside it.
+- **Order and nest**: Drag any group up or down to reorder it, onto another group to put it inside, or onto the **Groups** heading to move it to the top level. Group order controls both the sidebar lists and which group's color wins when a tag belongs to multiple groups.
 - **Description and inline creation**: Click a group to open it and edit its **Description** beneath the heading (saved on clicking away or pressing ++enter++). Click **+** beside the group title to create a tag inside it.
-- **Group context menu**: Right-click a group to **Show items**, **Rename** (++f2++), **Change icon** (from the Tabler set) or pick a **Color** swatch. The menu also has **Copy to another library** (copies all assets carrying that group's tags) and **Remove** (++delete++). Removing a group deletes only the group; its tags stay in the library.
+- **Group context menu**: Right-click a group to **Show items**, **Rename** (++f2++), **Change icon** (from the Tabler set) or pick a **Color** swatch. The menu also has **Copy to another library** (copies all assets carrying that group's tags) and **Remove** (++delete++). Removing a group deletes only the group: its tags stay in the library and its subgroups move up a level.
 
 ## Inherited color
 
@@ -85,4 +85,4 @@ A tag can belong to zero, one or multiple tag groups at the same time:
 | Right-click tag(s) › **Remove from group** (inside a group) | Removes the tag from the current group only |
 | Right-click tag(s) › **Remove from all groups** (outside a group) | Removes the tag from every group |
 
-Everywhere a tag appears (in the Tag Manager, tag picker, sidebar **Tags** list, Inspector chips and List view **Tags** column), it inherits the color of its **first group** according to the Tag Manager group order. Reordering groups updates inherited colors automatically. For automation and scripting, see the [Tag API](../../api/operations/tag.md) and [Tag group API](../../api/operations/tag-group.md).
+Everywhere a tag appears (in the Tag Manager, tag picker, sidebar **Tags** list, Inspector chips and List view **Tags** column), it inherits the color of its **first group** according to the Tag Manager group order. A subgroup without a color takes the color of the group it is in. Reordering groups updates inherited colors automatically. For automation and scripting, see the [Tag API](../../api/operations/tag.md) and [Tag group API](../../api/operations/tag-group.md).

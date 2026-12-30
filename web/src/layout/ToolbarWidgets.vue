@@ -12,7 +12,8 @@ import ButtonGroup from 'openvue/buttongroup'
 import { badgeShown, L, cycleLibrary, cycleInspector, dockSide, folderViewState, inspectorNarrow, libraryNarrow, resetFolderView } from './arrangement.js'
 import { openPrefs, saveUi } from '../app/preferences.js'
 import { S } from '../app/state.js'
-import { goBack, goForward, scopeTitle, setScope, shownView } from '../library/navigation.js'
+import { goBack, goForward, scopeTitle, setScope, showTags, shownView } from '../library/navigation.js'
+import { tagTree } from '../tags/tagGroups.js'
 import { requestSearch, reshuffle, viewRequest } from '../library/results.js'
 import { shareItems } from '../library/shares.js'
 import { SEARCH_SCOPES, plainWords, searchableFields, sortsBy, fitsView, ownerName, ownerIcon, groupFields, filterQuery } from '../filters/query.js'
@@ -209,7 +210,7 @@ function toggleGroup(g) {
 }
 
 // ---------------------------------------------------------------- the tag manager's controls
-const tagView = computed(() => (S.ui.tagView ||= { layout: 'grid', sort: 'az', groupBy: 'alphabet' }))
+const tagView = computed(() => S.ui.tagView)
 const tagSortPop = ref()
 const TAG_LAYOUTS = computed(() => [{ value: 'grid', label: t('layout.tags.grid'), icon: 'layout-grid' }, { value: 'list', label: t('layout.tags.list'), icon: 'menu-2' }])
 const TAG_SORTS = ['az', 'za', 'high', 'low']
@@ -376,11 +377,11 @@ const crumbs = computed(() => {
       })
     }
   } else if (kind === 'tag') {
-    here(t('layout.crumbs.allTags'), () => {
-      S.view = 'tags'
-      S.viewer = null
-    })
+    here(t('layout.crumbs.allTags'), () => showTags())
     here(scopeTitle().replace(/^# /, ''))
+  } else if (kind === 'tagGroup') {
+    here(t('layout.crumbs.allTags'), () => showTags())
+    for (const g of tagTree.value.trail(id)) here(g.name, () => setScope('tagGroup', g.id))
   } else if (kind === 'all') here(t('layout.crumbs.all'), () => setScope('all'))
   else {
     here(t('layout.crumbs.all'), () => setScope('all'))
@@ -568,7 +569,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
         </div>
         <template v-if="shownToggles.length || lay.layout !== 'spectrum'">
           <hr />
-          <div v-for="k in shownToggles" :key="k" class="lp-row"><span>{{ $t(`layout.toggles.${k}`) }}</span><ToggleSwitch v-model="lay[k]" @change="saveUi" /></div>
+          <div v-for="k in shownToggles" :key="k" class="lp-row"><span>{{ S.scope.kind === 'tagGroup' && k === 'showSubfolders' ? $t('grid.subgroups.show') : S.scope.kind === 'tagGroup' && k === 'subfolders' ? $t('grid.subgroups.include') : $t(`layout.toggles.${k}`) }}</span><ToggleSwitch v-model="lay[k]" @change="saveUi" /></div>
           <div v-if="lay.layout !== 'spectrum' && lay.layout !== 'list'" class="lp-row"><span>{{ $t('layout.pop.badges') }}</span><ToggleSwitch v-model="badgeModel" /></div>
           <div v-if="lay.layout === 'list'" class="lp-row"><span>{{ $t('grid.header.autoFit') }}</span><ToggleSwitch v-model="lay.listAutoFit" @change="saveUi" /></div>
         </template>

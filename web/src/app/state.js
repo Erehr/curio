@@ -166,6 +166,7 @@ export const S = reactive({
   // what the API asks the person at this window (app/ApiAsk.vue)
   apiAsk: null,
   // sidebar selection: several folders, smart folders or locations
+  tagPlace: 'all', // what the Tags view lists: 'all', 'none', 'starred' or a group's id
   sideSel: { kind: null, ids: [], anchor: null },
   sideFocus: false,
   sideKey: null,

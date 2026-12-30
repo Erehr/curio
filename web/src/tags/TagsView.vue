@@ -4,15 +4,13 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect
 import InputText from 'openvue/inputtext'
 import { S } from '../app/state.js'
 import { edit } from '../library/edits.js'
-import { setScope, resetFilters } from '../library/navigation.js'
-import { requestSearch } from '../library/results.js'
-import { beginDrag } from '../app/dragDrop.js'
+import { showTagged } from '../library/navigation.js'
 import { byTouch } from '../shared/touch.js'
 import { fuzzy } from '../shared/text.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppHighlight from '../shared/AppHighlight.vue'
 import AppMenu from '../shared/AppMenu.vue'
-import { useTagGroups } from './tagEditing.js'
+import { dragTags, removeTags, tagMenu, useTagGroups } from './tagEditing.js'
 import { countTags, tagTree } from './tagGroups.js'
 import { tagColor } from './tags.js'
 import TagGroupRow from './TagGroupRow.vue'
@@ -21,7 +19,7 @@ import TagGroupRow from './TagGroupRow.vue'
 // grid or a list, sorted and grouped as asked. A tag can sit in several groups; its first group's
 // colour follows it everywhere in the app.
 const view = computed(() => (S.ui.tagView ||= { layout: 'grid', sort: 'az', groupBy: 'alphabet' }))
-const place = ref('all') // 'all' | 'none' | 'starred' | group id
+const place = computed({ get: () => S.tagPlace, set: (v) => (S.tagPlace = v) })
 // typed into the toolbar's one search box
 const q = computed(() => S.tagSearch)
 const selected = ref(new Set())
@@ -34,7 +32,7 @@ const groupMenu = ref()
 const groupItems = ref([])
 const renaming = ref(null)
 const addingTag = ref(null)
-const groupEdits = useTagGroups({ onRemoved: () => (place.value = 'all') })
+const groupEdits = useTagGroups({ keys: true, onRemoved: () => (place.value = 'all') })
 
 const groups = computed(() => S.sidebar.tagGroups)
 const allTags = computed(() => S.sidebar.tags)
@@ -78,7 +76,7 @@ const sections = computed(() => {
       const list = byGroup.get(g.id)
       if (!list?.length || !(within?.has(g.id) ?? true)) continue
       // the heading above names the group shown
-      out.push({ key: 'g' + g.id, name: g.id === place.value ? null : tagTree.value.path(g.id), color: tagTree.value.color(g.id), list })
+      out.push({ key: 'g' + g.id, name: g.id === place.value ? null : tagTree.value.trail(g.id).slice(within ? tagTree.value.depth(place.value) + 1 : 0).map((x) => x.name).join(' / '), color: tagTree.value.color(g.id), list })
     }
     if (rest.length) out.push({ key: 'g0', name: t('tags.view.uncategorized'), list: rest })
     return out
@@ -110,7 +108,7 @@ watch(place, () => {
 // ---------------------------------------------------------------- choosing tags
 function click(e, t) {
   // a finger has no double click to show its items with
-  if (byTouch()) return filterItems([t.name])
+  if (byTouch()) return showTagged([t])
   const next = new Set(e.ctrlKey || e.metaKey || e.shiftKey ? selected.value : [])
   const list = flat.value
   const a = e.shiftKey ? list.findIndex((x) => x.id === anchor) : -1
@@ -124,52 +122,14 @@ function click(e, t) {
   selected.value = next
 }
 const targets = () => allTags.value.filter((t) => selected.value.has(t.id))
-const each = (fn) => Promise.all(targets().map(fn))
 
-/** Show the items carrying these tags, through the filter so they can be narrowed further. */
-function filterItems(names) {
-  setScope('all')
-  resetFilters()
-  S.filters.tags.push(...names)
-  S.view = 'grid'
-  requestSearch()
-}
 function ctx(e, tag) {
   if (!selected.value.has(tag.id)) selected.value = new Set([tag.id])
   const list = targets()
-  const one = list.length === 1
-  const here = currentGroup.value
-  menuItems.value = [
-    { label: t('tags.view.menu.showItems'), icon: 'photo-search', command: () => filterItems(list.map((x) => x.name)) },
-    { separator: true },
-    { label: t('tags.view.menu.star'), icon: 'star', disabled: list.every((x) => x.starred), command: () => each((x) => edit.tag('star', { id: x.id })) },
-    { label: t('tags.view.menu.unstar'), icon: 'star-off', disabled: !list.some((x) => x.starred), command: () => each((x) => edit.tag('unstar', { id: x.id })) },
-    { label: t('tags.view.menu.rename'), icon: 'cursor-text', shortcut: 'F2', visible: one, command: () => (renaming.value = { id: tag.id, name: tag.name }) },
-    { separator: true },
-    { label: t('tags.view.menu.addToGroup'), icon: 'bookmark-plus', disabled: !groups.value.length, items: groups.value.map((g) => ({ label: tagTree.value.path(g.id), icon: g.icon || 'bookmark', iconColor: tagTree.value.color(g.id), checked: list.every((x) => x.group_ids?.includes(g.id)), command: () => each((x) => edit.tag('add_to_group', { id: x.id, group: g.id })) })) },
-    { label: t('tags.view.menu.moveToGroup'), icon: 'bookmarks', disabled: !groups.value.length, items: groups.value.map((g) => ({ label: tagTree.value.path(g.id), icon: g.icon || 'bookmark', iconColor: tagTree.value.color(g.id), command: () => each((x) => edit.tag('group', { id: x.id, group: g.id })) })) },
-    { label: t('tags.view.menu.removeFromGroup'), icon: 'bookmark-minus', visible: !!here, command: () => takeOut(here.id) },
-    { label: t('tags.view.menu.removeFromAll'), icon: 'bookmark-off', visible: !here && list.some((x) => x.group_ids?.length), command: () => each((x) => edit.tag('group', { id: x.id, group: null })) },
-    { separator: true },
-    { label: one ? t('tags.view.deleteTag') : t('tags.view.deleteTags', { count: list.length }), icon: 'trash', shortcut: 'Delete', command: () => confirmRemove(list) },
-  ]
+  menuItems.value = tagMenu(list, { here: currentGroup.value?.id, keys: true, rename: () => (renaming.value = { id: tag.id, name: tag.name }), remove: () => confirmRemove(list) })
   menu.value.show(e)
 }
-/** Out of a group and of those inside it, as it lists their tags too. */
-function takeOut(group) {
-  const within = tagTree.value.within(group)
-  return each((x) => Promise.all(x.group_ids.filter((g) => within.has(g)).map((g) => edit.tag('remove_from_group', { id: x.id, group: g }))))
-}
-function confirmRemove(list) {
-  S.dialogs.confirm = {
-    title: list.length === 1 ? t('tags.view.confirm.one', { name: list[0].name }) : t('tags.view.confirm.many', { count: list.length }),
-    body: t('tags.view.confirm.body'),
-    ok: () => {
-      list.forEach((x) => edit.tag('delete', { id: x.id }))
-      selected.value = new Set()
-    },
-  }
-}
+const confirmRemove = (list) => removeTags(list, () => (selected.value = new Set()))
 async function finishRename() {
   const r = renaming.value
   renaming.value = null
@@ -185,14 +145,7 @@ function dragTag(e, t) {
   if (e.pointerType === 'touch') return
   // with Ctrl or Shift the click that follows says what is chosen
   if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !selected.value.has(t.id)) selected.value = new Set([t.id])
-  const list = () => (selected.value.has(t.id) ? targets() : [t])
-  beginDrag(e, {
-    drop: (target) => {
-      const g = target.split(':')[1]
-      if (target === 'tgroup:star') return list().forEach((x) => edit.tag('star', { id: x.id }))
-      list().forEach((x) => edit.tag('group', { id: x.id, group: g === 'none' ? null : Number(g) }))
-    },
-  }, () => (list().length > 1 ? `${list().length} tags` : t.name), { count: () => list().length, accept: (x) => x.startsWith('tgroup:') })
+  dragTags(e, () => (selected.value.has(t.id) ? targets() : [t]))
 }
 
 // a band drawn from the empty background chooses the tags it touches; a click there chooses none
@@ -260,7 +213,7 @@ onBeforeUnmount(() => {
 // ---------------------------------------------------------------- groups
 function ctxGroup(e, g) {
   place.value = g.id
-  groupItems.value = [{ label: t('tags.view.menu.showItems'), icon: 'photo-search', disabled: !inGroup(g.id).length, command: () => filterItems(inGroup(g.id).map((t) => t.name)) }, { separator: true }, ...groupEdits.menu(g)]
+  groupItems.value = groupEdits.menu(g)
   groupMenu.value.show(e)
 }
 watch(() => S.renameSide, (r) => {
@@ -309,7 +262,7 @@ function startAddTag() {
         <section v-for="s in sections" :key="s.key">
           <h3 v-if="s.name"><span v-if="s.color" class="head-dot" :style="{ background: s.color }" />{{ s.name }} <span class="count big">({{ s.list.length }})</span></h3>
           <div class="tag-list" :class="view.layout">
-            <div v-for="t in s.list" :key="t.id" class="tag" :class="{ sel: selected.has(t.id) }" :data-tag="t.name" @click="click($event, t)" @dblclick="filterItems([t.name])" @pointerdown="dragTag($event, t)" @contextmenu.prevent="ctx($event, t)">
+            <div v-for="t in s.list" :key="t.id" class="tag" :class="{ sel: selected.has(t.id) }" :data-tag="t.name" @click="click($event, t)" @dblclick="showTagged([t])" @pointerdown="dragTag($event, t)" @contextmenu.prevent="ctx($event, t)">
               <AppIcon v-if="t.starred" name="star-filled" :size="12" class="star" :style="{ color: tagColor(t) || undefined }" />
               <span v-else class="bullet" :style="{ background: tagColor(t) || undefined }" />
               <InputText v-if="renaming && renaming.id === t.id" v-model="renaming.name" v-focus class="field inline" @click.stop @pointerdown.stop @keydown.enter="finishRename" @keydown.esc="renaming = null" @blur="finishRename" />

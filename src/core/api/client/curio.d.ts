@@ -303,7 +303,7 @@ declare namespace Curio {
 
   /** What a window shows. */
   interface View {
-    show: 'all' | 'favorites' | 'uncategorized' | 'untagged' | 'recent' | 'random' | 'trash' | 'missing' | 'folder' | 'smartFolder' | 'tag' | 'location' | 'locationFolder' | 'folders' | 'locations' | 'listed';
+    show: 'all' | 'favorites' | 'uncategorized' | 'untagged' | 'recent' | 'random' | 'trash' | 'missing' | 'folder' | 'smartFolder' | 'tag' | 'tagGroup' | 'location' | 'locationFolder' | 'folders' | 'locations' | 'listed';
     /** The folder's, smart folder's, tag's or location's number; the numbers for several. */
     id: number | number[] | null;
     /** The folder inside a location. */
@@ -1989,9 +1989,9 @@ declare namespace Curio {
   }
 
   interface ViewShowParams {
-    /** The folder's, smart folder's or location's number, or the tag's name or number. */
+    /** The folder's, smart folder's, tag group's or location's number, or the tag's name or number. */
     id?: string | number;
-    /** all, favorites, uncategorized, untagged, recent, random, trash, missing, folder, smartFolder, tag or location. */
+    /** all, favorites, uncategorized, untagged, recent, random, trash, missing, folder, smartFolder, tag, tagGroup or location. */
     what: string;
     /** The window showing this library: the library's id from library.list, its folder or its name. */
     library?: string;

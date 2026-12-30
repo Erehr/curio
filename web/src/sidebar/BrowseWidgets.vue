@@ -6,7 +6,7 @@ import { tagColor } from '../tags/tags.js'
 import { smartOpen, rootOpen, folderOpen, S } from '../app/state.js'
 import { openPrefs, saveUi } from '../app/preferences.js'
 import { L, cycleLibrary, togglePhoneRail } from '../layout/arrangement.js'
-import { setScope, filterByTag, showView, shownView } from '../library/navigation.js'
+import { setScope, filterByTag, showTags, showView, shownView } from '../library/navigation.js'
 import { awayText, keepEntry } from '../library/offline.js'
 import { autoTransferEntry } from '../library/autoTransfer.js'
 import { edit, isFavorite, toggleFavorite, reorderFavorites } from '../library/edits.js'
@@ -99,10 +99,8 @@ function clickQuick(item, fromPanel = false) {
   if (fromPanel) focusSide('quick:' + item.kind)
   S.sideSel = { kind: null, ids: [], anchor: null }
   if (item.pluginView) showView(item.kind)
-  else if (item.kind === 'tags') {
-    S.view = item.kind
-    S.viewer = null
-  } else setScope(item.kind)
+  else if (item.kind === 'tags') showTags()
+  else setScope(item.kind)
 }
 const isActive = (item) => (item.pluginView ? shownView() === item.kind : item.kind === 'tags' ? S.view === item.kind : S.view === 'grid' && S.scope.kind === item.kind)
 

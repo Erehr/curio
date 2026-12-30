@@ -2463,6 +2463,7 @@
       "folder": "文件夹",
       "smart": "智能文件夹",
       "tag": "标签",
+      "tagGroup": "标签组",
       "root": "位置",
       "folders": "{count} 个文件夹",
       "roots": "{count} 个位置"
@@ -2944,11 +2945,13 @@
       },
       "removeGroup": {
         "title": "移除标签组「{name}」？",
+        "many": "移除 {count} 个标签组？",
         "body": "组内标签会保留。",
         "bodyInside": "其中的标签会保留，子标签组会上移一级。"
       },
       "groups": "标签组（{n}）",
       "newGroup": "新建标签组",
+      "renameGroup": "重命名标签组",
       "groupName": "标签组名称",
       "newTag": "新建标签",
       "description": "描述",
@@ -3088,6 +3091,12 @@
       "items": "{count} 个项目",
       "kind": "文件夹",
       "renameTitle": "重命名文件夹"
+    },
+    "subgroups": {
+      "title": "子标签组",
+      "show": "显示子标签组",
+      "include": "显示子标签组内容",
+      "kind": "标签组"
     },
     "groups": {
       "contents": "内容",

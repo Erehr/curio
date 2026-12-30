@@ -37,7 +37,7 @@ type R<T> = Result<T, String>;
 
 /// The shared commands that only read, which a copy answers as the library would.
 const READS: &[&str] = &[
-    "search", "card_field_counts", "spectrum_colors", "filter_facets", "field_facets", "smart_buckets", "root_dirs", "root_dir_covers", "folder_items", "folder_covers", "tag_group_items",
+    "search", "card_field_counts", "spectrum_colors", "filter_facets", "field_facets", "smart_buckets", "root_dirs", "root_dir_covers", "folder_items", "folder_covers", "tag_group_covers", "tag_group_items",
     "item_summaries", "item_summaries_by_uid", "asset_detail", "assets_brief", "list_cells", "selection_summary", "sidebar", "status",
     "font_describe", "font_glyph_names", "font_face_bytes", "item_histogram", "subtitle_tracks", "model_state_get",
 ];

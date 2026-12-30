@@ -76,14 +76,14 @@ Return the active scope, search text, effective combined query, item count, work
   <span class="curio-badge">MCP: view_show</span>
 </div>
 
-Navigate the target window to a quick view, folder, smart folder, tag or location. Clears the selection, and also the active search and Filter bar chips unless the window's **Filter lock** is enabled.
+Navigate the target window to a quick view, folder, smart folder, tag, tag group or location. Clears the selection, and also the active search and Filter bar chips unless the window's **Filter lock** is enabled.
 
 **Parameters**
 
 | Parameter | Type | Description |
 |---|---|---|
-| `what` *(required)* | `string` | `all`, `favorites`, `uncategorized`, `untagged`, `recent`, `random`, `trash`, `missing`, `folder`, `smartFolder`, `tag` or `location`. |
-| `id` | `string \| number` | *For `folder`, `smartFolder`, `tag`, `location`.* Numeric ID for folder/smartFolder/location; name or numeric ID for `tag`. |
+| `what` *(required)* | `string` | `all`, `favorites`, `uncategorized`, `untagged`, `recent`, `random`, `trash`, `missing`, `folder`, `smartFolder`, `tag`, `tagGroup` or `location`. |
+| `id` | `string \| number` | *For `folder`, `smartFolder`, `tag`, `tagGroup`, `location`.* Numeric ID for folder/smartFolder/tagGroup/location; name or numeric ID for `tag`. |
 | `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
 | `library` | `string` | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. Defaults to the active window's library. |
 

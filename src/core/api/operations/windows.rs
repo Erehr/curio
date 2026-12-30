@@ -146,9 +146,9 @@ pub(super) fn view_get(c: &Ctx, _: Nothing) -> ApiResult {
 
 #[derive(Deserialize, JsonSchema)]
 pub(super) struct ViewShow {
-    /// all, favorites, uncategorized, untagged, recent, random, trash, missing, folder, smartFolder, tag or location.
+    /// all, favorites, uncategorized, untagged, recent, random, trash, missing, folder, smartFolder, tag, tagGroup or location.
     what: String,
-    /// The folder's, smart folder's or location's number, or the tag's name or number.
+    /// The folder's, smart folder's, tag group's or location's number, or the tag's name or number.
     id: Option<TagRef>,
 }
 
@@ -173,12 +173,19 @@ pub(super) fn view_show(c: &Ctx, p: ViewShow) -> ApiResult {
             ("smart", id)
         }
         "tag" => ("tag", one_tag(c, p.id.as_ref().ok_or_else(|| bad("tag needs `id`: its name or number"))?)?),
+        "tagGroup" => {
+            let id = number("tagGroup")?;
+            if !read(c.host, |db| Ok(db.tag_groups()?.iter().any(|g| g.id == id)))? {
+                return Err(not_found(format!("There is no tag group {id}")));
+            }
+            ("tagGroup", id)
+        }
         "location" => {
             let id = number("location")?;
             location_of(c, id)?;
             ("root", id)
         }
-        other => return Err(bad(format!("There is no view {other}; use all, favorites, uncategorized, untagged, recent, random, trash, missing, folder, smartFolder, tag or location"))),
+        other => return Err(bad(format!("There is no view {other}; use all, favorites, uncategorized, untagged, recent, random, trash, missing, folder, smartFolder, tag, tagGroup or location"))),
     };
     in_window(c, "view.show", json!({"kind": kind, "id": id}), false)
 }

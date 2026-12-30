@@ -119,6 +119,7 @@ async function runAfterOpen() {
   S.view = 'grid'
   S.viewRun = null
   S.tagFocus = null
+  S.tagPlace = 'all'
   S.tagTitle = ''
   S.tagSearch = ''
   S.viewSearch = {}

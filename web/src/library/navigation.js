@@ -10,7 +10,7 @@ import { fieldName, quote } from '../filters/smartRules.js'
 import { indexOf, requestSearch, searched } from './results.js'
 
 const PLACE = 'curio.place'
-const WITH_UID = { folder: 'folders', smart: 'smart' }
+const WITH_UID = { folder: 'folders', smart: 'smart', tagGroup: 'tagGroups' }
 
 /** The item shown nearest to the middle of the window, which may be the gap between two. */
 function inTheMiddle() {
@@ -205,6 +205,19 @@ function startClean(keep = S.filterLock) {
   requestSearch()
 }
 
+/** The Tags view, at all tags or a group's. */
+export function showTags(place = 'all') {
+  S.tagPlace = place
+  S.view = 'tags'
+  S.viewer = null
+}
+
+/** The items of a tag, or of any of several, which All shows through the filter as no view is theirs. */
+export function showTagged(tags) {
+  if (tags.length === 1) return setScope('tag', tags[0].id)
+  showAllWith((f) => Object.assign(f, { tags: tags.map((x) => x.name), tagsNot: [], untagged: null, tagRule: 'OR' }))
+}
+
 /** All, without the search and the filters that aren't locked, also when All is what is shown. */
 export function showAll() {
   setScope('all')
@@ -330,6 +343,7 @@ export function scopeTitle() {
     const label = sf?.group_by === 'rating' ? (v === 'favorite' ? t('filters.bar.favorite') : v === 'explicit' ? t('filters.bar.explicit') : Number(v) ? `${v} ★` : t('filters.value.none')) : sf?.group_by === 'kind' ? t(`filters.kindNames.${v}`) : sf?.group_by === 'ext' ? v.toUpperCase() : v
     return sf ? `${sf.name} › ${label}` : label
   }
+  if (kind === 'tagGroup') return find(S.sidebar.tagGroups)?.name || t('library.views.tagGroup')
   if (kind === 'tag') return '# ' + (find(S.sidebar.tags)?.name || t('library.views.tag'))
   if (kind === 'root') return find(S.sidebar.roots)?.label || t('library.views.root')
   if (kind === 'rootdir') return S.scope.path?.split('/').pop() || t('library.views.folder')

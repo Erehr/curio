@@ -5,7 +5,7 @@ import { S } from './state.js'
 import { L, cycleLibrary, cycleInspector, togglePanels } from '../layout/arrangement.js'
 import { saveUi, openPrefs } from './preferences.js'
 import { selectAll, clearSelection, selectOnly, selectRange } from '../library/selection.js'
-import { setScope, goBack, goForward, resetFilters, shownView } from '../library/navigation.js'
+import { setScope, goBack, goForward, resetFilters, showTags, shownView } from '../library/navigation.js'
 import { requestSearch } from '../library/results.js'
 import { edit, addToLastFolder } from '../library/edits.js'
 import { toast } from './notify.js'
@@ -122,7 +122,7 @@ function runAction(id, key) {
     case 'panel.left': return S.itemWindow ? undefined : cycleLibrary()
     case 'panel.right': return S.itemWindow ? undefined : cycleInspector()
     case 'panel.both': return S.itemWindow ? undefined : togglePanels()
-    case 'go.tags': S.view = 'tags'; S.viewer = null; return
+    case 'go.tags': return showTags()
     case 'cards.larger': if (S.viewer) return zoomStep(1); l.size = clampSize(clampSize(l.size, l.layout) * 1.15, l.layout); return saveUi()
     case 'cards.smaller': if (S.viewer) return zoomStep(-1); l.size = clampSize(clampSize(l.size, l.layout) / 1.15, l.layout); return saveUi()
     case 'viewer.zoomReset': return S.viewer ? fit() : undefined

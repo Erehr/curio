@@ -1,12 +1,14 @@
-// Section heading labels for Group by spans and lazy cover fetching for Subfolders (folders and location directories).
+// Section heading labels for Group by spans and lazy cover fetching for Subfolders (folders, location directories and tag groups in a group).
 import { computed, markRaw, ref, watch } from 'vue'
-import { S, folderOpen, rootOpen } from '../app/state.js'
+import { S, folderOpen, rootOpen, tagGroupOpen } from '../app/state.js'
 import { call } from '../platform/ipc.js'
 import { thumbUrl } from '../platform/fileUrls.js'
 import { setScope } from '../library/navigation.js'
 import { clearSelection, stopPicking } from '../library/selection.js'
 import { directRootDirs, deleteSide, loadRootDirs, createLocationDir, moveFolders, moveFoldersTo, renameLocationDir, deleteLocationDir, deleteLocationDirs, locationDirToLibrary } from '../sidebar/sidebar.js'
 import { edit, pickFolderCover, resetFolderCover } from '../library/edits.js'
+import { groupMenu, removeGroups, renameGroup } from '../tags/tagEditing.js'
+import { tagTree } from '../tags/tagGroups.js'
 import { run } from '../app/notify.js'
 import { shortcutLabel } from '../app/shortcuts.js'
 import { t } from '../shared/i18n.js'
@@ -20,6 +22,7 @@ function currentFolderLabel() {
   const sc = S.resultsScope
   if (sc?.kind === 'folder') return S.sidebar.folders.find((f) => f.id === sc.id)?.name || t('grid.groups.contents')
   if (sc?.kind === 'smart') return S.sidebar.smart.find((f) => f.id === sc.id)?.name || t('grid.groups.contents')
+  if (sc?.kind === 'tagGroup') return tagTree.value.byId.get(sc.id)?.name || t('grid.groups.contents')
   if (sc?.kind === 'rootdir') {
     const p = sc.path || ''
     return p.slice(p.lastIndexOf('/') + 1) || S.sidebar.roots.find((r) => r.id === sc.id)?.label || t('grid.groups.contents')
@@ -54,12 +57,13 @@ export function sectionTitle(sec) {
   }
 }
 
-/** Direct child subfolders of the displayed scope (Curio folder or indexed Location directory), or the folders missing with everything in them. */
+/** Direct child subfolders of the displayed scope (Curio folder, indexed Location directory or tag group), or the folders missing with everything in them. */
 export function scopeSubs(scope = S.resultsScope) {
   if (!scope) return []
   const cards = (shown) => S.sidebar.folders.filter(shown).map((f) => ({ key: 'f:' + f.id, kind: 'folder', id: f.id, parentId: f.parent_id, name: f.name, count: f.count, color: f.color, icon: f.icon, createdAt: f.created_at, coverVer: f.cover_ver || 0, missing: f.missing, drop: 'folder:' + f.id }))
   if (scope.kind === 'folder') return cards((f) => f.parent_id === scope.id)
   if (scope.kind === 'missing') return cards((f) => f.missing && !S.sidebar.folders.find((p) => p.id === f.parent_id)?.missing)
+  if (scope.kind === 'tagGroup') return tagTree.value.kidsOf(scope.id).map((g) => ({ key: 'g:' + g.id, kind: 'tagGroup', id: g.id, parentId: scope.id, name: g.name, count: g.count, color: tagTree.value.color(g.id), icon: g.icon || 'bookmark', createdAt: 0, drop: 'tgroup:' + g.id }))
   if (scope.kind === 'root' || scope.kind === 'rootdir') {
     return directRootDirs(scope.id, scope.kind === 'rootdir' ? scope.path || '' : '').map((d) => ({
       key: 'd:' + scope.id + ':' + d.path,
@@ -82,6 +86,9 @@ export function openSubfolder(sub) {
   if (sub.kind === 'folder') {
     folderOpen[sub.parentId] = true
     setScope('folder', sub.id)
+  } else if (sub.kind === 'tagGroup') {
+    tagGroupOpen[sub.parentId] = true
+    setScope('tagGroup', sub.id)
   } else {
     rootOpen[sub.rootId] = true
     if (S.scope.kind === 'rootdir' && S.scope.path) rootOpen[sub.rootId + ':' + S.scope.path] = true
@@ -95,6 +102,7 @@ const covers = markRaw(new Map())
 export const subCoversVer = ref(0)
 let coversLib = null
 const pendingFolders = new Map()
+const pendingGroups = new Map()
 const pendingDirs = new Map()
 let flushTimer = null
 
@@ -103,6 +111,7 @@ function checkLibrary() {
   coversLib = S.startup.current
   covers.clear()
   pendingFolders.clear()
+  pendingGroups.clear()
   pendingDirs.clear()
   clearTimeout(flushTimer)
   flushTimer = null
@@ -146,6 +155,7 @@ export function renameSubfolder(sub) {
     if (r?.access === 'organize') renameLocationDir(sub.rootId, sub.path)
     return
   }
+  if (sub.kind === 'tagGroup') return renameGroup(tagTree.value.byId.get(sub.id))
   if (sub.kind !== 'folder') return
   const f = S.sidebar.folders.find((x) => x.id === sub.id)
   if (!f) return
@@ -158,11 +168,12 @@ export function renameSubfolder(sub) {
 }
 
 /** Whether these subfolders of one view can be deleted: the library's own always, those on disk in a Full location. */
-export const canDeleteSubs = (subs) => subs[0]?.kind === 'folder' || S.sidebar.roots.find((x) => x.id === subs[0]?.rootId)?.access === 'organize'
+export const canDeleteSubs = (subs) => ['folder', 'tagGroup'].includes(subs[0]?.kind) || S.sidebar.roots.find((x) => x.id === subs[0]?.rootId)?.access === 'organize'
 export function deleteSubfolders(subs) {
   if (!canDeleteSubs(subs)) return
   const [sub] = subs
-  if (sub.kind === 'folder') deleteSide('folder', subs.map((s) => s.id))
+  if (sub.kind === 'tagGroup') removeGroups(subs.map((s) => tagTree.value.byId.get(s.id)))
+  else if (sub.kind === 'folder') deleteSide('folder', subs.map((s) => s.id))
   else if (subs.length > 1) deleteLocationDirs(sub.rootId, subs)
   else deleteLocationDir(sub.rootId, sub.path, sub.count)
 }
@@ -175,6 +186,7 @@ function manySubfoldersMenuItems(subs) {
     }
     return [{ label: t('sidebar.menu.copyIn'), icon: 'copy-plus', disabled: subs.every((s) => !s.count), command: copyIn }, { separator: true }, { ...remove, label: t('sidebar.menu.delete') }]
   }
+  if (subs[0].kind === 'tagGroup') return [{ ...remove, danger: false, label: t('tags.view.menu.remove') }]
   const ids = subs.map((s) => s.id)
   return [
     { label: t('sidebar.menu.moveTo'), icon: 'corner-up-right', command: () => moveFoldersTo(ids) },
@@ -202,6 +214,7 @@ export function subfolderMenuItems(subs) {
       { label: t('sidebar.menu.delete'), icon: 'trash', danger: true, shortcut: 'Delete', visible: full, command: () => deleteLocationDir(sub.rootId, sub.path, sub.count) },
     ]
   }
+  if (sub.kind === 'tagGroup') return groupMenu(tagTree.value.byId.get(sub.id), { keys: true })
   if (sub.kind !== 'folder') return []
   const f = S.sidebar.folders.find((x) => x.id === sub.id)
   if (!f) return []
@@ -227,9 +240,10 @@ export function ensureSubCovers(list) {
   for (const sub of list) {
     const cached = covers.get(sub.key)
     if (cached && cached.stamp === subStamp(sub)) continue
-    if (sub.kind === 'folder') {
-      if (!pendingFolders.has(sub.id)) {
-        pendingFolders.set(sub.id, sub)
+    const pending = sub.kind === 'folder' ? pendingFolders : sub.kind === 'tagGroup' ? pendingGroups : null
+    if (pending) {
+      if (!pending.has(sub.id)) {
+        pending.set(sub.id, sub)
         any = true
       }
     } else {
@@ -248,14 +262,17 @@ async function flushCovers() {
   flushTimer = null
   const lib = coversLib
   const folders = [...pendingFolders.values()]
+  const groups = [...pendingGroups.values()]
   pendingFolders.clear()
+  pendingGroups.clear()
   const dirsByRoot = [...pendingDirs.entries()].map(([rootId, map]) => [rootId, [...map.values()]])
   pendingDirs.clear()
   let changed = false
-  if (folders.length) {
-    const res = await call('folder_covers', { ids: folders.map((f) => f.id) }).catch(() => null)
+  for (const [ask, list] of [['folder_covers', folders], ['tag_group_covers', groups]]) {
+    if (!list.length) continue
+    const res = await call(ask, { ids: list.map((f) => f.id) }).catch(() => null)
     if (res && lib === coversLib) {
-      for (const f of folders) {
+      for (const f of list) {
         const hit = res[f.id]
         if (hit) covers.set(f.key, { thumbs: hit.thumbs || [], count: hit.count, color: hit.color || null, stamp: subStamp(f) })
       }

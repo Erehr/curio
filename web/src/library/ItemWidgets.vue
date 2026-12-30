@@ -409,7 +409,7 @@ const partTip = (p) => (p.status === 'Offline' ? t('inspector.parts.offline', { 
         <div v-if="tagList.length" class="chips">
           <template v-for="t in tagList" :key="t.id">
           <InputText v-if="renamingTag?.id === t.id" v-model="renamingTag.name" v-focus class="chip-rename" size="small" @keydown.enter="$event.target.blur()" @keydown.esc="renamingTag = null" @blur="finishTagRename" />
-          <AppChip v-else class="chip-link" removable corner @contextmenu.prevent="tagCtx($event, t)" :style="tagTint(t.name)" v-tooltip="many ? $t('inspector.onAll') : undefined" @remove="edit.removeTag(targets(), t.id)"><span @click="filterByTag(t.name, $event.ctrlKey || $event.metaKey)">{{ t.name }}</span></AppChip>
+          <AppChip v-else class="chip-link" removable corner @contextmenu.prevent="tagCtx($event, t)" :style="tagTint(t.name)" v-tooltip="many ? $t('inspector.onAll') : undefined" @remove="edit.removeTag(targets(), t.id)"><span @click="($event.ctrlKey || $event.metaKey) ? filterByTag(t.name, true) : setScope('tag', t.id)">{{ t.name }}</span></AppChip>
           </template>
         </div>
       </template>

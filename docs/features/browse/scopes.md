@@ -29,7 +29,8 @@ Built-in views sit at the top of the **Library** sidebar with live asset counts:
 - **Locations**: Expand an indexed Location in the sidebar to browse its directory tree on disk. Clicking a location root or subdirectory supports the same **Show subfolders** and **Show subfolder contents** controls and full breadcrumbs as folders.
 - **Smart Folders**: Click a smart folder to evaluate its live query. Smart folders with **Automatic subfolders** expand in the sidebar into dynamic virtual subfolders by date, rating, type, extension, tag or custom field. See [Build smart folders](../search/smart-folders.md).
 - **Pinned**: Drag or pin frequent folders, smart folders, tags and location directories into **Pinned** at the top of the sidebar. Drag entries inside **Pinned** to reorder them.
-- **Tags**: Opens the full-screen **Tag Manager**. Click any individual tag in the sidebar to filter to assets carrying that tag.
+- **Tags**: Opens the full-screen **Tag Manager**. Clicking a tag in the sidebar, the Inspector or the Tag Manager opens the view of that tag, where the search and all filters work as in a folder.
+- **Tag groups**: A tag group's view shows the assets with any of its tags, with cards for its subgroups above them. **Show subgroups** and **Show subgroup contents** in the **Display** popover work as they do for folders.
 
 ## History
 

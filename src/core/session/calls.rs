@@ -123,6 +123,7 @@ calls! {
     root_dir_covers(f, root: i64, paths: Vec<String>) Beside => json(reads::root_dir_covers(f, root, paths)?);
     folder_items(f, id: i64) Beside => json(reads::folder_items(f, id)?);
     folder_covers(f, ids: Vec<i64>) Beside => json(reads::folder_covers(f, ids)?);
+    tag_group_covers(f, ids: Vec<i64>) Beside => json(reads::tag_group_covers(f, ids)?);
     tag_group_items(f, id: i64) Beside => json(reads::tag_group_items(f, id)?);
     item_summaries(f, ids: Vec<i64>) Beside => json(reads::item_summaries(f, &ids)?);
     item_summaries_by_uid(f, uids: Vec<String>) Beside => json(reads::item_summaries_by_uid(f, &uids)?);

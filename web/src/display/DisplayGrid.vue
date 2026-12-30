@@ -122,7 +122,7 @@ function subStyle(i) {
   return { left: F.x[i] + gridPad.value + 'px', top: F.y[i] + gridPad.value + 'px', width: F.w[i] + 'px', height: F.h[i] + 'px' }
 }
 function subCellText(c, sub) {
-  if (c.id === 'kind') return t('grid.subfolders.kind')
+  if (c.id === 'kind') return sub.kind === 'tagGroup' ? t('grid.subgroups.kind') : t('grid.subfolders.kind')
   if (c.id === 'added' && sub.createdAt) return fmtDay(sub.createdAt)
   if (c.id === 'created' && sub.createdAt) return fmtDate(sub.createdAt)
   return ''
@@ -594,7 +594,7 @@ function bgItems() {
     { separator: true },
     { label: t('grid.menu.newSubfolder'), icon: 'folder-down', visible: !!folder, command: () => startNewFolder(folder.id) },
     { label: t('grid.menu.newFolder'), icon: 'folder-plus', visible: !folder, command: () => (fullLoc ? createLocationDir(S.scope.id, S.scope.kind === 'rootdir' ? S.scope.path || '' : '') : startNewFolder()) },
-    { label: t('grid.menu.subfolders'), icon: 'folders', visible: anySubs, checked: !!l.subfolders, command: () => { l.subfolders = !l.subfolders; saveUi() } },
+    { label: S.scope.kind === 'tagGroup' ? t('grid.subgroups.include') : t('grid.menu.subfolders'), icon: 'folders', visible: anySubs, checked: !!l.subfolders, command: () => { l.subfolders = !l.subfolders; saveUi() } },
     {
       label: t('grid.menu.sortSubfolders'), icon: 'arrows-sort', visible: folderSubs > 0,
       items: [
@@ -798,14 +798,14 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
         <div class="inner" :style="{ height: (layoutRef?.height || 0) + itemsTop + gridPad + 'px', width: isList ? listContentW + 'px' : undefined, '--list-pad': listPad + 'px', '--cell-pad': cellPad + 'px' }" @pointerdown="bgDown">
           <template v-if="hasSubs">
             <DisplayGridSectionHeader
-              :title="S.resultsScope?.kind === 'missing' ? $t('grid.columns.folders') : $t('grid.subfolders.title')"
+              :title="S.resultsScope?.kind === 'missing' ? $t('grid.columns.folders') : S.resultsScope?.kind === 'tagGroup' ? $t('grid.subgroups.title') : $t('grid.subfolders.title')"
               :count="subs.length"
               :collapsed="!!lay.subfoldersClosed"
               :style="{ left: gridPad + 'px', top: gridPad + subLayout.headerY + 'px', width: contentW + 'px', paddingInline: isList ? listPad + 'px' : undefined }"
               @toggle="toggleSubsOpen"
             >
               <template v-if="S.resultsScope?.kind !== 'missing'" #right>
-                <label class="show-all" @click.stop><Checkbox v-model="lay.subfolders" binary @change="saveUi" /> {{ $t('grid.subfolders.include') }}</label>
+                <label class="show-all" @click.stop><Checkbox v-model="lay.subfolders" binary @change="saveUi" /> {{ S.resultsScope?.kind === 'tagGroup' ? $t('grid.subgroups.include') : $t('grid.subfolders.include') }}</label>
               </template>
             </DisplayGridSectionHeader>
             <template v-if="isList">

@@ -2,8 +2,8 @@
 import { t } from '../shared/i18n.js'
 import { computed, ref, watch } from 'vue'
 import { S } from '../app/state.js'
-import { ensureItems, requestSearch } from '../library/results.js'
-import { resetFilters, setScope } from '../library/navigation.js'
+import { ensureItems } from '../library/results.js'
+import { setScope, showTagged } from '../library/navigation.js'
 import { search } from '../platform/ipc.js'
 import { quote } from '../filters/smartRules.js'
 import { tagTree } from './tagGroups.js'
@@ -53,12 +53,10 @@ const items = computed(() => {
   return ids.value.map((id) => ({ id, item: S.items.get(id) }))
 })
 function showAll() {
-  setScope('all')
-  resetFilters()
-  S.filters.tags.push(...names.value)
-  S.filters.tagRule = 'OR'
-  S.view = 'grid'
-  requestSearch()
+  const f = S.tagFocus
+  if (!f.names.length && typeof f.place === 'number') return setScope('tagGroup', f.place)
+  const of = new Set(names.value)
+  showTagged(S.sidebar.tags.filter((x) => of.has(x.name)))
 }
 </script>
 

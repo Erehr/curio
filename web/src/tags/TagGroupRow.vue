@@ -8,14 +8,12 @@ import AppIcon from '../shared/AppIcon.vue'
 import { tagTree } from './tagGroups.js'
 
 // One row of a tree of tag groups: a group, or the field for the name of a new one.
-// `row` and `edits` are from `useTagGroups`; `opens` where there is something inside to unfold besides groups
-const props = defineProps({ row: { type: Object, required: true }, edits: { type: Object, required: true }, active: Boolean, count: { type: [Number, String], default: '' }, opens: Boolean, open: Boolean, q: { type: String, default: '' } })
+// `row` and `edits` are from `useTagGroups`
+const props = defineProps({ row: { type: Object, required: true }, edits: { type: Object, required: true }, active: Boolean, count: { type: [Number, String], default: '' }, q: { type: String, default: '' } })
 defineEmits(['choose', 'menu'])
 const g = computed(() => props.row.g)
-const caret = computed(() => !!(props.row.kids || props.opens))
-const isOpen = computed(() => props.open || !!tagGroupOpen[g.value.id])
 const { renaming, adding } = props.edits
-const toggle = () => caret.value && (tagGroupOpen[g.value.id] = !tagGroupOpen[g.value.id])
+const toggle = () => props.row.kids && (tagGroupOpen[g.value.id] = !tagGroupOpen[g.value.id])
 </script>
 
 <template>
@@ -25,8 +23,8 @@ const toggle = () => caret.value && (tagGroupOpen[g.value.id] = !tagGroupOpen[g.
     <InputText v-if="adding" v-model="adding.name" v-focus class="field inline" :placeholder="$t('tags.view.groupName')" @keydown.enter="edits.finishAdd()" @keydown.esc="adding = null" @blur="edits.finishAdd()" />
   </div>
   <div v-else class="item tree" :data-depth="row.depth" :class="{ active }" :style="treeRowStyle(row.depth)" :data-drop="'tgroup:' + g.id" @click="$emit('choose', $event)" @dblclick="toggle" @pointerdown="edits.drag($event, g)" @contextmenu.prevent="$emit('menu', $event)">
-    <span v-for="(x, i) in treeGuides(row.depth, row.tail, caret, row.first)" :key="i" class="guide" :class="x.cls" :style="{ left: x.left }" data-drag-skip />
-    <span v-if="caret" class="caret" :style="{ left: treeCaretLeft(row.depth) }" data-drag-skip @click.stop="toggle" @dblclick.stop @pointerdown.stop><AppIcon :name="isOpen ? 'caret-down-filled' : 'caret-right-filled'" :size="10" /></span>
+    <span v-for="(x, i) in treeGuides(row.depth, row.tail, row.kids, row.first)" :key="i" class="guide" :class="x.cls" :style="{ left: x.left }" data-drag-skip />
+    <span v-if="row.kids" class="caret" :style="{ left: treeCaretLeft(row.depth) }" data-drag-skip @click.stop="toggle" @dblclick.stop @pointerdown.stop><AppIcon :name="tagGroupOpen[g.id] ? 'caret-down-filled' : 'caret-right-filled'" :size="10" /></span>
     <AppIcon :name="g.icon || 'bookmark'" :size="18" :style="{ color: tagTree.color(g.id) || undefined }" />
     <InputText v-if="renaming?.id === g.id" v-model="renaming.name" v-focus class="field inline" @click.stop @pointerdown.stop @keydown.enter="edits.finishRename()" @keydown.esc="renaming = null" @blur="edits.finishRename()" />
     <span v-else class="name"><AppHighlight :text="g.name" :q="q" /></span>

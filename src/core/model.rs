@@ -725,6 +725,8 @@ pub enum Scope {
     SmartFolder(i64),
     SmartBucket(i64, String),
     Tag(i64),
+    /// Items with any tag of a group, and of those inside it where subfolders are included.
+    TagGroup(i64),
     Root(i64),
     /// A folder inside a location: everything below `rel` (relative, `/` between levels).
     RootDir(i64, String),

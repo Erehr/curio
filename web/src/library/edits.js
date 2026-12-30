@@ -311,16 +311,30 @@ async function folderOp(op, a) {
 }
 const folderOpCall = (op, a) => run('folder_op', { op, id: null, ids: null, name: null, parent: null, value: null, before: null, ...a })
 
+/** Deletes a tag or a group; a view of it gives way to All. */
+async function leaving(kind, id, request) {
+  const here = sameLibrary()
+  await request()
+  if (here() && S.scope.kind === kind && S.scope.id === id) setScope('all')
+}
+
 async function tagOp(op, a) {
   switch (op) {
-    case 'rename': return shownAtOnce('tags', setRow(a.id, { name: (a.name || '').trim() || tagName(a.id) }), () => run('tag.rename', { tag: a.id, newName: a.name }))
-    case 'delete': return run('tag.delete', { tag: a.id })
+    case 'rename': {
+      const name = (a.name || '').trim() || tagName(a.id)
+      const into = S.sidebar.tags.find((x) => x.id !== a.id && x.name.toLowerCase() === name.toLowerCase())
+      await shownAtOnce('tags', setRow(a.id, { name }), () => run('tag.rename', { tag: a.id, newName: a.name }))
+      // merged into another, whose view goes on from there
+      if (into && S.scope.kind === 'tag' && S.scope.id === a.id) S.scope = { kind: 'tag', id: into.id }
+      return
+    }
+    case 'delete': return leaving('tag', a.id, () => run('tag.delete', { tag: a.id }))
     case 'color': return shownAtOnce('tags', setRow(a.id, { color: a.color || null }), () => run('tag.setColor', { tag: a.id, color: a.color ?? '' }))
     case 'star': case 'unstar': return shownAtOnce('tags', setRow(a.id, { starred: op === 'star' }), () => run('tag_op', { op, id: null, name: null, group: null, color: null, ...a }))
     case 'rename_group': return shownAtOnce('tagGroups', setRow(a.id, { name: a.name }), () => run('tagGroup.update', { id: a.id, name: a.name }))
     case 'group_look': return shownAtOnce('tagGroups', setRow(a.id, { color: a.color || null, icon: a.name || null }), () => run('tagGroup.update', { id: a.id, color: a.color ?? '', icon: a.name ?? '' }))
     case 'group_description': return shownAtOnce('tagGroups', setRow(a.id, { description: a.name || null }), () => run('tagGroup.update', { id: a.id, description: a.name ?? '' }))
-    case 'delete_group': return run('tagGroup.delete', { id: a.id })
+    case 'delete_group': return leaving('tagGroup', a.id, () => run('tagGroup.delete', { id: a.id }))
     case 'new_group': return run('tagGroup.create', { name: a.name ?? t('library.newGroupName'), color: a.color ?? null, parent: a.parent ?? null })
     case 'place_group': return shownAtOnce('tagGroups', placeGroup(a.id, a.parent ?? null, a.before ?? null), () => run('tagGroup.move', { id: a.id, parent: a.parent ?? null, before: a.before ?? null }))
     case 'add_to_group': return run('tagGroup.addTags', { groupId: a.group, tags: [a.id] })

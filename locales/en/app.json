@@ -2591,6 +2591,7 @@
       "folder": "Folder",
       "smart": "Smart folder",
       "tag": "tag",
+      "tagGroup": "Tag group",
       "root": "Location",
       "folders": "{count} folder | {count} folders",
       "roots": "{count} location | {count} locations"
@@ -3114,11 +3115,13 @@
       },
       "removeGroup": {
         "title": "Remove group \"{name}\"?",
+        "many": "Remove {count} group? | Remove {count} groups?",
         "body": "Its tags stay.",
         "bodyInside": "Its tags stay, and the groups inside it move up a level."
       },
       "groups": "Groups ({n})",
       "newGroup": "New group",
+      "renameGroup": "Rename group",
       "groupName": "Group name",
       "newTag": "New tag",
       "description": "Description",
@@ -3260,6 +3263,12 @@
       "items": "{count} item | {count} items",
       "kind": "Folder",
       "renameTitle": "Rename folder"
+    },
+    "subgroups": {
+      "title": "Subgroups",
+      "show": "Show subgroups",
+      "include": "Show subgroup contents",
+      "kind": "Tag group"
     },
     "groups": {
       "contents": "Contents",

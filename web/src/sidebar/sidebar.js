@@ -6,12 +6,13 @@ import { setPagedExts } from '../formats/index.js'
 import { t } from '../shared/i18n.js'
 import { rem } from '../shared/rem.js'
 import { byTouch } from '../shared/touch.js'
+import { tagTree } from '../tags/tagGroups.js'
 import { S, folderOpen, rootOpen, sameLibrary, smartOpen } from '../app/state.js'
 import { spacingScale } from '../app/appearance.js'
 import { toast, run, playNotifySound } from '../app/notify.js'
 import { selectShown } from '../library/selection.js'
 import { invalidateItems, searched, indexOf } from '../library/results.js'
-import { setScope, resetFilters, showView } from '../library/navigation.js'
+import { setScope, resetFilters, showTags, showView } from '../library/navigation.js'
 import { edit } from '../library/edits.js'
 import { openPicker } from '../tags/tags.js'
 import { L, openCollapsed } from '../layout/arrangement.js'
@@ -80,10 +81,11 @@ export function directRootDirs(rootId, base = '') {
 }
 /** Whether any of these folders has folders inside it, so Include subfolders changes what shows. */
 export const hasSubfolders = (ids) => S.sidebar.folders.some((f) => f.parent_id != null && ids.includes(f.parent_id))
-/** The view shows a folder, several folders, or a location directory with subfolders inside. */
+/** The view shows a folder, several folders, a location directory or a tag group with others inside. */
 export const subfoldersApply = () => {
   if (S.scope.kind === 'folder') return hasSubfolders([S.scope.id])
   if (S.scope.kind === 'folders') return hasSubfolders(S.scope.ids || [])
+  if (S.scope.kind === 'tagGroup') return tagTree.value.kidsOf(S.scope.id).length > 0
   if (S.scope.kind === 'root') return directRootDirs(S.scope.id, '').length > 0
   if (S.scope.kind === 'rootdir') return directRootDirs(S.scope.id, S.scope.path || '').length > 0
   return false
@@ -294,10 +296,8 @@ function activateSideKey(key, rows, shift = false) {
   S.sideSel = { kind: null, ids: [], anchor: null }
   if (p.kind === 'quick') {
     if (p.view.startsWith('view:')) showView(p.view)
-    else if (p.view === 'tags') {
-      S.view = p.view
-      S.viewer = null
-    } else setScope(p.view)
+    else if (p.view === 'tags') showTags()
+    else setScope(p.view)
   } else if (p.kind === 'fav') {
     setScope(p.targetKind, p.id)
   } else if (p.kind === 'bucket') {

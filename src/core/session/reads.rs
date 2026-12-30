@@ -73,6 +73,7 @@ fn parse_scope(s: &str, id: i64, ids: &[i64], path: &str) -> Scope {
         "smart" => Scope::SmartFolder(id),
         "smartBucket" => Scope::SmartBucket(id, path.to_string()),
         "tag" => Scope::Tag(id),
+        "tagGroup" => Scope::TagGroup(id),
         "root" => Scope::Root(id),
         _ => Scope::All,
     }
@@ -591,6 +592,11 @@ pub(crate) fn folder_covers(s: &Session, ids: Vec<i64>) -> R<serde_json::Value> 
 /// Pictures for location subfolder cards: the first few items with a thumbnail in each relative directory of a location.
 pub(crate) fn root_dir_covers(s: &Session, root: i64, paths: Vec<String>) -> R<serde_json::Value> {
     s.read(|db| scope_covers(db, paths.into_iter().map(|dir| (dir.clone(), Scope::RootDir(root, dir))).collect()))
+}
+
+/// Pictures for the cards of the groups inside a tag group.
+pub(crate) fn tag_group_covers(s: &Session, ids: Vec<i64>) -> R<serde_json::Value> {
+    s.read(|db| scope_covers(db, ids.into_iter().map(|id| (id.to_string(), Scope::TagGroup(id))).collect()))
 }
 
 pub(crate) fn tag_group_items(s: &Session, id: i64) -> R<Vec<i64>> {

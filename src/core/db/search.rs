@@ -721,6 +721,16 @@ impl Db {
                 wh.push("a.deleted = 0 AND a.id IN (SELECT asset_id FROM asset_tags WHERE tag_id = ?)".into());
                 params.push(Value::Integer(*id));
             }
+            Scope::TagGroup(id) => {
+                wh.push(if include_subfolders {
+                    "a.deleted = 0 AND a.id IN (WITH RECURSIVE sub(id) AS (SELECT ? UNION SELECT g.id FROM tag_groups g JOIN sub ON g.parent_id = sub.id)
+                     SELECT x.asset_id FROM asset_tags x JOIN tag_group_members m ON m.tag_id = x.tag_id WHERE m.group_id IN (SELECT id FROM sub))"
+                        .into()
+                } else {
+                    "a.deleted = 0 AND a.id IN (SELECT x.asset_id FROM asset_tags x JOIN tag_group_members m ON m.tag_id = x.tag_id WHERE m.group_id = ?)".into()
+                });
+                params.push(Value::Integer(*id));
+            }
             Scope::Folder(id) => {
                 wh.push("a.deleted = 0".into());
                 if sort.key == SortKey::Manual && !include_subfolders {
