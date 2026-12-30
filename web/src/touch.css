@@ -90,5 +90,11 @@ html.phone .tagsview .groups { display: flex; align-items: center; gap: 0.28rem;
 html.phone .tagsview .groups > * { flex: none; }
 html.phone .tagsview .groups .head { order: 1; margin: 0; padding: 0; }
 html.phone .tagsview .groups .section-title { display: none; }
+html.phone .tagsview .groups > [data-drop-list] { display: flex; align-items: center; gap: 0.28rem; }
+html.phone .tagsview .groups .item.tree { flex: none; --pill-left: 0px !important; padding-left: calc(0.56rem * var(--g)) !important; }
+html.phone .tagsview .groups .item.tree > :is(.caret, .guide) { display: none; }
+/* the row moves under the finger, which would light the group that comes there */
+html.phone .tagsview .groups .item.tree:hover:not(.active)::before { background: none; }
+html.phone .tagsview .groups .item.tree[data-depth]:not([data-depth='0'])::after { content: '›'; order: -1; color: var(--text-faint); }
 /* two tags beside each other at the least */
 html.phone .tagsview .tag-list.grid { grid-template-columns: repeat(auto-fill, minmax(min(11rem, 50% - 0.42rem * var(--g)), 1fr)); column-gap: calc(0.84rem * var(--g)); }

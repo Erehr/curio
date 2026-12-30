@@ -2,7 +2,7 @@
 import { t } from '../shared/i18n.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import InputText from 'openvue/inputtext'
-import { S } from '../app/state.js'
+import { S, tagGroupOpen } from '../app/state.js'
 import { edit } from '../library/edits.js'
 import { showTagged } from '../library/navigation.js'
 import { byTouch } from '../shared/touch.js'
@@ -243,6 +243,14 @@ function ctxBackground(e) {
 }
 
 // ---------------------------------------------------------------- groups
+function chooseGroup(e, g) {
+  place.value = g.id
+  if (!S.phone) return
+  // in a phone's row the groups inside follow the one chosen
+  tagGroupOpen[g.id] = true
+  const row = e.currentTarget
+  nextTick(() => row.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }))
+}
 function ctxGroup(e, g) {
   place.value = g.id
   groupItems.value = groupEdits.menu(g)
@@ -274,7 +282,7 @@ function startAddTag() {
       <div class="g" :class="{ active: place === 'starred' }" data-drop="tgroup:star" @click="place = 'starred'"><AppIcon name="star" :size="18" /><span class="grow">{{ $t('tags.view.starred') }}</span><span class="count">{{ tagCounts.starred }}</span></div>
       <div class="head row" data-drop="tgroup-root"><span class="section-title grow">{{ $t('tags.view.groups', { n: groups.length }) }}</span><button class="icon-btn mini" v-tooltip="$t('tags.view.newGroup')" @click="groupEdits.add()"><AppIcon name="plus" :size="15" /></button></div>
       <div data-drop-list>
-        <TagGroupRow v-for="r in groupEdits.rows()" :key="r.key" :row="r" :edits="groupEdits" :active="place === r.g?.id" :count="tagCounts.byGroup.get(r.g?.id) || 0" @choose="place = r.g.id" @menu="ctxGroup($event, r.g)" />
+        <TagGroupRow v-for="r in groupEdits.rows()" :key="r.key" :row="r" :edits="groupEdits" :active="place === r.g?.id" :count="tagCounts.byGroup.get(r.g?.id) || 0" @choose="chooseGroup($event, r.g)" @menu="ctxGroup($event, r.g)" />
       </div>
     </aside>
     <div class="main">
