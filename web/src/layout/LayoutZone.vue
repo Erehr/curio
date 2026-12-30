@@ -169,7 +169,11 @@ const groups = computed(() => {
 .pin-line { display: flex; align-items: center; gap: calc(0.42rem * var(--g)); height: round(1.54rem, 1px); margin: 0.14rem 0; padding: 0 calc(0.42rem * var(--g)); border-top: 1px dashed var(--accent); color: var(--text-faint); font-size: 0.85rem; }
 /* an elastic gap takes the spare room here too */
 .zone.customizing.panel .slot.part-spacer { display: flex; flex: 1 0 1.96rem; }
-.zone.customizing { outline: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -2px; overflow-y: auto; overflow-x: hidden; }
+.zone.customizing { outline: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -1px; overflow-y: auto; overflow-x: hidden; }
+/* spaces that meet share one line: the bars leave their sides to the sidebars, and the filter bar its top to the toolbar */
+.zone.customizing.toolbar { clip-path: inset(0 1px); }
+.zone.customizing.filterbar { clip-path: inset(1px 1px 0); }
+.split-part + .resizer-h + .split-part > .zone.customizing { clip-path: inset(1px 0 0); }
 .zone.customizing.row-zone { overflow: visible; min-height: round(2.8rem, 1px); }
 .zone.customizing .part-spacer { min-height: round(1.96rem, 1px); }
 .zone.customizing .slot.part-row { padding-left: calc(1.12rem * var(--g)); }
@@ -187,6 +191,8 @@ const groups = computed(() => {
 /* with an elastic gap the end needs no room of its own: a thin strip still takes drops */
 .zone.has-elastic > .slot-end:not(.pin-empty-end) { flex: 0 0 0.7rem; min-width: round(0.7rem, 1px); min-height: round(0.7rem, 1px); padding: 0; }
 .zone.customizing > .slot-end.pin-empty-end { flex: 0 0 round(2.1rem, 1px); min-height: round(2.1rem, 1px); padding: 0; }
+/* outside the edit mode the toolbar's own room above evens it out */
+.zone.customizing.filter-zone { padding-block: calc((0.14rem + 0.56rem * var(--g)) / 2); }
 .zone.customizing.filter-zone > .slot-end { flex: 0 0 0.7rem; min-width: round(0.7rem, 1px); padding: 0; }
 /* an empty bar keeps a bar's height, with its hint on one line */
 .zone.customizing.filter-zone > .slot-end.empty { flex: 1; min-width: 0; min-height: round(1.54rem, 1px); padding: 0 calc(0.28rem * var(--g)); justify-content: flex-start; white-space: nowrap; overflow: hidden; }

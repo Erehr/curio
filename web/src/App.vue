@@ -282,7 +282,7 @@ void currentAspect
 
   <div v-else-if="S.ready" class="shell">
     <LayoutEditor v-if="S.customize" />
-    <div class="app" :class="{ 'side-right': lay.libraryDock === 'right' }" :style="revealClip">
+    <div class="app" :class="{ 'side-right': lay.libraryDock === 'right', editing: S.customize }" :style="revealClip">
       <template v-if="showLibrary">
         <aside class="pane side" :class="{ 'rail-pane': rail, 'on-right': lay.libraryDock === 'right' }" :style="{ width: (compact ? railWidth() : lay.libraryWidth) + 'px', order: lay.libraryDock === 'right' ? 8 : 0 }">
           <!-- the window's controls over a full pane at the right edge, a Mac's window buttons over one on the left that no row there takes them in -->
@@ -393,6 +393,9 @@ void currentAspect
 .resizer-h:hover::after { background: var(--accent); height: 0.14rem; transition-delay: var(--anim); }
 .resizer-h.resizing::after { background: var(--accent); height: 0.14rem; transition-delay: 0s; }
 .bottom-inspector { flex: none; border-top: 1px solid var(--border); background: var(--panel); }
+/* the edit mode frames the spaces itself */
+.app.editing :is(.resizer, .resizer-h):not(:hover, .resizing)::after { background: transparent; }
+.app.editing .bottom-inspector { border-top-color: transparent; }
 .file-drop { position: absolute; inset: 0.56rem; z-index: 30; border-radius: calc(10px * var(--r)); background: color-mix(in srgb, var(--accent) 16%, transparent); display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .file-drop-label { border: 1px solid var(--border); display: inline-flex; align-items: center; gap: calc(0.7rem * var(--g)); padding: calc(0.7rem * var(--g)) calc(1.26rem * var(--g)); border-radius: calc(10px * var(--r)); background: var(--surface); color: var(--text); font-size: 1.15rem; }
 .split-part { display: flex; flex-direction: column; min-height: 0; min-width: 0; }

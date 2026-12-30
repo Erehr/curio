@@ -4,6 +4,7 @@
 
 // A layout of its own for each kind of thing on show.
 import { t } from '../shared/i18n.js'
+import { rem } from '../shared/rem.js'
 
 // key and icon; the names are `layout.screens.<key>` in the catalogs
 const SCREENS = [['main', 'layout-grid'], ['folder', 'folder'], ['tags', 'bookmark'], ['image', 'photo'], ['video', 'player-play'], ['audio', 'music'], ['other', 'file']]
@@ -356,4 +357,11 @@ export function formOf(info) {
   if (info.group === 'buttons') return 'launcher'
   if (info.group === 'browse' || info.pluginView) return 'own'
   return 'inline'
+}
+const coarse = window.matchMedia('(pointer: coarse)')
+/** About how wide a widget dragged into the bar `box` will be, in px: its button alone, or one with a name or a field. */
+export function barRoom(info, box) {
+  const form = formOf(info)
+  if (!box.classList.contains('bar') || form === 'layout') return undefined
+  return Math.round(rem(form === 'own' || form === 'inline' ? 6.5 : coarse.matches ? 2.6 : box.classList.contains('toolbar') ? 2.24 : 1.96))
 }

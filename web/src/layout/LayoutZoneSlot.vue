@@ -3,7 +3,7 @@ import { computed, inject, ref } from 'vue'
 import { S } from '../app/state.js'
 import { L, editZones, movePart } from './arrangement.js'
 import { saveUi } from '../app/preferences.js'
-import { baseOf, fitsZone, formOf, hidePart, orderPinMarkers, widgetInfo } from './widgets.js'
+import { baseOf, barRoom, fitsZone, formOf, hidePart, orderPinMarkers, widgetInfo } from './widgets.js'
 import { beginDrag } from '../app/dragDrop.js'
 import AppIcon from '../shared/AppIcon.vue'
 import BrowseWidgets from '../sidebar/BrowseWidgets.vue'
@@ -87,7 +87,7 @@ function dragPart(e) {
       }
       saveUi()
     },
-  }, info.value?.label || props.id, { sort: (t) => t.startsWith('zone:'), lift: e.currentTarget.closest('.slot'), radius: info.value?.isRow ? '0' : undefined, wide: !!info.value?.isRow, accept: (t) => t === 'palette' || (t.startsWith('zone:') && fitsZone(info.value, t.split(':')[1])) })
+  }, info.value?.label || props.id, { room: (box) => barRoom(info.value, box), sort: (t) => t.startsWith('zone:'), lift: e.currentTarget.closest('.slot'), radius: info.value?.isRow ? '0' : undefined, wide: !!info.value?.isRow, accept: (t) => t === 'palette' || (t.startsWith('zone:') && fitsZone(info.value, t.split(':')[1])) })
 }
 // the button's own tooltip shows alone
 const overRemove = ref(false)

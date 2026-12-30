@@ -8,7 +8,7 @@ import { activeZones, currentScreen, editZones, resetZones, setEditAspect, curre
 import { saveUi } from '../app/preferences.js'
 import { localizePlugins } from '../plugins/pluginText.js'
 import { call } from '../platform/ipc.js'
-import { GROUPS, WIDGETS, allScreens, fitsScreen, fitsZone, isPlaced, newInstance, widgetInfo, placePart, viewKey, toolKey, winKey } from './widgets.js'
+import { GROUPS, WIDGETS, allScreens, barRoom, fitsScreen, fitsZone, isPlaced, newInstance, widgetInfo, placePart, viewKey, toolKey, winKey } from './widgets.js'
 import { beginDrag } from '../app/dragDrop.js'
 import { fuzzy } from '../shared/text.js'
 import Select from 'openvue/select'
@@ -78,7 +78,7 @@ function dragNew(e, p) {
       if (p.isRow && !zones[id]) zones[id] = []
       saveUi()
     },
-  }, p.label, { ...look, sort: (t) => t.startsWith('zone:'), radius: p.isRow ? '0' : undefined, wide: !!p.isRow, accept: (t) => t.startsWith('zone:') && fitsZone(p, t.split(':')[1]) })
+  }, p.label, { ...look, room: (box) => barRoom(p, box), sort: (t) => t.startsWith('zone:'), radius: p.isRow ? '0' : undefined, wide: !!p.isRow, accept: (t) => t.startsWith('zone:') && fitsZone(p, t.split(':')[1]) })
 }
 // moved by any part of its edges that isn't a control
 let moveOff = null

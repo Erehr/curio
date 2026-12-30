@@ -143,6 +143,7 @@ function flowPlace(f, sizes) {
  * `opts.zones: true` makes them a tree, each row's depth in `data-depth`: near a row's top or bottom edge the drop lands before it or after it and what it holds, with room made there; over its middle, into it, the room left where it was and dimmed.
  * `opts.fill` draws the lifted element as big as one carried beside the pointer may be, also a smaller one.
  * `opts.onLeaveWindow` hands the drag to the operating system as the pointer or the focus leaves; `carriedDrag()` then takes what it tells of the drag, and its end.
+ * `opts.room` says how wide the room made in a list across should be (given its box, in px), where what lands there takes another size than its entries.
  * `opts.radius` rounds the room shown for the drop (a CSS length) and `opts.wide` makes it span the whole list across, for something that wraps others.
  * Any other target takes the drop whole (`zone` 'inside'). `opts.describe(target, mods)` says under the lifted element what dropping on the target (or on nothing) will do; `mods.how` is what the keys held ask for (`dropAction`), and the drop handler gets the same, with the pointer's `x` and `y`. Escape puts it back.
  */
@@ -368,6 +369,8 @@ export function beginDrag(ev, payload, label, opts = {}) {
     if (l.self >= 0) return l.rects[l.self][dim] + l.gap
     const home = lists.find((x) => x.self >= 0)
     if (home && home.axis === l.axis) return Math.min(ROOM_MAX, Math.max(ROOM_MIN, home.rects[home.self][dim])) + l.gap
+    const asked = l.axis === 'x' && opts.room?.(l.box)
+    if (asked) return asked + l.gap
     const sizes = l.rects.map((r) => r[dim]).sort((a, b) => a - b)
     return Math.min(ROOM_MAX, Math.max(ROOM_MIN, sizes[sizes.length >> 1] || 30)) + l.gap
   }
@@ -375,7 +378,7 @@ export function beginDrag(ev, payload, label, opts = {}) {
   function flowRoom(l) {
     if (l.self >= 0) return l.rects[l.self]
     const middle = (dim) => l.rects.map((r) => r[dim]).sort((a, b) => a - b)[l.rects.length >> 1]
-    return { width: Math.min(ROOM_MAX, Math.max(ROOM_MIN, middle('width'))), height: middle('height') }
+    return { width: opts.room?.(l.box) || Math.min(ROOM_MAX, Math.max(ROOM_MIN, middle('width'))), height: middle('height') }
   }
   // where each entry of a list that wraps stands with `t` over it, the room at -1; nothing moves while the drag is over nothing
   function flowNow(l, t) {
