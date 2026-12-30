@@ -441,7 +441,7 @@ export class Books {
     const s = this.shell
     const r = this.view?.renderer
     const atStart = !!(r?.atStart || (d.fraction ?? 0) <= 0)
-    const atEnd = d.location ? d.location.next >= d.location.total : d.fraction >= 0.995
+    const atEnd = r?.atEnd ?? d.fraction >= 0.995
     this.showPlace()
     if (!s.readState.isReading()) return
     const chapter = d.tocItem?.label?.trim() || undefined
@@ -462,7 +462,7 @@ export class Books {
     if (!d) return
     const r = this.view?.renderer
     const atStart = !!(r?.atStart || (d.fraction ?? 0) <= 0)
-    const atEnd = d.location ? d.location.next >= d.location.total : d.fraction >= 0.995
+    const atEnd = r?.atEnd ?? d.fraction >= 0.995
     const chapter = d.tocItem?.label?.trim() || undefined
     if (d.cfi) this.keptPlace = { cfi: d.cfi, fraction: d.fraction, ...(chapter ? { chapter } : {}) }
     this.moved = true
