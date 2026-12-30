@@ -142,10 +142,14 @@ function showList(key) {
 /** What a View plugin's page is about: the whole library, or what the view's own `query` finds there. */
 const pageScope = (key) => (viewOf(key)?.query == null ? { kind: 'all', id: 0 } : { kind: 'all', id: 0, view: key })
 
+/** No row of the sidebar stays selected behind a page, where Delete would still remove it. */
+const leaveSide = () => (S.sideSel = { kind: null, ids: [], anchor: null })
+
 /** Goes to a View plugin: to the items it listed last, or its page. Asked for its list once more, it starts over at the page. */
 export function showView(key, startOver = true) {
   const on = shownView() === key
   if (on && startOver && S.viewer) return void (S.viewer = null)
+  leaveSide()
   // filters picked on its page are for the list to come
   if (!S.filterLock && (startOver || !on)) {
     resetFilters()
@@ -208,6 +212,7 @@ function startClean(keep = S.filterLock) {
 
 /** The Tags view, at all tags or a group's. */
 export function showTags(place = 'all') {
+  leaveSide()
   S.tagPlace = place
   S.view = 'tags'
   S.viewer = null
@@ -268,6 +273,8 @@ export function removeFromView(ids) {
     S.viewer = null
     return clearSelection()
   }
+  // a page lists items in an order of its own, so what comes next here isn't next there
+  if (S.view.startsWith('view:') && !S.viewer) return clearSelection()
   // nothing takes the place of items picked by touch
   if (S.picking && !S.viewer) return stopPicking()
   const id = S.results.ids[next]
@@ -325,7 +332,10 @@ export function goBack() {
     return
   }
   // under the Tags view is what it was opened from
-  if (S.view === 'tags') S.view = S.scope.view || 'grid'
+  if (S.view === 'tags') {
+    S.view = S.scope.view || 'grid'
+    S.sideSel = sideSelOf(S.scope)
+  }
   else if (S.back.length) showAgain(S.back.pop(), S.fwd)
 }
 

@@ -191,7 +191,7 @@ function runAction(id, key) {
       // Delete applies to whichever side was used last
       const s = S.sideSel
       if (S.sideFocus && s.kind && s.ids.length) return deleteSide(s.kind, [...s.ids])
-      if (S.scope.kind !== 'trash') return edit.trash(sel(), true)
+      if (S.scope.kind !== 'trash' || S.view.startsWith('view:')) return edit.trash(sel(), true)
       return edit.purge(sel())
     }
     case 'thumb.refresh': if (S.selected.length) refreshThumbs(); return

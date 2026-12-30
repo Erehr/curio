@@ -66,7 +66,7 @@ export const edit = {
   /** In a folder view, Delete trashes the items' entries in that folder; they stay in their other folders. */
   trash: async (ids, deleted) => {
     if (!ids.length) return
-    const folder = deleted && S.scope.kind === 'folder' ? S.scope.id : null
+    const folder = deleted && S.scope.kind === 'folder' && !S.view.startsWith('view:') ? S.scope.id : null
     const go = (d) => (folder != null ? run('trash_in_folder', { ids, folder, deleted: d }) : run(d ? 'item.trash' : 'item.restore', { ids }))
     const here = sameLibrary()
     removeFromView(ids)

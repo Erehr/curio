@@ -211,6 +211,7 @@ function replayKey(f, k) {
   const e = new KeyboardEvent('keydown', { key: k.key, code: String(k.code || ''), ctrlKey: !!k.ctrl, shiftKey: !!k.shift, altKey: !!k.alt, metaKey: !!k.meta, repeat: !!k.repeat, bubbles: true, cancelable: true })
   Object.defineProperty(e, 'fromPage', { value: true })
   Object.defineProperty(e, 'fromPlugin', { value: f.plugin })
+  if (f.role === 'view') S.sideFocus = false
   window.dispatchEvent(e)
 }
 
@@ -232,7 +233,10 @@ function start() {
     f.replyOrigin = e.origin === f.origin ? f.origin : '*'
     if (m.key) return replayKey(f, m.key)
     // a press in a page, which the window's own listeners never hear: its menus and popovers close as for a press anywhere else
-    if (m.down) return window.dispatchEvent(new CustomEvent('curio-frame-down', { detail: f.iframe }))
+    if (m.down) {
+      if (f.role === 'view') S.sideFocus = false
+      return window.dispatchEvent(new CustomEvent('curio-frame-down', { detail: f.iframe }))
+    }
     // how tall a widget's page is, for its frame to fit it
     if (m.height != null) return ['widget', 'popover', 'settings'].includes(f.role) && f.iframe.dispatchEvent(new CustomEvent('curio-height', { detail: Math.max(0, Math.min(4000, Number(m.height) || 0)) }))
     if (m.title != null) return f.role === 'widget' && f.iframe.dispatchEvent(new CustomEvent('curio-title', { detail: String(m.title) }))
