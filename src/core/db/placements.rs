@@ -33,6 +33,11 @@ impl Db {
         self.conn.query_row(&format!("SELECT EXISTS(SELECT 1 FROM store_dirty) OR {GONE_DIRS_READY}"), [], |r| r.get(0)).unwrap_or(false)
     }
 
+    /// Whether an item is queued for the store to follow.
+    pub fn is_store_dirty(&self, id: AssetId) -> bool {
+        self.conn.query_row("SELECT EXISTS(SELECT 1 FROM store_dirty WHERE asset_id = ?)", [id], |r| r.get(0)).unwrap_or(false)
+    }
+
     pub fn mark_store_dirty(&self, ids: &[AssetId]) -> DbResult<()> {
         let mut st = self.conn.prepare_cached("INSERT OR IGNORE INTO store_dirty VALUES (?)").map_err(e)?;
         for id in ids {

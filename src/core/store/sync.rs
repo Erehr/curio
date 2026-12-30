@@ -41,8 +41,7 @@ pub fn sync_item(db: &mut Db, paths: &LibraryPaths, asset: AssetId, entries: Ent
         .query_row("SELECT a.deleted, a.name, a.rel_path, r.kind = 'managed' FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id = ?", [asset], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
         .ok();
     let Some((deleted, name, rel, managed)) = row else { return Ok(false) };
-    let part: Option<(AssetId, Option<String>)> = db.conn.query_row("SELECT part_of, part_suffix FROM assets WHERE id = ? AND part_of IS NOT NULL", [asset], |r| Ok((r.get(0)?, r.get(1)?))).ok();
-    if let Some((item, suffix)) = part {
+    if let Some((item, suffix)) = part_of(db, asset) {
         let same_root: bool = db.conn.query_row("SELECT (SELECT root_id FROM assets WHERE id = ?1) = (SELECT root_id FROM assets WHERE id = ?2)", [asset, item], |r| r.get(0)).unwrap_or(false);
         // a file left behind when its item moved elsewhere stays as it is until it joins it
         if !same_root {
@@ -112,11 +111,7 @@ fn follow_folders(db: &mut Db, paths: &LibraryPaths, asset: AssetId, deleted: bo
     if own.is_some() && here.is_empty() {
         return Ok(false);
     }
-    let mut want: Vec<Option<i64>> = {
-        let mut st = db.conn.prepare_cached("SELECT folder_id FROM asset_folders WHERE asset_id = ? ORDER BY folder_id").map_err(|e| e.to_string())?;
-        let q = st.query_map([asset], |r| r.get::<_, i64>(0)).map_err(|e| e.to_string())?;
-        q.filter_map(|r| r.ok()).map(Some).collect()
-    };
+    let mut want = folders_of(db, asset)?;
     let mut away: HashSet<Option<i64>> = gone.iter().filter(|p| !deleted && want.contains(&p.folder_id) && db.is_away(p)).map(|p| p.folder_id).collect();
     // an item left in missing folders alone keeps its file in one of them, which is back with it
     if let Some(f) = want.first().filter(|_| own.is_some() && want.iter().all(|f| away.contains(f))) {
@@ -409,7 +404,7 @@ pub struct SyncResult {
     pub more: bool,
 }
 
-/// Work through up to `limit` queued items (and the folder tree first, when it changed). Each is taken off the queue before its files move, so a change made meanwhile queues it again.
+/// Work through about `limit` queued items (and the folder tree first, when it changed). Each is taken off the queue before its files move, so a change made meanwhile queues it again.
 pub fn sync(db: &mut Db, paths: &LibraryPaths, entries: Entries, style: SuffixStyle, limit: i64) -> DbResult<SyncResult> {
     let mut out = SyncResult::default();
     if crate::core::store::outside::hidden(paths) {
@@ -426,26 +421,158 @@ pub fn sync(db: &mut Db, paths: &LibraryPaths, entries: Entries, style: SuffixSt
         out.problems.extend(sync_folders(db, paths)?.into_iter().map(|p| (0, p)));
     }
     let renewing = crate::core::store::journal::renewing_items(db)?;
+    let mut done: HashSet<AssetId> = HashSet::new();
     for id in &ids {
-        db.clear_store_dirty(*id)?;
-        // a replaced item's entries first: whichever is moved or linked next has to have the new file
-        let renewed = if renewing.contains(id) { crate::core::store::journal::renew_entries(db, paths, *id) } else { Ok(()) };
-        match renewed.and_then(|_| sync_item(db, paths, *id, entries, style)) {
-            Ok(true) => {
-                // the files grouped into it follow its entries
-                let members: Vec<AssetId> = db.members_of(*id)?.into_iter().map(|p| p.id).collect();
-                db.mark_store_dirty(&members)?;
-                out.moved.push(*id);
+        // items whose names are taken by others still on their way to another name wait for those
+        let mut waiting = vec![*id];
+        while let Some(&next) = waiting.last() {
+            if done.contains(&next) {
+                waiting.pop();
+                continue;
             }
-            Ok(false) => {}
-            // purged by the writer while this pass moved its files
-            Err(_) if db.asset(*id).ok().flatten().is_none() => {}
-            Err(e) => {
-                let name = name_of_asset(db, *id).unwrap_or_else(|_| format!("item {id}"));
-                out.problems.push((*id, format!("{name}: {e}")));
+            // what stops this look stops the item's own sync too, which reports it
+            if let Some(held) = held_by_leaving(db, paths, next, &done).unwrap_or_default() {
+                if !waiting.contains(&held.by) && (waiting.len() as i64) < limit {
+                    waiting.push(held.by);
+                    continue;
+                }
+                // items that wait for each other, as two that swap names
+                match held.move_aside(db, paths) {
+                    Ok(()) => continue,
+                    Err(e) => logging::warn(&format!("arranging files: {e}")),
+                }
+            }
+            waiting.pop();
+            done.insert(next);
+            if sync_queued(db, paths, next, entries, style, &renewing, &mut out)? {
+                // the files grouped into it follow its entries, at once, as their old names may be waited for too
+                for m in db.members_of(next)? {
+                    done.insert(m.id);
+                    sync_queued(db, paths, m.id, entries, style, &renewing, &mut out)?;
+                }
+            }
+        }
+        if done.len() as i64 >= limit {
+            break;
+        }
+    }
+    out.more = ids.len() as i64 == limit || done.len() as i64 >= limit;
+    Ok(out)
+}
+
+/// Takes one item off the queue and brings its files in line. Returns whether anything moved.
+fn sync_queued(db: &mut Db, paths: &LibraryPaths, id: AssetId, entries: Entries, style: SuffixStyle, renewing: &HashSet<AssetId>, out: &mut SyncResult) -> DbResult<bool> {
+    db.clear_store_dirty(id)?;
+    // a replaced item's entries first: whichever is moved or linked next has to have the new file
+    let renewed = if renewing.contains(&id) { crate::core::store::journal::renew_entries(db, paths, id) } else { Ok(()) };
+    match renewed.and_then(|_| sync_item(db, paths, id, entries, style)) {
+        Ok(true) => {
+            out.moved.push(id);
+            return Ok(true);
+        }
+        Ok(false) => {}
+        // purged by the writer while this pass moved its files
+        Err(_) if db.asset(id).ok().flatten().is_none() => {}
+        Err(e) => {
+            let name = name_of_asset(db, id).unwrap_or_else(|_| format!("item {id}"));
+            out.problems.push((id, format!("{name}: {e}")));
+        }
+    }
+    Ok(false)
+}
+
+/// A file under a name another item takes, which its own item is about to leave.
+struct Held {
+    /// The queued item to go first.
+    by: AssetId,
+    file: AssetId,
+    at: HeldAt,
+}
+
+enum HeldAt {
+    Store(Placement),
+    Location { root: i64, rel: String },
+}
+
+impl Held {
+    /// Gives the file a name of its own until its item's turn, which still waits in the queue.
+    fn move_aside(&self, db: &mut Db, paths: &LibraryPaths) -> DbResult<()> {
+        let aside = |rel: &str| format!("{rel}.swap-{}", fastrand::u32(..));
+        match &self.at {
+            HeldAt::Store(p) => move_entry(db, paths, p, p.folder_id, &aside(&p.rel_path)).map(|_| ()),
+            HeldAt::Location { root, rel } => {
+                let name = name_of_asset(db, self.file)?;
+                crate::core::store::transfer::move_item(db, self.file, *root, &aside(rel), crate::core::store::transfer::Mode::Move, None, &name)
             }
         }
     }
-    out.more = ids.len() as i64 == limit;
-    Ok(out)
+}
+
+/// The first file in the way of the names `asset` is about to take, in the store and in its location, whose own item is queued and leaves that name. One that keeps its name isn't given: there `asset` gets a number.
+fn held_by_leaving(db: &mut Db, paths: &LibraryPaths, asset: AssetId, done: &HashSet<AssetId>) -> DbResult<Option<Held>> {
+    let Some(a) = db.asset(asset)? else { return Ok(None) };
+    // a grouped file goes where its item is
+    if a.deleted || part_of(db, asset).is_some() {
+        return Ok(None);
+    }
+    let clean = clean_name(&a.name, false);
+    let suffixes: Vec<String> = db.members_of(asset)?.into_iter().filter_map(|m| m.suffix).collect();
+    let taken = |dir: &str| -> Vec<String> { std::iter::once(clean.clone()).chain(suffixes.iter().map(|s| member_name(&clean, s))).map(|n| join(dir, &n)).collect() };
+    let in_store = db.in_store(asset);
+    let mut folders = folders_of(db, asset)?;
+    if folders.is_empty() && in_store {
+        folders.push(None);
+    }
+    let here: HashSet<String> = db.placements_of(asset)?.iter().map(|p| fold_path(&p.rel_path)).collect();
+    for f in folders {
+        let dir = folder_dir(db, paths, f)?;
+        if here.contains(&fold_path(&join(&dir, &clean))) {
+            continue;
+        }
+        for rel in taken(&dir) {
+            let Some(p) = db.placement_at(&rel) else { continue };
+            let Some((by, item, name)) = leaving(db, asset, p.asset_id, done)? else { continue };
+            if fold_path(&name) != fold_path(base_of(&p.rel_path)) || !(folders_of(db, item)?.contains(&p.folder_id) || p.folder_id.is_none() && db.in_store(item)) {
+                return Ok(Some(Held { by, file: p.asset_id, at: HeldAt::Store(p) }));
+            }
+        }
+    }
+    if !in_store && base_of(&a.rel_path) != a.name {
+        for rel in taken(parent_of(&a.rel_path)) {
+            let Some(file) = db.asset_at(a.root_id, &rel) else { continue };
+            let Some((by, _, name)) = leaving(db, asset, file, done)? else { continue };
+            if fold_path(&name) != fold_path(base_of(&rel)) {
+                return Ok(Some(Held { by, file, at: HeldAt::Location { root: a.root_id, rel } }));
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// For a file in the way of `asset`: the queued item to go first, the item it belongs to and the name it is to have. None when nothing of it is queued, or it is one of `asset`'s own.
+fn leaving(db: &Db, asset: AssetId, file: AssetId, done: &HashSet<AssetId>) -> DbResult<Option<(AssetId, AssetId, String)>> {
+    let part = part_of(db, file);
+    let item = part.as_ref().map_or(file, |(i, _)| *i);
+    if item == asset {
+        return Ok(None);
+    }
+    let Some(by) = [item, file].into_iter().find(|i| !done.contains(i) && db.is_store_dirty(*i)) else { return Ok(None) };
+    let name = clean_name(&name_of_asset(db, item)?, false);
+    let name = match part {
+        Some((_, Some(suffix))) => member_name(&name, &suffix),
+        Some((_, None)) => clean_name(&name_of_asset(db, file)?, false),
+        None => name,
+    };
+    Ok(Some((by, item, name)))
+}
+
+/// The item a file is grouped into, and its suffix there.
+fn part_of(db: &Db, asset: AssetId) -> Option<(AssetId, Option<String>)> {
+    db.conn.query_row("SELECT part_of, part_suffix FROM assets WHERE id = ? AND part_of IS NOT NULL", [asset], |r| Ok((r.get(0)?, r.get(1)?))).ok()
+}
+
+fn folders_of(db: &Db, asset: AssetId) -> DbResult<Vec<Option<i64>>> {
+    let mut st = db.conn.prepare_cached("SELECT folder_id FROM asset_folders WHERE asset_id = ? ORDER BY folder_id").map_err(|e| e.to_string())?;
+    let q = st.query_map([asset], |r| r.get::<_, i64>(0)).map_err(|e| e.to_string())?;
+    Ok(q.filter_map(|r| r.ok()).map(Some).collect())
 }
