@@ -211,6 +211,7 @@ function replayKey(f, k) {
   const e = new KeyboardEvent('keydown', { key: k.key, code: String(k.code || ''), ctrlKey: !!k.ctrl, shiftKey: !!k.shift, altKey: !!k.alt, metaKey: !!k.meta, repeat: !!k.repeat, bubbles: true, cancelable: true })
   Object.defineProperty(e, 'fromPage', { value: true })
   Object.defineProperty(e, 'fromPlugin', { value: f.plugin })
+  Object.defineProperty(e, 'fromView', { value: f.role === 'view' })
   if (f.role === 'view') S.sideFocus = false
   window.dispatchEvent(e)
 }

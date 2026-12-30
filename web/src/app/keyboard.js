@@ -274,7 +274,7 @@ function onKey(e) {
     }
   }
   const id = actionFor(e, S.ui.keys || {})
-  if (fromPage && id && !FROM_PAGE.has(id) && !(fromWriter(id) && (S.contrib.writers || []).includes(e.fromPlugin))) return
+  if (fromPage && id && !FROM_PAGE.has(id) && !(fromWriter(id, e.fromView) && (S.contrib.writers || []).includes(e.fromPlugin))) return
   // text selected in the viewer copies as text, not as files
   if (id === 'item.copy' && S.viewer && !typing && textSelected()) return
   if (FILE_STEPS[id]) {

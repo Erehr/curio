@@ -90,7 +90,7 @@ Every call from a plugin page targets the **originating library** (and its main 
 `curio.js` forwards unhandled `keydown` events (outside `<input>`, `<textarea>`, `<select>` and `contenteditable`) to the Curio host window so navigation shortcuts (`ArrowLeft`, `ArrowRight`, `Escape` and viewer controls) continue working while a plugin page has focus:
 
 - Call `event.preventDefault()` on any key the page handles itself to stop it from reaching Curio.
-- Curio accepts forwarded keys only from the currently focused frame and ignores destructive shortcuts (rating, trash, paste, export and running actions) replayed from a plugin page.
+- Curio accepts forwarded keys only from the currently focused frame and ignores shortcuts that change data or reach other programs (such as paste, export and running actions). With `metadata.write`, the keys for ratings work from any page, and those for moving to the Trash, renaming, tags and folders work from a [view](../contributions/surfaces.md#views). They act on the items selected with [`selection.set`](../../api/operations/selection.md#selection-set).
 - `curio.js` suppresses the WebView's default browser context menu (Back, Reload, Print) everywhere except inside text inputs or text selections.
 
 ## Lifecycle
