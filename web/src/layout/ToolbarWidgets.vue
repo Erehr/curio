@@ -661,7 +661,8 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
 .hist-foot { border-top: 1px solid var(--border); padding: calc(0.28rem * var(--g)); display: flex; flex-direction: column; gap: 1px; }
 .hist-row { padding: calc(0.35rem * var(--g)) calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); cursor: pointer; font-size: 0.85rem; }
 .hist-row:hover { background: var(--hover); }
-.layout-pop { width: round(23.08rem, 1px); display: flex; flex-direction: column; gap: calc(0.7rem * var(--g)); padding: calc(0.28rem * var(--g)); }
+.layout-pop { width: round(23.08rem, 1px); display: flex; flex-direction: column; gap: calc(0.7rem * var(--g)); padding: calc(0.28rem * var(--g)); max-height: calc(100dvh - 5rem); overflow: hidden auto; }
+.layout-pop > * { flex: none; }
 .lp-row { display: flex; align-items: center; justify-content: space-between; gap: calc(0.7rem * var(--g)); }
 .lp-select { min-width: round(10.49rem, 1px); }
 hr { border: 0; border-top: 1px solid var(--border); margin: 0.14rem 0; width: 100%; }
