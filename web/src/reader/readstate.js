@@ -1,8 +1,6 @@
 // Reading status, progress and completion dates: status becomes 'reading' only when the user picks it.
 // Progress and position are tracked only while status is 'reading'; reaching the end while 'reading' marks the book finished and records today's date.
-// Progress is written in steps, so reading doesn't keep every window busy, and at once on leaving.
 
-const PROGRESS_STEP = 5
 const ISO_DAY = /^(\d{4}-\d{2}-\d{2})/
 
 /** Whether a save failed only because the library's computer can't be reached. */
@@ -89,14 +87,14 @@ export class ReadState {
       r.state = 'finished'
       r.progress = 100
       r.dates = addDate(r.dates, today())
-      this.write(true)
+      this.write()
       return
     }
     r.progress = atStart ? 0 : Math.max(1, Math.min(99, Math.round(progress)))
-    this.write(false)
   }
 
-  write(leaving) {
+  /** Writes what changed; the reader does with each save of the place. */
+  write() {
     const r = this.r
     if (!r?.moved || !this.enabled()) return
     const fields = {}
@@ -104,7 +102,7 @@ export class ReadState {
     if (r.state === 'finished') {
       if (r.written.progress !== 100) fields.read_progress = 100
       if (r.dates.join(',') !== r.written.dates.join(',')) fields.read_date = dateFieldValue(r.dates)
-    } else if (r.state === 'reading' && r.progress !== r.written.progress && (leaving || Math.abs((r.progress ?? 0) - (r.written.progress ?? 0)) >= PROGRESS_STEP)) {
+    } else if (r.state === 'reading' && r.progress !== r.written.progress) {
       fields.read_progress = r.progress
     }
     if (!Object.keys(fields).length) return

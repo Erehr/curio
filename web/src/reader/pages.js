@@ -194,7 +194,7 @@ export class PagesReading {
     this.keptPage = p.page
     this.moved = true
     this.shell.readState.note(this.item.id, { moved: true, atStart: p.page === 0, progress: ((last + 1) / p.count) * 100, finished: false })
-    this.shell.readState.write(true)
+    this.shell.readState.write()
     this.saveSoon(true)
   }
 
@@ -232,7 +232,7 @@ export class PagesReading {
     clearTimeout(this.saving)
     const { unsaved } = this
     this.unsaved = null
-    return Promise.all([unsaved && this.shell.saved(unsaved.id, unsaved.value), this.shell.readState.write(true)])
+    return Promise.all([unsaved && this.shell.saved(unsaved.id, unsaved.value), this.shell.readState.write()])
   }
 
   setOwn(change) {

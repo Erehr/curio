@@ -467,7 +467,7 @@ export class Books {
     if (d.cfi) this.keptPlace = { cfi: d.cfi, fraction: d.fraction, ...(chapter ? { chapter } : {}) }
     this.moved = true
     this.shell.readState.note(this.item.id, { moved: true, atStart, progress: (atEnd ? 1 : d.fraction) * 100, finished: false })
-    this.shell.readState.write(true)
+    this.shell.readState.write()
     this.saveSoon(true)
   }
 
@@ -878,7 +878,7 @@ export class Books {
     if (!this.item) return
     const place = this.shell.readState.isReading() && this.keptPlace ? this.keptPlace : null
     const value = this.record.value({ place, read: this.moved, view: this.own, bookmarks: this.marks })
-    return Promise.all([value && this.shell.saved(this.item.id, value), this.shell.readState.write(true)])
+    return Promise.all([value && this.shell.saved(this.item.id, value), this.shell.readState.write()])
   }
 
   /** Title and authors, for the page's title. */
