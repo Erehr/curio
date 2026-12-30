@@ -29,10 +29,12 @@ export function closeTool() {
   else S.tool = null
 }
 
-async function lastingIds(rows) {
-  const known = rows.map((id) => S.items.get(id)?.uid)
-  if (known.every(Boolean)) return known
-  return (await call('item.getMany', { ids: rows })).map((i) => i.id)
+/** The lasting ids of items given by the window's own ids, in their order; those the window hasn't loaded are read, any number of them. */
+export async function lastingIds(rows) {
+  const uids = new Map(rows.map((id) => [id, S.items.get(id)?.uid]))
+  const ids = [...uids.keys()].filter((id) => !uids.get(id))
+  if (ids.length) for (const r of await run('item_summaries', { ids })) uids.set(r.id, r.uid)
+  return rows.map((id) => uids.get(id)).filter(Boolean)
 }
 
 // ---------------------------------------------------------------- in a tool
@@ -91,7 +93,7 @@ export async function asJob(title, list, size, part, each = () => {}) {
 export async function dropFilesOnTool(paths, position) {
   const known = await call('items_at_paths', { paths }).catch(() => ({ ids: [], rest: paths }))
   const added = known.rest.length ? await run('item.add.fromPaths', { paths: known.rest, copy: true, onClash: 'keep', wait: true }) : null
-  const had = known.ids.length ? (await call('item.getMany', { ids: known.ids }).catch(() => [])).map((i) => i.id) : []
+  const had = await lastingIds(known.ids).catch(() => [])
   const items = [...had, ...(added?.ids || [])]
   if (items.length) dropOnTool({ items, ...at(position) })
 }

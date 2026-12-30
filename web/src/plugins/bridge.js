@@ -9,7 +9,7 @@ import { run } from '../app/notify.js'
 import { pointer } from '../app/windowRequests.js'
 import { pageOrigin } from './pageLabel.js'
 import { choose, closePopover, fieldRect, popover } from './pageOverlay.js'
-import { closeTool } from '../tools/tools.js'
+import { closeTool, lastingIds } from '../tools/tools.js'
 import { pluginKeys } from './pluginActions.js'
 import { language, t } from '../shared/i18n.js'
 
@@ -357,8 +357,8 @@ const inFrame = (f, x, y) => {
 export async function dropOnFrame(n, rows, at = {}) {
   const f = frames.get(n)
   if (!f || !rows?.length) return
-  const items = await call('item.getMany', { ids: rows.slice(0, 1000) }).catch(() => [])
-  tellLocal(f, 'plugin.drop', { items: items.map((i) => i.id), ...inFrame(f, at.x, at.y) })
+  const items = await lastingIds(rows).catch(() => [])
+  tellLocal(f, 'plugin.drop', { items, ...inFrame(f, at.x, at.y) })
 }
 
 /** Files dropped on a plugin's own window. Those already in the library, as items dragged out of its other windows are, go to the page as they are; the rest are added without asking about names, as the window has no folder to keep apart, and copied in. The page hears `plugin.drop`. */
@@ -367,7 +367,7 @@ export async function dropFilesOnWindow(paths, position) {
   if (!f || !paths?.length) return
   const known = await call('items_at_paths', { paths }).catch(() => ({ ids: [], rest: paths }))
   const added = known.rest.length ? await run('item.add.fromPaths', { paths: known.rest, copy: true, onClash: 'keep', wait: true }) : null
-  const had = known.ids.length ? (await call('item.getMany', { ids: known.ids }).catch(() => [])).map((i) => i.id) : []
+  const had = await lastingIds(known.ids).catch(() => [])
   const items = [...had, ...(added?.ids || [])]
   const k = window.devicePixelRatio || 1
   if (items.length) tellLocal(f, 'plugin.drop', { items, ...inFrame(f, position?.x / k, position?.y / k) })
