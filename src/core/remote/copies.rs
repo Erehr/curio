@@ -145,7 +145,9 @@ fn list() -> Value {
             let chosen = kept::chosen(&place.name()).unwrap_or_default().len();
             let (refused, held) = outbox::undecided(&place);
             let status = keeper::status(&place);
-            json!({"path": place.folder(), "mode": l.keep().name(), "locations": l.copy_locations, "current": current, "chosen": chosen, "unsent": outbox::waiting(&place), "refused": refused, "held": held, "settled": status.settled(&place), "status": status})
+            // where nothing is kept, no round answers what was asked last
+            let settled = l.keep() == Keep::Off || status.settled(&place);
+            json!({"path": place.folder(), "mode": l.keep().name(), "locations": l.copy_locations, "current": current, "chosen": chosen, "unsent": outbox::waiting(&place), "refused": refused, "held": held, "settled": settled, "status": status})
         })
         .collect();
     let (used, files) = kept::opened();
