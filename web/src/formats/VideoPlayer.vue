@@ -126,7 +126,7 @@ const positions = () => {
   }
 }
 const savedPosition = (uid) => {
-  if (!uid || S.ui.videoRememberPosition === false) return 0
+  if (!uid || !S.ui.videoRememberPosition) return 0
   const t = Number(positions()[uid])
   return Number.isFinite(t) && t >= START_MARGIN ? t : 0
 }
@@ -134,7 +134,7 @@ const withResume = (url, at) => (url && at > 0 ? `${url}#t=${at.toFixed(3)}` : u
 // `uid`: the item that was playing, which on a switch is no longer props.item
 function remember(uid = props.item?.uid) {
   const m = el.value
-  if (!m || !uid || S.ui.videoRememberPosition === false || !Number.isFinite(m.duration)) return
+  if (!m || !uid || !S.ui.videoRememberPosition || !Number.isFinite(m.duration)) return
   const all = positions()
   // set anew, so the ones past the most kept go from the longest unwatched
   delete all[uid]
