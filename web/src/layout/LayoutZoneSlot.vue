@@ -89,6 +89,8 @@ function dragPart(e) {
     },
   }, info.value?.label || props.id, { sort: (t) => t.startsWith('zone:'), lift: e.currentTarget.closest('.slot'), radius: info.value?.isRow ? '0' : undefined, wide: !!info.value?.isRow, accept: (t) => t === 'palette' || (t.startsWith('zone:') && fitsZone(info.value, t.split(':')[1])) })
 }
+// the button's own tooltip shows alone
+const overRemove = ref(false)
 function remove() {
   hidePart(editZones(), props.id)
   saveUi()
@@ -119,9 +121,9 @@ function remove() {
       <ToolbarWidgets v-else :id="base" :mode="mode" />
     </template>
     <!-- the pinned edges stay where they are: widgets move across them -->
-    <div v-if="S.customize && !popup && !info.fixed" class="slot-over" :class="{ 'row-grip': base === 'row' }" :title="info.label" @pointerdown="dragPart">
+    <div v-if="S.customize && !popup && !info.fixed" class="slot-over" :class="{ 'row-grip': base === 'row' }" v-tooltip.bottom="overRemove ? '' : info.label" @pointerdown="dragPart">
       <AppIcon v-if="base === 'row'" name="grip-vertical" :size="14" />
-      <button class="slot-x" data-drag-skip v-tooltip="$t('common.remove')" @pointerdown.stop @click="remove"><AppIcon name="x" :size="11" /></button>
+      <button class="slot-x" data-drag-skip v-tooltip="$t('common.remove')" @pointerenter="overRemove = true" @pointerleave="overRemove = false" @pointerdown.stop @click="remove"><AppIcon name="x" :size="11" /></button>
     </div>
   </div>
   <Teleport v-if="kept" to="body">

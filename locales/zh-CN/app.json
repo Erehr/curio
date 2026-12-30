@@ -1786,20 +1786,16 @@
   "layout": {
     "parts": {
       "gap": {
-        "label": "间隔",
-        "hint": "固定空位"
+        "label": "间隔"
       },
       "spacer": {
-        "label": "弹性间隔",
-        "hint": "填充剩余空间"
+        "label": "弹性间隔"
       },
       "separator": {
-        "label": "分隔符",
-        "hint": "分隔线"
+        "label": "分隔符"
       },
       "row": {
-        "label": "一行",
-        "hint": "在侧栏中排列多个按钮"
+        "label": "一行"
       },
       "pin": {
         "top": {
@@ -1826,16 +1822,13 @@
           "label": "编辑布局"
         },
         "library": {
-          "label": "资料库",
-          "hint": "完整、紧凑或隐藏"
+          "label": "资料库"
         },
         "inspector": {
-          "label": "属性面板",
-          "hint": "完整、紧凑或隐藏"
+          "label": "属性面板"
         },
         "ontop": {
-          "label": "始终置顶",
-          "hint": "将此窗口保留在其它窗口之上"
+          "label": "始终置顶"
         },
         "duplicates": {
           "label": "查找重复项"
@@ -1852,8 +1845,7 @@
       },
       "m": {
         "quick": {
-          "label": "浏览菜单",
-          "hint": "将「全部」「回收站」等视图集中到一个菜单"
+          "label": "浏览菜单"
         },
         "favorites": {
           "label": "已固定项目菜单"
@@ -1878,8 +1870,7 @@
         "label": "资料库切换器"
       },
       "libcard": {
-        "label": "资料库卡片",
-        "hint": "文件数和总大小"
+        "label": "资料库卡片"
       },
       "q": {
         "all": {
@@ -1898,8 +1889,7 @@
           "label": "随机"
         },
         "missing": {
-          "label": "缺失和离线",
-          "hint": "仅在有文件缺失或离线时显示"
+          "label": "缺失和离线"
         },
         "tags": {
           "label": "标签"
@@ -1945,12 +1935,10 @@
         "label": "当前视图名称"
       },
       "shuffle": {
-        "label": "重新随机排列",
-        "hint": "仅在随机视图中显示"
+        "label": "重新随机排列"
       },
       "breadcrumb": {
-        "label": "面包屑导航",
-        "hint": "当前视图的可点击路径"
+        "label": "面包屑导航"
       },
       "tagview": {
         "label": "标签网格或列表"
@@ -1977,8 +1965,7 @@
         "label": "搜索"
       },
       "fontsample": {
-        "label": "字体样本文本",
-        "hint": "设置字体示例列和字体查看器中显示的文字"
+        "label": "字体样本文本"
       },
       "filters": {
         "label": "筛选"
@@ -1997,8 +1984,7 @@
           "label": "项目名称"
         },
         "group": {
-          "label": "文件",
-          "hint": "在手动组合到项目中的文件之间切换"
+          "label": "文件"
         },
         "zoom": {
           "label": "缩放"
@@ -2048,8 +2034,7 @@
       },
       "t": {
         "mode": {
-          "label": "文本视图",
-          "hint": "可查看渲染结果、源码，或将两者并排显示。"
+          "label": "文本视图"
         },
         "wrap": {
           "label": "自动换行"
@@ -2061,12 +2046,10 @@
           "label": "语法颜色"
         },
         "best": {
-          "label": "最高评分",
-          "hint": "仅在显示标签或标签组时出现"
+          "label": "最高评分"
         },
         "similar": {
-          "label": "相似标签",
-          "hint": "仅在显示标签或标签组时出现"
+          "label": "相似标签"
         }
       },
       "w": {
@@ -2143,8 +2126,7 @@
           "label": "摘要"
         },
         "spectrum": {
-          "label": "色谱缩略图",
-          "hint": "显示色谱视图的缩略图，点击可打开色谱视图"
+          "label": "色谱缩略图"
         }
       }
     },
@@ -2188,8 +2170,6 @@
     },
     "copyName": "{name} 的副本",
     "editor": {
-      "windowHint": "为选定项目打开此窗口",
-      "actionHint": "对选中的项目执行此操作",
       "allWidgets": "全部部件",
       "byType": "按类型",
       "byPlugin": "按插件",

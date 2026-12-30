@@ -29,13 +29,13 @@ export const ZONES = new Set(['toolbar', 'filterbar', 'library', 'inspector'])
 // needs: `fontColumn` for one listed only while a plugin gives the list a Font sample column.
 // uses: what it does with the window beyond showing the library (a name in S.can); left out where that can't be done.
 // form (see formOf): `launcher` for a button wherever it is; the rest of the toolbar's controls are `inline`.
-// label and hint (`hint: true` where there is one) are `layout.parts.<id>` in the catalogs, filled in by widgetInfo.
+// label is `layout.parts.<id>.label` in the catalogs, filled in by widgetInfo.
 export const WIDGETS = {
   // nothing but room
-  gap: { icon: 'space', group: 'layout', hint: true },
-  spacer: { icon: 'arrows-horizontal', group: 'layout', hint: true },
-  separator: { icon: 'separator', group: 'layout', hint: true },
-  row: { icon: 'layout-navbar', group: 'layout', isRow: true, hint: true },
+  gap: { icon: 'space', group: 'layout' },
+  spacer: { icon: 'arrows-horizontal', group: 'layout' },
+  separator: { icon: 'separator', group: 'layout' },
+  row: { icon: 'layout-navbar', group: 'layout', isRow: true },
   // every sidebar has both, once: what lies between them scrolls, what lies outside stays in place
   'pin.top': { icon: 'pin', fixed: true },
   'pin.bottom': { icon: 'pin', fixed: true },
@@ -45,15 +45,15 @@ export const WIDGETS = {
   'b.libswitch': { icon: 'arrows-exchange', group: 'buttons' },
   'b.prefs': { icon: 'settings', group: 'buttons' },
   'b.edit': { icon: 'layout-board', group: 'buttons' },
-  'b.library': { icon: 'layout-sidebar', group: 'buttons', hint: true },
-  'b.inspector': { icon: 'layout-sidebar-right', group: 'buttons', hint: true },
-  'b.ontop': { icon: 'pin', group: 'buttons', hint: true, uses: 'app' },
+  'b.library': { icon: 'layout-sidebar', group: 'buttons' },
+  'b.inspector': { icon: 'layout-sidebar-right', group: 'buttons' },
+  'b.ontop': { icon: 'pin', group: 'buttons', uses: 'app' },
   // Curio's tools, for the selected items
   'b.duplicates': { icon: 'copy-check', group: 'buttons' },
   'b.rename': { icon: 'cursor-text', group: 'buttons' },
   'b.compare': { icon: 'layout-columns', group: 'buttons' },
   'b.downloads': { icon: 'world-download', group: 'buttons' },
-  'm.quick': { icon: 'inbox', group: 'buttons', hint: true },
+  'm.quick': { icon: 'inbox', group: 'buttons' },
   'm.favorites': { icon: 'pin', group: 'buttons' },
   'm.smart': { icon: 'layout-grid', group: 'buttons' },
   'm.folders': { icon: 'folder', group: 'buttons' },
@@ -62,13 +62,13 @@ export const WIDGETS = {
   'm.libraries': { icon: 'books', group: 'buttons' },
   // finding your way around
   libswitcher: { icon: 'books', group: 'browse' },
-  libcard: { icon: 'id-badge-2', group: 'browse', hint: true },
+  libcard: { icon: 'id-badge-2', group: 'browse' },
   'q.all': { icon: 'inbox', group: 'browse', scroll: true },
   'q.uncategorized': { icon: 'folder-question', group: 'browse', scroll: true },
   'q.untagged': { icon: 'bookmark-question', group: 'browse', scroll: true },
   'q.recent': { icon: 'clock', group: 'browse', scroll: true },
   'q.random': { icon: 'arrows-shuffle', group: 'browse', scroll: true },
-  'q.missing': { icon: 'alert-triangle', group: 'browse', scroll: true, hint: true },
+  'q.missing': { icon: 'alert-triangle', group: 'browse', scroll: true },
   'q.tags': { icon: 'bookmark', group: 'browse', scroll: true },
   'q.trash': { icon: 'trash', group: 'browse', scroll: true },
   favorites: { icon: 'pin', group: 'browse', scroll: true },
@@ -84,8 +84,8 @@ export const WIDGETS = {
   librarytoggle: { icon: 'layout-sidebar', group: 'toolbar', form: 'launcher' },
   nav: { icon: 'arrows-left-right', group: 'toolbar' },
   title: { icon: 'letter-case', group: 'toolbar' },
-  shuffle: { icon: 'refresh', group: 'toolbar', hint: true, form: 'launcher' },
-  breadcrumb: { icon: 'chevrons-right', group: 'toolbar', hint: true },
+  shuffle: { icon: 'refresh', group: 'toolbar', form: 'launcher' },
+  breadcrumb: { icon: 'chevrons-right', group: 'toolbar' },
   tagview: { icon: 'layout-list', group: 'toolbar' },
   tagsort: { icon: 'arrows-sort', group: 'toolbar', form: 'launcher' },
   zoom: { icon: 'zoom-in', group: 'toolbar' },
@@ -94,14 +94,14 @@ export const WIDGETS = {
   display: { icon: 'layout', group: 'toolbar', form: 'launcher' },
   filtertoggle: { icon: 'adjustments', group: 'toolbar', form: 'launcher' },
   search: { icon: 'search', group: 'toolbar' },
-  fontsample: { icon: 'typography', group: 'toolbar', hint: true, needs: 'fontColumn' },
+  fontsample: { icon: 'typography', group: 'toolbar', needs: 'fontColumn' },
   filters: { icon: 'filter-cog', group: 'toolbar' },
   inspectortoggle: { icon: 'layout-sidebar-right', group: 'toolbar', form: 'launcher' },
   // an opened item
   'v.back': { icon: 'arrow-left', group: 'viewer', form: 'launcher' },
   'v.count': { icon: 'list-numbers', group: 'viewer' },
   'v.name': { icon: 'letter-case', group: 'viewer' },
-  'v.group': { icon: 'files', group: 'viewer', hint: true },
+  'v.group': { icon: 'files', group: 'viewer' },
   'v.zoom': { icon: 'zoom-in', group: 'viewer' },
   'v.reveal': { icon: 'folder-open', group: 'viewer', form: 'launcher', uses: 'reveal' },
   'v.open': { icon: 'external-link', group: 'viewer', form: 'launcher', uses: 'outside' },
@@ -117,7 +117,7 @@ export const WIDGETS = {
   'v.search': { icon: 'search', group: 'viewer', panel: true, scroll: true, headless: true, flush: true, shortcut: 'search.focus' },
   'v.contents': { icon: 'list', group: 'viewer', panel: true, scroll: true, flush: true, shortcut: 'plugin:builtin.format.book::viewer:side' },
   'v.bookmarks': { icon: 'bookmark', group: 'viewer', panel: true, scroll: true, flush: true },
-  't.mode': { icon: 'markdown', group: 'viewer', hint: true },
+  't.mode': { icon: 'markdown', group: 'viewer' },
   't.wrap': { icon: 'text-wrap', group: 'viewer', form: 'launcher' },
   't.lines': { icon: 'list-numbers', group: 'viewer', form: 'launcher' },
   't.colors': { icon: 'palette', group: 'viewer', form: 'launcher' },
@@ -147,11 +147,11 @@ export const WIDGETS = {
   'w.parts': { icon: 'files', group: 'item', scroll: true, panel: true, when: 'one' },
   'w.batch': { icon: 'stack-2', group: 'item', scroll: true, panel: true, when: 'many', headless: true },
   // `tags`: shown only in the Tags view and where the grid shows a tag's or a tag group's items
-  't.best': { icon: 'star', group: 'tags', scroll: true, panel: true, headless: true, tags: true, hint: true },
-  't.similar': { icon: 'bookmarks', group: 'tags', scroll: true, panel: true, headless: true, tags: true, hint: true },
+  't.best': { icon: 'star', group: 'tags', scroll: true, panel: true, headless: true, tags: true },
+  't.similar': { icon: 'bookmarks', group: 'tags', scroll: true, panel: true, headless: true, tags: true },
   'w.summary': { icon: 'info-circle', group: 'item', scroll: true, panel: true, when: 'none', headless: true },
   // `display`: shown only while the items use that display layout (Display in the toolbar)
-  'w.spectrum': { icon: 'color-filter', group: 'browse', scroll: true, panel: true, when: 'none', headless: true, display: 'spectrum', hint: true },
+  'w.spectrum': { icon: 'color-filter', group: 'browse', scroll: true, panel: true, when: 'none', headless: true, display: 'spectrum' },
 }
 
 // the edit window's sections, in order; their names are `layout.groups.<id>` in the catalogs
@@ -173,7 +173,7 @@ export const baseOf = (id) => id.split('@')[0]
 export function widgetInfo(id, contrib = null, fields = null, actions = null) {
   const b = baseOf(id)
   const p = WIDGETS[b]
-  if (p) return { ...p, label: t(`layout.parts.${b}.label`), hint: p.hint ? t(`layout.parts.${b}.hint`) : undefined }
+  if (p) return { ...p, label: t(`layout.parts.${b}.label`) }
   if (b.startsWith('action:')) {
     const a = actions?.find((x) => x.id === b.slice(7))
     return a ? { label: a.name, icon: a.icon || 'bolt', group: 'actions', action: a, form: 'launcher' } : null

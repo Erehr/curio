@@ -1901,20 +1901,16 @@
   "layout": {
     "parts": {
       "gap": {
-        "label": "Gap",
-        "hint": "Fixed empty space"
+        "label": "Gap"
       },
       "spacer": {
-        "label": "Elastic gap",
-        "hint": "Fills the remaining space"
+        "label": "Elastic gap"
       },
       "separator": {
-        "label": "Separator",
-        "hint": "Divider line"
+        "label": "Separator"
       },
       "row": {
-        "label": "Row",
-        "hint": "Holds buttons in a sidebar"
+        "label": "Row"
       },
       "pin": {
         "top": {
@@ -1941,16 +1937,13 @@
           "label": "Edit layout"
         },
         "library": {
-          "label": "Library",
-          "hint": "Full, compact or hidden"
+          "label": "Library"
         },
         "inspector": {
-          "label": "Inspector",
-          "hint": "Full, compact or hidden"
+          "label": "Inspector"
         },
         "ontop": {
-          "label": "Always on top",
-          "hint": "Keep this window above others"
+          "label": "Always on top"
         },
         "duplicates": {
           "label": "Find duplicates"
@@ -1967,8 +1960,7 @@
       },
       "m": {
         "quick": {
-          "label": "Browse menu",
-          "hint": "Views such as All and Trash in one menu"
+          "label": "Browse menu"
         },
         "favorites": {
           "label": "Pinned menu"
@@ -1993,8 +1985,7 @@
         "label": "Library switcher"
       },
       "libcard": {
-        "label": "Library card",
-        "hint": "File count and total size"
+        "label": "Library card"
       },
       "q": {
         "all": {
@@ -2013,8 +2004,7 @@
           "label": "Random"
         },
         "missing": {
-          "label": "Missing & offline",
-          "hint": "Shows only while files are missing or offline"
+          "label": "Missing & offline"
         },
         "tags": {
           "label": "Tags"
@@ -2060,12 +2050,10 @@
         "label": "Current view name"
       },
       "shuffle": {
-        "label": "Shuffle again",
-        "hint": "Shows only in the Random view"
+        "label": "Shuffle again"
       },
       "breadcrumb": {
-        "label": "Breadcrumb",
-        "hint": "Clickable path to the current view"
+        "label": "Breadcrumb"
       },
       "tagview": {
         "label": "Tags as grid or list"
@@ -2092,8 +2080,7 @@
         "label": "Search"
       },
       "fontsample": {
-        "label": "Font sample text",
-        "hint": "What the Font sample column and the font viewer write"
+        "label": "Font sample text"
       },
       "filters": {
         "label": "Filters"
@@ -2112,8 +2099,7 @@
           "label": "Asset name"
         },
         "group": {
-          "label": "Files",
-          "hint": "Steps through files grouped into the item by hand"
+          "label": "Files"
         },
         "zoom": {
           "label": "Zoom"
@@ -2163,8 +2149,7 @@
       },
       "t": {
         "mode": {
-          "label": "Text view",
-          "hint": "Rendered, source, or both side by side"
+          "label": "Text view"
         },
         "wrap": {
           "label": "Wrap lines"
@@ -2176,12 +2161,10 @@
           "label": "Syntax colors"
         },
         "best": {
-          "label": "Best rated",
-          "hint": "Shows only for tags and tag groups"
+          "label": "Best rated"
         },
         "similar": {
-          "label": "Similar tags",
-          "hint": "Shows only for tags and tag groups"
+          "label": "Similar tags"
         }
       },
       "w": {
@@ -2258,8 +2241,7 @@
           "label": "Summary"
         },
         "spectrum": {
-          "label": "Spectrum map",
-          "hint": "A small map of the Spectrum view; click it to go there"
+          "label": "Spectrum map"
         }
       }
     },
@@ -2303,8 +2285,6 @@
     },
     "copyName": "{name} copy",
     "editor": {
-      "windowHint": "Opens this window for the selected items",
-      "actionHint": "Runs this action on the selected items",
       "allWidgets": "All widgets",
       "byType": "By type",
       "byPlugin": "By plugin",

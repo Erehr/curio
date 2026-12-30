@@ -34,10 +34,10 @@ const all = computed(() => {
   const out = Object.entries(WIDGETS).filter(([, p]) => p.group && (p.needs !== 'fontColumn' || fontColumn) && (!p.uses || S.can[p.uses])).map(([id]) => ({ id, ...widgetInfo(id) }))
   for (const w of S.contrib.widgets) out.push({ id: w.id, ...widgetInfo(w.id, S.contrib, S.sidebar.fields) })
   for (const v of S.contrib.views || []) out.push({ id: viewKey(v), ...widgetInfo(viewKey(v), S.contrib) })
-  for (const w of S.contrib.windows || []) out.push({ id: winKey(w), hint: t('layout.editor.windowHint'), ...widgetInfo(winKey(w), S.contrib) })
-  for (const tool of S.contrib.viewerTools || []) out.push({ id: toolKey(tool), hint: tool.plugin, ...widgetInfo(toolKey(tool), S.contrib) })
+  for (const w of S.contrib.windows || []) out.push({ id: winKey(w), ...widgetInfo(winKey(w), S.contrib) })
+  for (const tool of S.contrib.viewerTools || []) out.push({ id: toolKey(tool), ...widgetInfo(toolKey(tool), S.contrib) })
   for (const f of S.sidebar.fields.filter((x) => x.owner === 'user')) out.push({ id: 'field:' + f.key, ...widgetInfo('field:' + f.key, S.contrib, S.sidebar.fields) })
-  for (const a of S.actions) out.push({ id: 'action:' + a.id, label: a.name, icon: a.icon || 'bolt', group: 'actions', hint: t('layout.editor.actionHint') })
+  for (const a of S.actions) out.push({ id: 'action:' + a.id, label: a.name, icon: a.icon || 'bolt', group: 'actions' })
   return out
 })
 // which plugin a widget comes from; Curio's own, and the built-in readers of metadata, are Curio's
@@ -67,6 +67,8 @@ const sections = computed(() => GROUPS.map((id) => ({ id, label: t(`layout.group
 const used = (id) => isPlaced(activeZones(), id)
 
 function dragNew(e, p) {
+  // a tile goes without its name, which is said under it instead; a row of the list has it on it
+  const look = S.ui.editView === 'list' ? {} : { lift: e.currentTarget.querySelector('.tile'), describe: () => p.label }
   beginDrag(e, {
     drop: (target, where) => {
       const zones = editZones()
@@ -76,7 +78,7 @@ function dragNew(e, p) {
       if (p.isRow && !zones[id]) zones[id] = []
       saveUi()
     },
-  }, p.label, { sort: (t) => t.startsWith('zone:'), radius: p.isRow ? '0' : undefined, wide: !!p.isRow, accept: (t) => t.startsWith('zone:') && fitsZone(p, t.split(':')[1]) })
+  }, p.label, { ...look, sort: (t) => t.startsWith('zone:'), radius: p.isRow ? '0' : undefined, wide: !!p.isRow, accept: (t) => t.startsWith('zone:') && fitsZone(p, t.split(':')[1]) })
 }
 // moved by any part of its edges that isn't a control
 let moveOff = null
@@ -132,7 +134,7 @@ function setView(v) {
       <template v-for="s in sections" :key="s.id">
         <div class="ew-group">{{ s.label }}</div>
         <div class="ew-rows">
-          <div v-for="p in s.rows" :key="p.id" class="ew-part" :class="{ used: used(p.id) }" v-tooltip.bottom="{ value: p.hint, showDelay: 500 }" @pointerdown="dragNew($event, p)">
+          <div v-for="p in s.rows" :key="p.id" class="ew-part" :class="{ used: used(p.id) }" @pointerdown="dragNew($event, p)">
             <span v-if="p.id === 'search'" class="tile wide"><AppIcon name="search" :size="14" class="faint" /><i>{{ $t('layout.editor.searchTile') }}</i></span>
             <span v-else-if="p.id === 'v.zoom'" class="tile wide"><AppIcon name="minus" :size="12" class="faint" /><i class="mono">{{ (100).toLocaleString() }}%</i><AppIcon name="plus" :size="12" class="faint" /></span>
             <span v-else-if="p.id === 'zoom' || p.tool?.kind === 'slider'" class="tile wide slider"><i class="knob" /></span>

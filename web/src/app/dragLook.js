@@ -100,6 +100,8 @@ export function liftCopy(src, x, y, { count = 1, text = '', near = false, fill =
   if (pad) Object.assign(node.style, { paddingLeft: pad + 'px', paddingRight: pad + 'px' })
   if (translucent(cs.backgroundColor)) node.style.backgroundColor = 'var(--surface)'
   if (!parseFloat(cs.borderTopLeftRadius)) node.style.borderRadius = 'calc(6px * var(--r))'
+  // one line around it is enough
+  if (parseFloat(cs.borderTopWidth) && !clear(cs.borderTopColor)) node.style.outline = 'none'
   if (count > 1) {
     const badge = document.createElement('span')
     badge.className = 'drag-count'
