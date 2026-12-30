@@ -32,6 +32,18 @@ pub(super) fn tag_get(c: &Ctx, p: OneTag) -> ApiResult {
 }
 
 #[derive(Deserialize, JsonSchema)]
+pub(super) struct TagCreate {
+    /// The tags' names; one that exists stays as it is.
+    names: Vec<String>,
+}
+
+pub(super) fn tag_create(c: &Ctx, p: TagCreate) -> ApiResult {
+    let names = p.names.iter().map(|n| given_name(n)).collect::<Result<Vec<_>, _>>()?;
+    let ids = write_for(c, move |db| Ok((names.iter().map(|n| db.get_or_create_tag(n)).collect::<Result<Vec<_>, _>>()?, Changed::looks(Parts::TAGS))))?;
+    Ok(json!({"success": true, "ids": ids}))
+}
+
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct TagRename {
     /// The tag's name, or its number.

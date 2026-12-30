@@ -105,6 +105,7 @@ use crate::core::api::operations::tags::tag_delete;
 use crate::core::api::operations::tags::tag_merge;
 use crate::core::api::operations::tags::tag_rename;
 use crate::core::api::operations::tags::tag_get;
+use crate::core::api::operations::tags::tag_create;
 use crate::core::api::operations::tags::tag_list;
 use crate::core::api::operations::smart_folders::smart_items;
 use crate::core::api::operations::smart_folders::smart_delete;
@@ -447,6 +448,7 @@ pub(super) fn all() -> Vec<Op> {
         op("smartFolder.items", MetadataRead, R, "The items a smart folder shows", smart_items).returns("Page<Item>"),
         op("tag.list", MetadataRead, R, "Every tag with its item count and groups", tag_list).returns("Tag[]"),
         op("tag.get", MetadataRead, R, "One tag with its item count, colour and groups", tag_get).returns("Tag"),
+        op("tag.create", Organize, Wr, "Make tags without putting them on items; those that exist stay as they are", tag_create).returns("{ success: true; ids: number[] }"),
         op("tag.rename", Organize, Wr, "Rename a tag; renaming onto an existing tag merges them", tag_rename).returns("Done"),
         op("tag.merge", Organize, Wr, "Merge several tags into one", tag_merge).returns("Done"),
         op("tag.delete", Organize, Wr, "Delete a tag from every item", tag_delete).returns("Done"),

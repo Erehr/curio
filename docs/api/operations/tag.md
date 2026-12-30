@@ -1,6 +1,6 @@
 # tag
 
-Tag operations list, inspect, rename, merge, recolor and delete tags across a library. Tag references (`tag` or elements of `sources`) accept either the tag's exact trimmed name (`string`) or its integer database ID (`number`). To add or remove tags on specific items, use [`item.addTags`](item-metadata.md#item-addtags) and [`item.removeTags`](item-metadata.md#item-removetags). To organize tags into groups, see [Tag groups](tag-group.md).
+Tag operations list, inspect, create, rename, merge, recolor and delete tags across a library. Tag references (`tag` or elements of `sources`) accept either the tag's exact trimmed name (`string`) or its integer database ID (`number`). To add or remove tags on specific items, use [`item.addTags`](item-metadata.md#item-addtags) and [`item.removeTags`](item-metadata.md#item-removetags). To organize tags into groups, see [Tag groups](tag-group.md).
 
 Every operation in this namespace targets a single library (see [Choose a library or window](../connect/routing.md)).
 
@@ -8,6 +8,7 @@ Every operation in this namespace targets a single library (see [Choose a librar
 |---|---|---|
 | [`tag.list`](#tag-list) | `metadata.read` | List every tag with its item count, color and groups. |
 | [`tag.get`](#tag-get) | `metadata.read` | Fetch one tag by name or ID. |
+| [`tag.create`](#tag-create) | `organize` | Create tags without putting them on items. |
 | [`tag.rename`](#tag-rename) | `organize` | Rename a tag, merging automatically if the target name exists. |
 | [`tag.merge`](#tag-merge) | `organize` | Merge one or more tags into a single target tag name. |
 | [`tag.delete`](#tag-delete) | `organize` | Delete a tag and remove it from every item. |
@@ -159,6 +160,77 @@ Returns a single tag record by its name or integer ID. Name lookup trims surroun
 - **Events emitted**: None (read-only).
 - **Errors**: `not_found` (`There is no tag <tag>`), `bad_request` (missing `tag`), `not_allowed` (missing `metadata.read`).
 - **Related**: [`tag.list`](#tag-list), [`view.show`](view.md#view-show).
+
+## tag.create {#tag-create}
+
+<div class="curio-meta">
+  <span class="curio-badge">POST /api/v1/tag/create</span>
+  <span class="curio-badge">Permission: organize</span>
+  <span class="curio-badge curio-badge--muted">Target: Library</span>
+  <span class="curio-badge curio-badge--muted">Callers: Web, MCP, Plugin</span>
+  <span class="curio-badge">MCP: tag_create</span>
+</div>
+
+Creates one or more tags without putting them on items, such as to import a tag list before the items. Names are trimmed and compared without regard to case; a tag that already exists stays as it is and its ID is returned. A blank name rejects the whole call. To create tags inside a group, use [`tagGroup.addTags`](tag-group.md#taggroup-addtags).
+
+**Parameters**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `names` *(required)* | `string[]` | Names of the tags to create. |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
+
+**Returns**
+
+`{ success: true; ids: number[] }`
+
+| Field | Type | Description |
+|---|---|---|
+| `success` | `true` | Confirms every tag exists. |
+| `ids` | `number[]` | Tag IDs in the order of `names`, of new and existing tags. |
+
+**Example request**
+
+=== "HTTP"
+
+    ```bash
+    curl -sS -X POST http://127.0.0.1:41733/api/v1/tag/create \
+      -H "Authorization: Bearer $CURIO_TOKEN" \
+      -H "Content-Type: application/json" \
+      -d '{"names": ["sky", "forest"]}'
+    ```
+
+=== "JavaScript"
+
+    ```js
+    const { ids } = await curio.tag.create({ names: ['sky', 'forest'] });
+    ```
+
+=== "MCP"
+
+    ```json
+    {
+      "name": "tag_create",
+      "arguments": {
+        "names": ["sky", "forest"]
+      }
+    }
+    ```
+
+**Example response**
+
+```json
+{
+  "success": true,
+  "ids": [15, 16]
+}
+```
+
+**Events and errors**
+
+- **Events emitted**: [`tags.changed`](../events/items.md#tags-changed).
+- **Errors**: `bad_request` (missing `names`, or `Give it a name` when a name is blank), `not_allowed` (missing `organize`), `failed` (database error).
+- **Related**: [`tagGroup.addTags`](tag-group.md#taggroup-addtags), [`item.addTags`](item-metadata.md#item-addtags), [`tag.setColor`](#tag-setcolor).
 
 ## tag.rename {#tag-rename}
 

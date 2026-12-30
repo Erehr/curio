@@ -1629,6 +1629,13 @@ declare namespace Curio {
     library?: string;
   }
 
+  interface TagCreateParams {
+    /** The tags' names; one that exists stays as it is. */
+    names: string[];
+    /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
+    library?: string;
+  }
+
   interface TagRenameParams {
     newName: string;
     /** The tag's name, or its number. */
@@ -2607,6 +2614,8 @@ declare namespace Curio {
       list(params?: TagListParams): Promise<Tag[]>;
       /** One tag with its item count, colour and groups. Needs metadata.read. Takes library. */
       get(params: TagGetParams): Promise<Tag>;
+      /** Make tags without putting them on items; those that exist stay as they are. Needs organize. Takes library. */
+      create(params: TagCreateParams): Promise<{ success: true; ids: number[] }>;
       /** Rename a tag; renaming onto an existing tag merges them. Needs organize. Takes library. */
       rename(params: TagRenameParams): Promise<Done>;
       /** Merge several tags into one. Needs organize. Takes library. */

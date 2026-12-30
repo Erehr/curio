@@ -32,7 +32,7 @@ If the AI assistant connects to `POST http://127.0.0.1:41733/mcp` but sees fewer
 2. Check which tool families and individual operations are switched on in **Settings › MCP**.
 3. Check that the client's Bearer token grants the permissions those tools need.
 
-Available tools are the intersection of eligible operations (up to 146 MCP tools), tools enabled in **Settings › MCP** and the token's permissions. Page-only, plugin-only, binary non-image and token-revocation calls are never exposed over MCP.
+Available tools are the intersection of eligible operations (up to 151 MCP tools), tools enabled in **Settings › MCP** and the token's permissions. Page-only, plugin-only, binary non-image and token-revocation calls are never exposed over MCP.
 
 See [Connect an MCP client](../../api/connect/mcp.md).
 

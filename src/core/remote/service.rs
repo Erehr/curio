@@ -49,7 +49,7 @@ pub(super) const OPERATIONS: &[&str] = &[
     "item.refreshThumbnail", "item.refreshPalette", "item.setThumbnail",
     "folder.create", "folder.rename", "folder.move", "folder.update", "folder.setCover", "folder.delete",
     "smartFolder.create", "smartFolder.update", "smartFolder.delete",
-    "tag.rename", "tag.setColor", "tag.merge", "tag.delete",
+    "tag.create", "tag.rename", "tag.setColor", "tag.merge", "tag.delete",
     "tagGroup.create", "tagGroup.update", "tagGroup.move", "tagGroup.delete", "tagGroup.addTags", "tagGroup.removeTags",
     "field.define", "field.rescan",
     "item.add.fromUrls", "item.add.fromBytes", "item.add.bookmark", "item.duplicate", "item.rotateFile",

@@ -131,12 +131,12 @@ Curio supports standard JSON-RPC 2.0 notifications, batch requests and protocol 
 
 ## Tool index
 
-MCP tool names replace every `.` in the canonical operation name with `_`, exposing up to **146** tools when every permission and toggle is enabled. Curio excludes 31 operations from MCP:
+MCP tool names replace every `.` in the canonical operation name with `_`, exposing up to **151** tools when every permission and toggle is enabled. Curio excludes 47 operations from MCP:
 
 | Category | Excluded operations |
 |---|---|
-| Plugin page URL & UI helpers | `item.fileUrl`, `item.previewUrl`, `item.writeUrl`, `archive.entryUrl`, `viewer.setTools`, `ui.choose`, `ui.popover`, `plugin.close` |
-| Plugin-only state & execution | `plugin.state.*`, `plugin.itemState.*`, `plugin.settings.*`, `plugin.log`, `process.run`, `tool.download`, `tool.remove`, `net.request` |
+| Plugin page URL & UI helpers | `item.fileUrl`, `item.previewUrl`, `item.writeUrl`, `archive.entryUrl`, `viewer.setTools`, `view.cards`, `view.showItems`, `selection.menu`, `ui.choose`, `ui.popover`, `plugin.close` |
+| Plugin-only state & execution | `plugin.state.*`, `plugin.itemState.*`, `plugin.cache.*`, `plugin.data.*`, `plugin.settings.*`, `plugin.log`, `process.run`, `tool.download`, `tool.remove`, `net.request` |
 | [Downloaders](../../plugins/contributions/downloaders.md) of plugins | `download.*` |
 | Internal job lifecycle | `job.start`, `job.update`, `job.finish`, `job.cancel` |
 | Token & raw file downloads | `token.forget`, `item.file`, `archive.entry` |
@@ -146,7 +146,7 @@ MCP tool names replace every `.` in the canonical operation name with `_`, expos
 | `app` | `app_info`, `app_operations`, `app_fonts`, `app_theme`, `app_openUrl` | [Application](../operations/app.md) |
 | `library` | `library_list`, `library_info`, `library_open`, `library_create`, `library_rename`, `library_forget`, `library_place`, `library_setLook`, `library_stats`, `library_switch` | [Libraries](../operations/libraries.md) |
 | `library.grouping` | `library_grouping`, `library_grouping_survey`, `library_grouping_apply`, `library_grouping_split` | [Library grouping](../operations/library-grouping.md) |
-| `item` (reads) | `item_query`, `item_count`, `item_get`, `item_getMany`, `item_readFields`, `item_exif`, `item_pngText`, `item_similar` | [Item reads](../operations/item-reads.md) |
+| `item` (reads) | `item_query`, `item_count`, `item_values`, `item_get`, `item_getMany`, `item_readFields`, `item_exif`, `item_pngText`, `item_similar` | [Item reads](../operations/item-reads.md) |
 | `item.add` | `item_add_fromPaths`, `item_add_fromUrls`, `item_add_fromBytes`, `item_add_bookmark`, `item_add_beside` | [Item add](../operations/item-add.md) |
 | `item` (metadata) | `item_update`, `item_rename`, `item_addTags`, `item_removeTags`, `item_addToFolders`, `item_removeFromFolders`, `item_moveToFolder` | [Item metadata](../operations/item-metadata.md) |
 | `item` (files) | `item_thumbnail`, `item_rotate`, `item_rotateFile`, `item_replaceFile`, `item_setThumbnail`, `item_refreshThumbnail`, `item_refreshPalette` | [Item files](../operations/item-files.md) |
@@ -154,7 +154,7 @@ MCP tool names replace every `.` in the canonical operation name with `_`, expos
 | `item` (lifecycle & open) | `item_duplicate`, `item_copyToLibrary`, `item_moveToLibrary`, `item_export`, `item_trash`, `item_restore`, `item_purge`, `item_open`, `item_reveal` | [Item lifecycle](../operations/item-lifecycle.md) · [Item open](../operations/item-open.md) |
 | `folder` | `folder_list`, `folder_get`, `folder_recent`, `folder_items`, `folder_create`, `folder_rename`, `folder_move`, `folder_update`, `folder_setCover`, `folder_delete`, `folder_copyToLibrary`, `folder_moveToLibrary` | [Folders](../operations/folder.md) |
 | `smartFolder` | `smartFolder_list`, `smartFolder_get`, `smartFolder_create`, `smartFolder_update`, `smartFolder_delete`, `smartFolder_items` | [Smart folders](../operations/smart-folder.md) |
-| `tag`, `tagGroup` | `tag_list`, `tag_get`, `tag_rename`, `tag_merge`, `tag_delete`, `tag_setColor`, `tagGroup_list`, `tagGroup_create`, `tagGroup_update`, `tagGroup_delete`, `tagGroup_addTags`, `tagGroup_removeTags` | [Tags](../operations/tag.md) · [Tag groups](../operations/tag-group.md) |
+| `tag`, `tagGroup` | `tag_list`, `tag_get`, `tag_create`, `tag_rename`, `tag_merge`, `tag_delete`, `tag_setColor`, `tagGroup_list`, `tagGroup_create`, `tagGroup_update`, `tagGroup_move`, `tagGroup_delete`, `tagGroup_addTags`, `tagGroup_removeTags` | [Tags](../operations/tag.md) · [Tag groups](../operations/tag-group.md) |
 | `field`, `location` | `field_list`, `field_get`, `field_define`, `field_delete`, `field_facets`, `field_coverage`, `field_failures`, `field_usedBy`, `field_cleanup`, `field_prune`, `field_rescan`, `location_list`, `location_add`, `location_remove`, `location_rescan`, `location_setAccess`, `location_setAutoTags`, `location_setLook`, `location_relocate` | [Fields](../operations/field.md) · [Locations](../operations/location.md) |
 | `query`, `archive`, `duplicates` | `query_validate`, `query_facets`, `archive_list`, `archive_compare`, `archive_create`, `duplicates_find`, `duplicates_resolve`, `duplicates_ignore`, `duplicates_unignore` | [Query](../operations/query.md) · [Archive](../operations/archive.md) · [Duplicates](../operations/duplicates.md) |
 | `selection`, `view`, `viewer` | `selection_get`, `selection_set`, `view_get`, `view_show`, `view_setSearch`, `view_setSample`, `view_setDisplay`, `view_setFilters`, `view_showWith`, `viewer_open`, `viewer_close`, `viewer_current` | [Selection](../operations/selection.md) · [View](../operations/view.md) · [Viewer](../operations/viewer.md) |
