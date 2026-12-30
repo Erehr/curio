@@ -44,7 +44,7 @@ Curio generates a token pinned to the extension's `chrome-extension://` or `moz-
 
 When the capture panel opens (in-page card, browser side panel/sidebar or popup window):
 
-- **Library selector**: Pick any library on Curio's list, whether open in a window, running in the background or closed (Curio opens closed libraries in the background automatically). Each library remembers its last-selected folders and tags. The icon is green for a library that can be used and orange for one that can't be reached.
+- **Library selector**: Pick any library on Curio's list, whether open in a window, running in the background or closed (Curio opens closed libraries in the background automatically). The panel starts at the library used last, unless a site rule or the page names another. Each library remembers its last-selected folders and tags. The icon is green for a library that can be used and orange for one that can't be reached.
 - **Network libraries**: Listed after this computer's own. The extension sends to Curio on this device, which passes the asset on to the other computer. While that computer is off, the last known folders are shown and saves wait in the browser until it is back. That computer downloads the files, and needs the downloader plugin for **Save with downloader**. With **Send the site's cookies with a download** on, it gets the cookies for the download. With **Download through the browser** on, the browser downloads the file and sends it.
 - **Folders**: Filter the folder tree by typing, pick from **Recently used** at the top or choose **All** to file without a folder. Select multiple folders if needed (the first becomes the primary managed directory on disk). Typing a new folder name offers **Create** when the token has `organize`.
 - **Tags**: Uses Curio's tag picker grouping (**Starred**, **Recently used**, **Recommended** words from the title or filename, and tag groups). Click the pin icon to keep chosen tags across later saves.
@@ -60,7 +60,7 @@ Send to Curio provides five capture gestures. Mix or toggle them in **Options**:
 |---|---|
 | **Right-click › Save to Curio** | Opens the capture panel prefilled with the picture, video, audio, file or link under the pointer. |
 | ++alt++ + click | Saves the clicked image, video, audio or link directly to the destination without opening the panel (enabled by default; the page never sees the click). |
-| **Drag card** (*Mode: Drag*, default) | Pull an image or link slightly to reveal a floating drop card with a drop zone and the last library's folders. Drop onto a folder to save immediately, or onto the drop zone to open the full panel. Native draggable page UI (`draggable="true"`) stays untouched. |
+| **Drag card** (*Mode: Drag*, default) | Pull an image or link slightly to reveal a floating drop card with a drop zone and the folders of the library used last, or of the one a site rule or the page names. Drop onto a folder to save immediately, or onto the drop zone to open the full panel. Native draggable page UI (`draggable="true"`) stays untouched. |
 | **Hover button** (*Mode: Button*) | Shows a small button in a configurable corner of images and videos above the minimum pixel size (default 48 px). Click it to open the panel. |
 | **Toolbar button** | Opens a menu with **Open side panel** / **Open sidebar**, **Save page as link**, **Screenshot area**, **Screenshot**, **Mode** (*Drag* / *Button* / *None*) and **Options**. |
 
@@ -108,7 +108,7 @@ On X, Instagram, Facebook, Pinterest, RedNote, TikTok, Reddit, YouTube and Blues
 Configure ordered rules in **Options › Site rules**. Rules run top to bottom and match **All** or **Any** conditions:
 
 - **Conditions**: **Site** (host or subdomain match, comma-separated), **Page URL**, **Page title**, **File URL**, **Extension** (text match or `/regex/flags`), **Type** (*Image*, *Video*, *Audio*, *File*, *Link*, *Page*) and **Width** / **Height** in pixels.
-- **Actions**: Set **Library** and **Folders**, append **Tags**, extract up to 30 tags from the page using a **Tag selector** (CSS selector), enable **Use page destination** (trusting `data-curio-library` and `data-curio-folders`), force **Open panel** or **Stop processing rules**.
+- **Actions**: Set **Library** and **Folders**, append **Tags**, extract up to 30 tags from the page using a **Tag selector** (CSS selector), enable **Use page destination** (trusting `data-curio-library` and `data-curio-folders` also for saves without the panel), force **Open panel** or **Stop processing rules**.
 
 ### Page metadata
 

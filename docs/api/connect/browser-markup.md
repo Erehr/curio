@@ -44,7 +44,7 @@ The nearest attribute wins for each property independently. A gallery card or `<
 ## Destinations
 
 !!! note "Page destinations require a matching Site rule on quick-save"
-    Send to Curio ignores `data-curio-library` and `data-curio-folders` during quick-save unless a matching Site rule enables **Use page destination**. Without that rule, Send to Curio shows them only as suggestions in the capture panel.
+    The save panel opens with `data-curio-library` and `data-curio-folders` already chosen, and the drag card starts at that library. A Site rule with a library of its own goes first, and the panel then offers the page's destination with a **Use** button. Saves without the panel ignore both attributes unless a matching Site rule enables **Use page destination**.
 
 | Attribute | Accepted value | Behavior |
 |---|---|---|
