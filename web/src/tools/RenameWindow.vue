@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, toRaw, watch } from 'vue'
+import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, toRaw, watch } from 'vue'
 import Button from 'openvue/button'
 import Checkbox from 'openvue/checkbox'
 import Column from 'openvue/column'
@@ -155,7 +155,8 @@ const rows = computed(() => {
     else if (r.state === 'ok' && r.after.length > 255) r.state = 'long'
     if (r.state === 'ok' || r.state === 'dup' || r.state === 'long') r.parts = diff(r.before, r.after)
   }
-  return list
+  // a new list each time, which the table would otherwise look through to every field on each letter
+  return markRaw(list)
 })
 const changing = computed(() => rows.value.filter((r) => r.state === 'ok' || r.state === 'dup' || r.state === 'long'))
 const blocked = computed(() => METHODS.some((m) => setup[m].on && bad.value[m]))
