@@ -784,7 +784,7 @@ function railClick(e) {
     <button class="icon-btn" v-tooltip.bottom="withKey($t('sidebar.tips.switchLibrary'), 'library.choose')" @click="libMenu.toggle($event)"><AppIcon name="arrows-exchange" :size="18" /></button>
     <AppMenu ref="libMenu" :model="libItems" />
   </template>
-  <button v-else-if="id === 'b.library'" class="icon-btn" v-tooltip.bottom="lay.libraryCompact ? $t('sidebar.tips.hideLibrary') : $t('sidebar.tips.compact')" @click="S.phone ? togglePhoneRail() : cycleLibrary()"><AppIcon name="layout-sidebar" :size="18" /></button>
+  <button v-else-if="id === 'b.library'" class="icon-btn" v-tooltip.bottom="!lay.library ? $t('layout.tips.showLibrary') : lay.libraryCompact ? $t('sidebar.tips.hideLibrary') : $t('sidebar.tips.compact')" @click="S.phone ? togglePhoneRail() : cycleLibrary()"><AppIcon name="layout-sidebar" :size="18" /></button>
 
   <!-- icon with a menu: in a toolbar on click, in the compact sidebar on hover or on click -->
   <template v-else-if="!isList && !qItem && id !== 'libfilter'">
