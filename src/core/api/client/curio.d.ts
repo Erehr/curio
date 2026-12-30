@@ -208,6 +208,8 @@ declare namespace Curio {
 
   interface TagGroup {
     id: number;
+    /** Stays the same through renames; what a query should name. */
+    uid: string;
     name: string;
     color: string | null;
     icon: string | null;

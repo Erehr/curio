@@ -67,6 +67,7 @@ Returns every tag group in the library in display order, then by `name`. To see 
 [
   {
     "id": 1,
+    "uid": "0198f0c2-6b1e-7c31-9d54-3f0a5b7e2c11",
     "name": "Environment",
     "color": "#3b9160",
     "icon": "trees",
@@ -74,6 +75,7 @@ Returns every tag group in the library in display order, then by `name`. To see 
   },
   {
     "id": 2,
+    "uid": "0198f0c2-9a47-7d02-8e6b-71c4d2f8a935",
     "name": "Lighting",
     "color": "#e09f3e",
     "icon": "sun",

@@ -57,7 +57,7 @@ Bare words (`sunset`) and double-quoted phrases (`"blue sky"`) query Curio's SQL
 | `=`, `!=` | All types | Case-insensitive match for text, in any script (`łódź` finds `ŁÓDŹ`) and in composed or decomposed Unicode form; a value kept as text is compared by its characters, so `00123` and `123` differ; numeric equality with float tolerance on custom floats. `!=`, `NOT IN` and `NOT` also match items with no value, such as `NOT width > 100` for a song. |
 | `<`, `<=`, `>`, `>=` | Numbers, sizes, durations, dates, ratings | Numeric or chronological comparison. |
 | `BETWEEN a AND b` | Numbers, sizes, durations, dates | Inclusive range (`>= a AND <= b`). |
-| `IS EMPTY`, `IS NOT EMPTY` | Text, tags, folders, `folder_color`, `part`, custom fields | Matches missing or empty values (`model IS EMPTY`, `annotation IS NOT EMPTY`). |
+| `IS EMPTY`, `IS NOT EMPTY` | Text, tags, tag groups, folders, `folder_color`, `part`, custom fields | Matches missing or empty values (`model IS EMPTY`, `annotation IS NOT EMPTY`). |
 
 ## String ops
 
@@ -67,7 +67,7 @@ Bare words (`sunset`) and double-quoted phrases (`"blue sky"`) query Curio's SQL
 ## List ops
 
 - **`IN (v1, v2, ...)` / `NOT IN (v1, v2, ...)`**: Matches when the field equals (or does not equal) any value in the non-empty list (`ext IN (png, webp, avif)`). An empty `IN ()` is a syntax error.
-- **`HAS ANY` / `HAS ALL` / `HAS NONE`**: Multi-value set operators for `tags`, `folders` and `multi_select` custom fields. `tags HAS ALL (sky, sea)` requires both tags; `tags HAS NONE (draft, wip)` excludes items carrying either tag.
+- **`HAS ANY` / `HAS ALL` / `HAS NONE`**: Multi-value set operators for `tags`, `tag_groups`, `folders` and `multi_select` custom fields. `tags HAS ALL (sky, sea)` requires both tags; `tags HAS NONE (draft, wip)` excludes items carrying either tag.
 
 ## Paired WITH
 

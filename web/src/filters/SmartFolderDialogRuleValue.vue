@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import Select from 'openvue/select'
 import InputText from 'openvue/inputtext'
+import MultiSelect from 'openvue/multiselect'
 import Popover from 'openvue/popover'
 import InputNumber from 'openvue/inputnumber'
 import DatePicker from 'openvue/datepicker'
@@ -40,6 +41,9 @@ const choices = computed(() => {
 const hidden = computed(() => r.value.op.startsWith('IS '))
 const units = computed(() => (props.type === 'size' ? SIZE_UNITS : props.type === 'duration' ? DURATION_UNITS : r.value.op === 'WITHIN' ? AGE_UNITS : null))
 const listed = computed(() => (props.type === 'tags' || props.type === 'folders') && isListRule(r.value))
+// a group is kept by its uid, one typed into a query by its name
+const groupOf = (v) => S.sidebar.tagGroups.find((g) => g.uid === v) || S.sidebar.tagGroups.find((g) => g.name.toLowerCase() === String(v).toLowerCase())
+const groupUids = computed({ get: () => r.value.value.map((v) => groupOf(v)?.uid ?? v), set: (v) => (r.value.value = v) })
 const chipLabel = (v) => (props.type === 'folders' ? folderLabel(v) : v)
 const chipTip = (v) => (props.type === 'folders' ? folderPathTip(v) : undefined)
 // the window's own Tags or Folders picker: tag names, or stable folder UUIDs so same-named folders stay distinct
@@ -95,6 +99,13 @@ const fromDate = (d) => (d instanceof Date ? `${d.getFullYear()}-${pad(d.getMont
         <InputNumber :modelValue="toNum(r.pmax)" :useGrouping="false" :maxFractionDigits="6" :placeholder="$t('filters.value.max')" class="rv-pair" :aria-label="$t('filters.value.to', { name: paired.label })" v-tooltip.bottom="$t('filters.value.to', { name: paired.label })" @update:modelValue="(v) => (r.pmax = v ?? '')" />
       </template>
     </template>
+    <MultiSelect v-else-if="type === 'taggroups'" v-model="groupUids" :options="S.sidebar.tagGroups" optionLabel="name" optionValue="uid" :filter="S.sidebar.tagGroups.length > 8" autoFilterFocus :showToggleAll="false" :placeholder="$t('filters.value.chooseTagGroups')" class="grow groups">
+      <template #value="{ value }">
+        <AppChip v-for="v in value" :key="v" :label="groupOf(v)?.name ?? v" :style="groupOf(v)?.color ? { '--tint': groupOf(v).color } : undefined" removable @remove="groupUids = groupUids.filter((x) => x !== v)" />
+        <template v-if="!value?.length">{{ $t('filters.value.chooseTagGroups') }}</template>
+      </template>
+      <template #option="{ option }"><span class="group-option"><AppIcon :name="option.icon || 'bookmark'" :size="16" :style="{ color: option.color || undefined }" />{{ option.name }}</span></template>
+    </MultiSelect>
     <div v-else-if="listed" class="pickbox" tabindex="0" role="button" @click="pick" @keydown.enter.space.prevent="pick">
       <AppChip v-for="n in r.value" :key="n" :label="chipLabel(n)" :style="type === 'tags' ? tagTint(n) : undefined" v-tooltip="chipTip(n)" removable @remove="r.value.splice(r.value.indexOf(n), 1)" />
       <span v-if="!r.value.length" class="faint">{{ type === 'tags' ? $t('filters.value.chooseTags') : $t('filters.value.chooseFolders') }}</span>
@@ -131,6 +142,8 @@ const fromDate = (d) => (d instanceof Date ? `${d.getFullYear()}-${pad(d.getMont
 .rv-in { flex: 1; min-width: 0; }
 /* as the action dialog's (ActionDialog.vue) */
 .pickbox { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: calc(0.35rem * var(--g)); min-height: var(--control-h); padding: 0.14rem calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); background: var(--input); border: 1px solid var(--input-border); cursor: pointer; }
+.groups { min-width: 0; }
+.groups :deep(.p-multiselect-label) { display: flex; flex-wrap: wrap; gap: calc(0.35rem * var(--g)); }
 .pickbox:focus { border-color: var(--accent); outline: 0; }
 .rv-in :deep(input) { width: 100%; min-width: 0; }
 .rv-unit { width: round(7.83rem, 1px); flex: none; }
@@ -138,7 +151,7 @@ const fromDate = (d) => (d instanceof Date ? `${d.getFullYear()}-${pad(d.getMont
 .rv-pair :deep(input) { width: 100%; min-width: 0; }
 .color-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: calc(0.56rem * var(--g)); height: var(--control-h); padding: 0 calc(0.7rem * var(--g)); border-radius: calc(6px * var(--r)); border: 1px solid var(--input-border); background: var(--input); color: var(--text); font: inherit; cursor: pointer; }
 .swatch { width: round(1.4rem, 1px); height: round(0.98rem, 1px); border-radius: calc(4px * var(--r)); flex: none; }
-.color-option { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); }
+.color-option, .group-option { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); }
 .color-pop { width: round(15.38rem, 1px); display: flex; flex-direction: column; gap: calc(0.56rem * var(--g)); }
 .stars { display: inline-flex; align-items: center; gap: 0.14rem; color: var(--text-muted); }
 .stars .dim { opacity: 0.3; }

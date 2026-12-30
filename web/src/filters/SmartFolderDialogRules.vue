@@ -13,7 +13,7 @@ import { folderByRef } from '../tags/tags.js'
 // Flat list of rule groups joined by AND; removing every group turns the smart folder into a container for its subfolders.
 const props = defineProps({ groups: { type: Array, required: true }, emptyText: { type: String, default: '' } })
 const PROP_ICONS = {
-  __text: 'search', name: 'letter-case', tag: 'bookmark', folder: 'folder', ext: 'file-code', kind: 'category',
+  __text: 'search', name: 'letter-case', tag: 'bookmark', tag_group: 'bookmarks', folder: 'folder', ext: 'file-code', kind: 'category',
   rating: 'star', favorite: 'heart', explicit: 'shield-exclamation', color: 'palette', shape: 'aspect-ratio',
   width: 'arrows-horizontal', height: 'arrows-vertical', aspect: 'dimensions', animated: 'gif', size: 'file', duration: 'clock',
   added: 'calendar-plus', created: 'calendar', modified: 'calendar-event',

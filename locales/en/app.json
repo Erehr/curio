@@ -1597,6 +1597,7 @@
       "__text": "Any text",
       "name": "Name",
       "tag": "Tags",
+      "tag_group": "Tag groups",
       "folder": "Folders",
       "ext": "Extension",
       "kind": "Type",
@@ -1640,6 +1641,13 @@
         "noneOf": "none of",
         "hasOneWith": "has one with",
         "hasNoneWith": "has none with",
+        "isEmpty": "is empty",
+        "isNotEmpty": "is not empty"
+      },
+      "taggroups": {
+        "anyOf": "any of",
+        "allOf": "all of",
+        "noneOf": "none of",
         "isEmpty": "is empty",
         "isNotEmpty": "is not empty"
       },
@@ -1781,6 +1789,7 @@
       "from": "{name} from",
       "to": "{name} to",
       "chooseTags": "Choose tags",
+      "chooseTagGroups": "Choose tag groups",
       "chooseFolders": "Choose folders",
       "words": "Words to find"
     },

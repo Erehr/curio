@@ -15,7 +15,7 @@ const UNIT_SUFFIX = { KB: 'kb', MB: 'mb', GB: 'gb', sec: 's', min: 'm', hour: 'h
 export const TEXT_PROP = ['__text', null, 'words']
 
 export const BUILTIN_PROPS = [
-  TEXT_PROP, ['name', null, 'text'], ['tag', null, 'tags'], ['folder', null, 'folders'], ['ext', null, 'text'], ['kind', null, 'kind'],
+  TEXT_PROP, ['name', null, 'text'], ['tag', null, 'tags'], ['tag_group', null, 'taggroups'], ['folder', null, 'folders'], ['ext', null, 'text'], ['kind', null, 'kind'],
   ['rating', null, 'rating'], ['favorite', null, 'bool'], ['explicit', null, 'bool'], ['color', null, 'color'], ['shape', null, 'shape'],
   ['width', null, 'num'], ['height', null, 'num'], ['aspect', null, 'num'], ['animated', null, 'yesno'], ['size', null, 'size'], ['duration', null, 'duration'],
   ['added', null, 'date'], ['created', null, 'date'], ['modified', null, 'date'],
@@ -28,7 +28,7 @@ const OWN_NAMES = new Set([
   'name', 'display', 'display_name', 'filename', 'file', 'file_name', 'ext', 'extension', 'type', 'format', 'kind', 'media', 'mime', 'size', 'filesize', 'file_size', 'width', 'height',
   'aspect', 'ratio', 'aspect_ratio', 'duration', 'length', 'created', 'btime', 'ctime', 'date_created', 'modified', 'mtime', 'date_modified', 'added', 'imported', 'indexed', 'date_added',
   'date_imported', 'edited', 'updated', 'rating', 'stars', 'star', 'favorite', 'favourite', 'fav', 'explicit', 'nsfw', 'animated', 'animation', 'tag_count', 'tagcount', 'annotation',
-  'note', 'notes', 'description', 'comment', 'url', 'source', 'source_url', 'link', 'path', 'folder_path', 'hash', 'content_hash', 'status', 'availability', 'tag', 'tags', 'folder',
+  'note', 'notes', 'description', 'comment', 'url', 'source', 'source_url', 'link', 'path', 'folder_path', 'hash', 'content_hash', 'status', 'availability', 'tag', 'tags', 'tag_group', 'tag_groups', 'folder',
   'folders', 'collection', 'collections', 'folder_color', 'folder_colour', 'color', 'colour', 'shape', 'orientation', 'deleted', 'trash', 'trashed', 'root', 'location', 'id', 'uid',
   'parts', 'part_count', 'part',
 ])
@@ -41,6 +41,7 @@ const isBuiltin = (prop) => BUILTIN_PROPS.some((p) => p[0] === prop)
 export const OPS = {
   text: [['CONTAINS', 'contains'], ['NOT CONTAINS', 'doesNotContain'], ['=', 'is'], ['!=', 'isNot'], ['STARTS WITH', 'startsWith'], ['ENDS WITH', 'endsWith'], ['MATCHES', 'matchesRegex'], ['IS EMPTY', 'isEmpty'], ['IS NOT EMPTY', 'isNotEmpty']],
   tags: [['IN', 'anyOf'], ['HAS ALL', 'allOf'], ['EXACTLY', 'exactly'], ['HAS NONE', 'noneOf'], ['CONTAINS', 'hasOneWith'], ['NOT CONTAINS', 'hasNoneWith'], ['IS EMPTY', 'isEmpty'], ['IS NOT EMPTY', 'isNotEmpty']],
+  taggroups: [['IN', 'anyOf'], ['HAS ALL', 'allOf'], ['HAS NONE', 'noneOf'], ['IS EMPTY', 'isEmpty'], ['IS NOT EMPTY', 'isNotEmpty']],
   folders: [['IN', 'anyOf'], ['HAS ALL', 'allOf'], ['HAS NONE', 'noneOf'], ['CONTAINS', 'hasOneWith'], ['NOT CONTAINS', 'hasNoneWith'], ['IS EMPTY', 'isEmpty'], ['IS NOT EMPTY', 'isNotEmpty']],
   num: [['=', 'is'], ['!=', 'isNot'], ['>=', 'atLeast'], ['<=', 'atMost'], ['>', 'moreThan'], ['<', 'lessThan'], ['BETWEEN', 'between'], ['IS EMPTY', 'isEmpty'], ['IS NOT EMPTY', 'isNotEmpty']],
   size: [['>=', 'atLeast'], ['<=', 'atMost'], ['>', 'moreThan'], ['<', 'lessThan'], ['BETWEEN', 'between']],
@@ -58,10 +59,11 @@ export const OPS = {
   query: [['=', 'matches']],
 }
 
-// the operators of a Tags or Folders row that take a list of names, chosen in the window's pickers
+// the operators of a row of tags, tag groups or folders that take a list of names, chosen from the library's own
 export const LIST_OPS = new Set(['IN', 'HAS ALL', 'EXACTLY', 'HAS NONE'])
 export const opLabel = (type, o) => t(`filters.ops.${type}.${o[1]}`)
 export const isListRule = (r) => LIST_OPS.has(r.op)
+const NAMED = ['tags', 'taggroups', 'folders']
 
 // A part of a saved search the builder can't take apart (from the API or a plugin) stays as it is, so nothing is lost.
 export const QUERY_PROP = ['__query', null, 'query']
@@ -267,7 +269,7 @@ function wrapped(t) {
 // the last WITH, as a value before it may hold the word
 const WITH_RANGE = /^(.+)\s+WITH\s+([\w.]+)\s+(?:BETWEEN\s+(-?[\d.]+)\s+AND\s+(-?[\d.]+)|>=\s*(-?[\d.]+)|<=\s*(-?[\d.]+))$/is
 const CLAUSE = /^([\w.]+)\s+(IS NOT EMPTY|IS EMPTY|NOT CONTAINS|CONTAINS|STARTS WITH|ENDS WITH|MATCHES|WITHIN|BETWEEN|!=|<=|>=|=|<|>|~)\s*(.*)$/is
-const ALIASES = { tags: 'tag', folders: 'folder', stars: 'rating', note: 'annotation', type: 'ext', media: 'kind', source: 'url', colour: 'color' }
+const ALIASES = { tags: 'tag', tag_groups: 'tag_group', folders: 'folder', stars: 'rating', note: 'annotation', type: 'ext', media: 'kind', source: 'url', colour: 'color' }
 
 const STRING = String.raw`"(?:[^"\\]|\\[\s\S])*"`
 const QUOTED = new RegExp(`^${STRING}$`)
@@ -298,7 +300,7 @@ function clauseToRule(text, props) {
   const op = m[2].toUpperCase()
   const raw = m[3]
   const type = ruleType({ prop }, props)
-  if ((type === 'tags' || type === 'folders') && (op === '=' || op === '!=')) {
+  if (NAMED.includes(type) && (op === '=' || op === '!=')) {
     const name = unquote(raw)
     return name == null || name === '' ? null : { prop, op: op === '=' ? 'IN' : 'HAS NONE', value: [name], value2: '', unit: '', pmin: '', pmax: '' }
   }
@@ -388,12 +390,12 @@ function allWordsRule(text) {
   return rows.every(Boolean) ? { ...rows[0], value: rows.map((r) => r.value).join(' ') } : null
 }
 
-// how a list of tags or folders reads as one row
+// how a list of tags, tag groups or folders reads as one row
 const NAME_LISTS = { IN: 'IN', 'HAS ANY': 'IN', 'HAS ALL': 'HAS ALL', 'NOT IN': 'HAS NONE', 'HAS NONE': 'HAS NONE' }
 function nameList(name, how, items, ctx) {
   const prop = ALIASES[name.toLowerCase()] || name
   const type = ruleType({ prop }, ctx.props)
-  if (type !== 'tags' && type !== 'folders') return null
+  if (!NAMED.includes(type)) return null
   const names = listItems(items).map(unquote)
   if (!names.length || names.some((n) => n == null || n === '')) return null
   return { prop, op: NAME_LISTS[how.toUpperCase().replace(/\s+/g, ' ')], value: names, value2: '', unit: '', pmin: '', pmax: '' }

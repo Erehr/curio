@@ -312,6 +312,7 @@ pub struct Tag {
 #[derive(Clone, Debug, Serialize)]
 pub struct TagGroup {
     pub id: i64,
+    pub uid: String,
     pub name: String,
     pub color: Option<String>,
     pub icon: Option<String>,

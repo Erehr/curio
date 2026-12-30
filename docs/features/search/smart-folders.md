@@ -62,7 +62,7 @@ Rules can use:
 - Words anywhere, names, extensions, asset types, notes and URLs
 - Ratings, Favorite, Explicit, animated flag, pixel dimensions, shape, file size and duration
 - Relative and absolute dates (`within`, `before`, `after` and `on`)
-- Tags (**any of**, **all of**, **none of** and **exactly**), number of tags, folders and folder colors
+- Tags (**any of**, **all of**, **none of** and **exactly**), tag groups, number of tags, folders and folder colors
 - Colors, and the kinds of files grouped into an asset
 - All enabled custom and plugin fields, including paired conditions
 

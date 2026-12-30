@@ -626,12 +626,12 @@ pub fn tag_op(db: &mut Db, op: &str, a: TagArgs) -> DbResult<Changed> {
         }
         other => return Err(format!("unknown tag op {other}")),
     }
-    // a search names tags, never their groups, stars or colours
+    // a search names tags and their groups, never their stars or colours
     Ok(match op {
-        "rename_group" | "group_look" | "delete_group" | "group_description" | "group_order" | "new_group" => Changed::looks(Parts::TAG_GROUPS),
-        "delete" => Changed::parts(Parts::TAGS | Parts::TAG_GROUPS),
-        "group" | "add_to_group" | "remove_from_group" => Changed::looks(Parts::TAGS | Parts::TAG_GROUPS),
-        "new_tag" if a.group.is_some() => Changed::looks(Parts::TAGS | Parts::TAG_GROUPS),
+        "group_look" | "group_description" | "group_order" | "new_group" => Changed::looks(Parts::TAG_GROUPS),
+        "rename_group" | "delete_group" => Changed::parts(Parts::TAG_GROUPS),
+        "delete" | "group" | "add_to_group" | "remove_from_group" => Changed::parts(Parts::TAGS | Parts::TAG_GROUPS),
+        "new_tag" if a.group.is_some() => Changed::parts(Parts::TAGS | Parts::TAG_GROUPS),
         "rename" => Changed::parts(Parts::TAGS),
         _ => Changed::looks(Parts::TAGS),
     })

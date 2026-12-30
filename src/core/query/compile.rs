@@ -619,8 +619,8 @@ impl<'a> Compiler<'a> {
         })
     }
 
-    /// Seed predicate on `folders n` matching one folder by stable UUID, numeric row ID or case-insensitive name.
-    fn folder_seed(&mut self, v: &Val, how: &str) -> String {
+    /// Seed predicate on `folders n` or `tag_groups n` matching one row by stable UUID, numeric row ID or case-insensitive name.
+    fn row_seed(&mut self, v: &Val, how: &str) -> String {
         if how == "eq" {
             if let Val::Num(n, None, _) = v {
                 if n.fract() == 0.0 {
@@ -669,23 +669,23 @@ impl<'a> Compiler<'a> {
     fn folder_cond(&mut self, op: &Op, v: &Val) -> Result<String, String> {
         Ok(match op {
             Op::Eq | Op::Similar => {
-                let s = self.folder_seed(v, "eq");
+                let s = self.row_seed(v, "eq");
                 self.folder_subtree(&s, false)
             }
             Op::Ne => {
-                let s = self.folder_seed(v, "eq");
+                let s = self.row_seed(v, "eq");
                 self.folder_subtree(&s, true)
             }
             Op::Contains => {
-                let s = self.folder_seed(v, "contains");
+                let s = self.row_seed(v, "contains");
                 self.folder_subtree(&s, false)
             }
             Op::Starts => {
-                let s = self.folder_seed(v, "starts");
+                let s = self.row_seed(v, "starts");
                 self.folder_subtree(&s, false)
             }
             Op::NotContains => {
-                let s = self.folder_seed(v, "contains");
+                let s = self.row_seed(v, "contains");
                 self.folder_subtree(&s, true)
             }
             Op::In | Op::HasAll | Op::HasNone | Op::NotIn => {
@@ -695,18 +695,18 @@ impl<'a> Compiler<'a> {
                 }
                 match op {
                     Op::In => {
-                        let seeds: Vec<String> = items.iter().map(|x| self.folder_seed(x, "eq")).collect();
+                        let seeds: Vec<String> = items.iter().map(|x| self.row_seed(x, "eq")).collect();
                         self.folder_subtree(&seeds.join(" OR "), false)
                     }
                     Op::HasAll => {
                         let parts: Vec<String> = items.iter().map(|x| {
-                            let s = self.folder_seed(x, "eq");
+                            let s = self.row_seed(x, "eq");
                             self.folder_subtree(&s, false)
                         }).collect();
                         format!("({})", parts.join(" AND "))
                     }
                     _ => {
-                        let seeds: Vec<String> = items.iter().map(|x| self.folder_seed(x, "eq")).collect();
+                        let seeds: Vec<String> = items.iter().map(|x| self.row_seed(x, "eq")).collect();
                         self.folder_subtree(&seeds.join(" OR "), true)
                     }
                 }
@@ -715,6 +715,42 @@ impl<'a> Compiler<'a> {
             Op::NotEmpty => "EXISTS (SELECT 1 FROM asset_folders x WHERE x.asset_id = a.id)".into(),
             _ => return Err(format!("Operator {op:?} doesn't apply to folders")),
         })
+    }
+
+    /// Items carrying any tag of a group matching `seed_where`.
+    fn in_tag_group(&self, seed_where: &str, neg: bool) -> String {
+        let tags = "SELECT x.asset_id FROM asset_tags x JOIN tag_group_members g ON g.tag_id = x.tag_id JOIN tag_groups n ON n.id = g.group_id";
+        if neg {
+            format!("NOT EXISTS ({tags} WHERE x.asset_id = a.id AND ({seed_where}))")
+        } else {
+            format!("a.id IN ({tags} WHERE ({seed_where}){})", self.own("x.asset_id"))
+        }
+    }
+
+    /// Tag group membership through an item's tags: groups are matched by UUID, numeric ID or name.
+    fn tag_group_cond(&mut self, op: &Op, v: &Val) -> Result<String, String> {
+        let (how, neg) = match op {
+            Op::Eq | Op::Similar => ("eq", false),
+            Op::Ne => ("eq", true),
+            Op::Contains => ("contains", false),
+            Op::NotContains => ("contains", true),
+            Op::Starts => ("starts", false),
+            Op::In | Op::HasAll | Op::HasNone | Op::NotIn => {
+                let seeds: Vec<String> = v.items().iter().map(|x| self.row_seed(x, "eq")).collect();
+                if seeds.is_empty() {
+                    return Err(EMPTY_LIST.into());
+                }
+                return Ok(match op {
+                    Op::HasAll => format!("({})", seeds.iter().map(|s| self.in_tag_group(s, false)).collect::<Vec<_>>().join(" AND ")),
+                    _ => self.in_tag_group(&seeds.join(" OR "), *op != Op::In),
+                });
+            }
+            Op::Empty => return Ok(self.in_tag_group("1", true)),
+            Op::NotEmpty => return Ok(self.in_tag_group("1", false)),
+            _ => return Err(format!("Operator {op:?} doesn't apply to tag groups")),
+        };
+        let seed = self.row_seed(v, how);
+        Ok(self.in_tag_group(&seed, neg))
     }
 
     /// In a folder of that colour (a CSS colour as the folder keeps it, `var(--accent)` for the theme's); a coloured folder's subfolders count only with that colour themselves.
@@ -878,6 +914,7 @@ impl<'a> Compiler<'a> {
                 format!("a.deleted = {}", if b { 1 } else { 0 })
             }
             Builtin::Tag => self.set_cond("asset_tags", "tag_id", "tags", op, v)?,
+            Builtin::TagGroup => self.tag_group_cond(op, v)?,
             Builtin::Folder => self.folder_cond(op, v)?,
             Builtin::FolderColor => self.folder_color(op, v)?,
             Builtin::Root => {

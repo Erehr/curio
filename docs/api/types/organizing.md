@@ -54,6 +54,7 @@ A tag group returned by [`tagGroup.list`](../operations/tag-group.md#taggroup-li
 | Property | Type | Notes |
 |---|---|---|
 | `id` | `number` | Numeric group ID. |
+| `uid` | `string` | Stable UUID, for naming the group in a [query](../query/fields.md) whatever it is called. |
 | `name` | `string` | Group name. |
 | `color` | `string \| null` | CSS color inherited by member tags. |
 | `icon` | `string \| null` | Tabler icon name. |

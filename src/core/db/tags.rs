@@ -279,8 +279,8 @@ impl Db {
     }
 
     pub fn tag_groups(&self) -> DbResult<Vec<TagGroup>> {
-        let mut st = self.conn.prepare("SELECT id, name, color, icon, description FROM tag_groups ORDER BY sort_order, name").map_err(e)?;
-        let rows = st.query_map([], |r| Ok(TagGroup { id: r.get(0)?, name: r.get(1)?, color: r.get(2)?, icon: r.get(3)?, description: r.get(4)? })).map_err(e)?;
+        let mut st = self.conn.prepare("SELECT id, uid_text(uid), name, color, icon, description FROM tag_groups ORDER BY sort_order, name").map_err(e)?;
+        let rows = st.query_map([], |r| Ok(TagGroup { id: r.get(0)?, uid: r.get(1)?, name: r.get(2)?, color: r.get(3)?, icon: r.get(4)?, description: r.get(5)? })).map_err(e)?;
         Ok(rows.filter_map(|r| r.ok()).collect())
     }
 

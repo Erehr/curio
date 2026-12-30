@@ -1482,6 +1482,7 @@
       "__text": "任意文本",
       "name": "名称",
       "tag": "标签",
+      "tag_group": "标签组",
       "folder": "文件夹",
       "ext": "扩展名",
       "kind": "类型",
@@ -1525,6 +1526,13 @@
         "noneOf": "不包含任何所选项",
         "hasOneWith": "至少一项包含",
         "hasNoneWith": "没有任何一项包含",
+        "isEmpty": "为空",
+        "isNotEmpty": "不为空"
+      },
+      "taggroups": {
+        "anyOf": "包含任一所选项",
+        "allOf": "包含全部所选项",
+        "noneOf": "不包含任何所选项",
         "isEmpty": "为空",
         "isNotEmpty": "不为空"
       },
@@ -1666,6 +1674,7 @@
       "from": "{name}起始值",
       "to": "{name}结束值",
       "chooseTags": "选择标签",
+      "chooseTagGroups": "选择标签组",
       "chooseFolders": "选择文件夹",
       "words": "要查找的文本"
     },

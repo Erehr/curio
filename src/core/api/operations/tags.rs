@@ -116,6 +116,7 @@ pub(super) struct GroupUpdate {
 pub(super) fn tag_group_update(c: &Ctx, mut p: GroupUpdate) -> ApiResult {
     p.name = p.name.as_deref().map(given_name).transpose()?;
     let id = Some(p.id);
+    let renamed = p.name.is_some();
     write(c, move |db| {
         let cur = db.tag_groups()?.into_iter().find(|g| Some(g.id) == id).ok_or("There is no such tag group")?;
         if p.name.is_some() {
@@ -132,7 +133,7 @@ pub(super) fn tag_group_update(c: &Ctx, mut p: GroupUpdate) -> ApiResult {
         if p.description.is_some() {
             edits::tag_op(db, "group_description", TagArgs { id, name: p.description, ..Default::default() })?;
         }
-        Ok(Changed::looks(Parts::TAG_GROUPS))
+        Ok(if renamed { Changed::parts(Parts::TAG_GROUPS) } else { Changed::looks(Parts::TAG_GROUPS) })
     })
 }
 
@@ -159,7 +160,7 @@ pub(super) fn tag_group_add_tags(c: &Ctx, p: GroupTags) -> ApiResult {
             };
             edits::tag_op(db, "add_to_group", TagArgs { id: Some(id), group: Some(p.group_id), ..Default::default() })?;
         }
-        Ok(Changed::looks(Parts::TAGS | Parts::TAG_GROUPS))
+        Ok(Changed::parts(Parts::TAGS | Parts::TAG_GROUPS))
     })
 }
 
@@ -177,6 +178,6 @@ pub(super) fn tag_group_remove_tags(c: &Ctx, p: GroupUntag) -> ApiResult {
         for id in ids {
             edits::tag_op(db, "remove_from_group", TagArgs { id: Some(id), group: Some(p.group_id), ..Default::default() })?;
         }
-        Ok(Changed::looks(Parts::TAGS | Parts::TAG_GROUPS))
+        Ok(Changed::parts(Parts::TAGS | Parts::TAG_GROUPS))
     })
 }
