@@ -2017,7 +2017,7 @@
           "hint": "Shows only while files are missing or offline"
         },
         "tags": {
-          "label": "All tags"
+          "label": "Tags"
         },
         "trash": {
           "label": "Trash"
@@ -2033,7 +2033,7 @@
         "label": "Folders"
       },
       "tags": {
-        "label": "Tags"
+        "label": "Tag list"
       },
       "locations": {
         "label": "Locations"
@@ -2385,7 +2385,7 @@
     },
     "crumbs": {
       "all": "All",
-      "allTags": "All tags",
+      "allTags": "Tags",
       "results": "Search results ({n})",
       "label": "Breadcrumb"
     },
@@ -2577,7 +2577,7 @@
     "firstName": "My Library",
     "offline": "Storage offline: {name}",
     "missing": "File missing: {name}",
-    "allTags": "All Tags ({count})",
+    "allTags": "Tags ({count})",
     "plugin": "Plugin",
     "views": {
       "all": "All",
@@ -3047,7 +3047,7 @@
       "recent": "Recently used",
       "random": "Random",
       "missing": "Missing & offline",
-      "tags": "All tags",
+      "tags": "Tags",
       "trash": "Trash"
     },
     "subfolderName": "Subfolder name",

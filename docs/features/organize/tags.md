@@ -27,9 +27,9 @@ Press ++t++ or ++ctrl+k++ to open the floating tag picker beside the Inspector o
 - **Star inline**: Right-click any tag row in the assignment picker to star or unstar it. When opened from the **Tags** filter on the filter bar, right-clicking a row excludes that tag instead; see [Use filters and presets](../search/filters.md).
 - **Keyboard**: Press ++arrow-up++ and ++arrow-down++ to move through rows, ++enter++ to toggle, ++tab++ to switch focus between the tag list and **Tag groups**, and ++escape++ to close.
 
-## All Tags
+## Tag Manager
 
-Click **All tags** in the Library sidebar or press ++ctrl+6++ to open the Tag Manager. Its left pane filters which tags appear in the main area:
+Click **Tags** in the Library sidebar or press ++ctrl+6++ to open the Tag Manager. Its left pane filters which tags appear in the main area:
 
 - **All tags**: Every tag in the library, including unused tags with count `0`.
 - **Uncategorized**: Tags that belong to no tag group.

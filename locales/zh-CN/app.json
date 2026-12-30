@@ -1902,7 +1902,7 @@
           "hint": "仅在有文件缺失或离线时显示"
         },
         "tags": {
-          "label": "全部标签"
+          "label": "标签"
         },
         "trash": {
           "label": "回收站"
@@ -1918,7 +1918,7 @@
         "label": "文件夹"
       },
       "tags": {
-        "label": "标签"
+        "label": "标签列表"
       },
       "locations": {
         "label": "位置"
@@ -2270,7 +2270,7 @@
     },
     "crumbs": {
       "all": "全部",
-      "allTags": "全部标签",
+      "allTags": "标签",
       "results": "搜索结果（{n}）",
       "label": "面包屑导航"
     },
@@ -2449,7 +2449,7 @@
     "firstName": "我的资料库",
     "offline": "存储位置离线：{name}",
     "missing": "文件缺失：{name}",
-    "allTags": "全部标签（{count}）",
+    "allTags": "标签（{count}）",
     "plugin": "插件",
     "views": {
       "all": "全部",
@@ -2880,7 +2880,7 @@
       "recent": "最近使用",
       "random": "随机",
       "missing": "缺失和离线",
-      "tags": "全部标签",
+      "tags": "标签",
       "trash": "回收站"
     },
     "subfolderName": "子文件夹名称",

@@ -86,7 +86,7 @@ const quick = computed(() => {
 const trashItems = () => [{ label: t('sidebar.trash.empty'), icon: 'trash-x', command: edit.emptyTrash }]
 const recentItems = () => [{ label: t('sidebar.recent.clear'), icon: 'trash-x', disabled: !(S.sidebar.counts?.recent > 0), command: () => run('clear_used') }]
 const quickMenu = (kind) => (kind === 'trash' ? trashItems() : kind === 'recent' ? recentItems() : null)
-// a View plugin's page is a view like All tags
+// a View plugin's page is a view like Tags
 const viewItem = (v) => ({ kind: `view:${v.plugin}/${v.id}`, label: v.title, icon: v.icon || 'puzzle', pluginView: true })
 const qItem = computed(() => {
   if (props.id.startsWith('view:')) {

@@ -103,7 +103,7 @@ const sections = computed(() => {
 })
 const flat = computed(() => sections.value.flatMap((s) => s.list))
 watchEffect(() => {
-  const name = currentGroup.value?.name || (place.value === 'none' ? t('tags.view.uncategorized') : place.value === 'starred' ? t('tags.view.starred') : t('tags.view.allTags'))
+  const name = currentGroup.value?.name || (place.value === 'none' ? t('tags.view.uncategorized') : place.value === 'starred' ? t('tags.view.starred') : t('sidebar.quick.tags'))
   S.tagTitle = selected.value.size ? t('tags.view.titleSelected', { name, n: selected.value.size }) : t('tags.view.titleCount', { name, n: shown.value.length })
 })
 onBeforeUnmount(() => {

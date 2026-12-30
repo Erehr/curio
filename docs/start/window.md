@@ -51,7 +51,7 @@ The left **Library** sidebar is shared across browsing screens and organized int
 
 | Section | What it shows |
 |---|---|
-| **Browse** | **All**, **Favorites**, **Uncategorized** (assets in no library folder, without those of locations), **Untagged**, **Recently used**, **Random**, **All tags** (opens the Tag Manager), **Missing & offline** and **Trash**. |
+| **Browse** | **All**, **Favorites**, **Uncategorized** (assets in no library folder, without those of locations), **Untagged**, **Recently used**, **Random**, **Tags** (opens the Tag Manager), **Missing & offline** and **Trash**. |
 | **Pinned** | Drag-reorderable shortcuts to favorite folders, smart folders, tags and location directories. |
 | **Folders** | Hierarchical library folders with asset counts, optional icons and colors, auto-tags and drag-and-drop filing. |
 | **Smart Folders** | Saved live queries that can nest and optionally expand into virtual **Automatic subfolders**. |

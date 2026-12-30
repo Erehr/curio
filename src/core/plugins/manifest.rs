@@ -390,7 +390,7 @@ pub struct PageThumbDecl {
     pub size: Option<u32>,
 }
 
-/// A View plugin: a page in the middle of the main window, beside the grid and All tags.
+/// A View plugin: a page in the middle of the main window, beside the grid and Tags.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ViewDecl {
     pub id: String,
