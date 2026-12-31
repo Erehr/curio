@@ -102,13 +102,15 @@ const groups = computed(() => {
 /* a sidebar's inset belongs to its sections, so every widget, its frame in the edit mode and the room made for a drop share it */
 .zone.panel > .zone-sec { padding-left: var(--pane-pad); padding-right: var(--pane-pad); }
 .zone.panel > .zone-sec > .zone-scroll { padding-left: 0; padding-right: 0; }
+/* the room at its end is for the end of the sidebar, not for a separator or a button that follows */
+.zone.panel > .zone-sec > .zone-scroll:not(:last-child), .zone.panel > .zone-sec.top > .zone-scroll { padding-bottom: 0; }
 .zone.panel > .zone-sec > .slot > .room-line { margin-left: 0; margin-right: 0; }
 /* under the grid the widgets fill the room */
 .dock-grid > .zone-scroll, .dock-masonry > .zone-scroll, .dock-row > .zone-scroll { flex: 1; }
 .rail .zone-scroll { display: flex; flex-direction: column; padding: 0 calc(0.42rem * var(--g)); }
 .slot { display: contents; }
 /* a list with its own heading keeps the same room below as above, the margins of two in a row collapse into one */
-.zone.panel .slot:has(> .head):not(:last-child) > :nth-last-child(1 of :not(.slot-over)) { margin-bottom: calc(1.12rem * var(--g)); }
+.zone.panel .slot:has(> .head):not(:not(.top) > .zone-scroll:last-child :last-child) > :nth-last-child(1 of :not(.slot-over)) { margin-bottom: calc(1.12rem * var(--g)); }
 /* in a toolbar the filters take the room before an elastic gap does, so their chips stay on one line */
 .bar .part-filters { display: flex; flex: 1000 1 0; min-width: 0; }
 .bar .part-spacer { min-width: 0; }
@@ -153,6 +155,7 @@ const groups = computed(() => {
 .zone.customizing.row-zone > .slot-end.empty { flex: 1; min-width: 0; min-height: round(2.1rem, 1px); padding: 0 calc(0.42rem * var(--g)); justify-content: flex-start; white-space: nowrap; overflow: hidden; }
 .zone.customizing.bar .slot.part-spacer { display: flex; flex: 1; min-width: round(2.8rem, 1px); min-height: round(1.96rem, 1px); }
 .zone.customizing .part-gap, .zone.customizing .part-separator { outline: 1px dashed color-mix(in srgb, var(--text) 22%, transparent); outline-offset: -2px; border-radius: calc(5px * var(--r)); }
+.zone.customizing .part-separator { align-content: center; }
 .zone.customizing .part-spacer > .room-elastic { position: absolute; inset: var(--drag-trim-t, 0) var(--drag-trim-r, 0) var(--drag-trim-b, 0) var(--drag-trim-l, 0); outline: 1px dashed color-mix(in srgb, var(--text) 22%, transparent); outline-offset: -2px; border-radius: calc(5px * var(--r)); pointer-events: none; }
 .zone.customizing .zone-scroll { flex: none; overflow: visible; padding-bottom: 0; }
 .zone.customizing.panel { padding-bottom: calc(0.42rem * var(--g)); }
