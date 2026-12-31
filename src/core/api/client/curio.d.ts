@@ -2540,8 +2540,8 @@ declare namespace Curio {
       request(params: NetRequestParams): Promise<{ status: number; url: string; contentType: string; body: string; json: unknown } | Blob>;
     };
     archive: {
-      /** What a ZIP, CBZ, EPUB, 7z or CB7 item holds, in reading order (folder by folder, `page2` before `page10`), each entry with its size and whether it is a picture; pictures with the size they show at and whether they move, read from their first bytes (in a 7z, once it has been unpacked for reading), unless `sizes` is false. Needs files.read. Takes library. */
-      list(params: ArchiveListParams): Promise<{ entries: { name: string; size: number; picture: boolean; width?: number; height?: number; animated?: boolean }[] }>;
+      /** What a ZIP, CBZ, EPUB, 7z or CB7 item holds, in reading order (folder by folder, `page2` before `page10`), each entry with its size and whether it is a picture; pictures with the size they show at and whether they move, read from their first bytes (in a 7z, once it has been unpacked for reading), unless `sizes` is false; with them comes the text of a ZIP's ComicInfo.xml, where it has one of up to 256 KB. Needs files.read. Takes library. */
+      list(params: ArchiveListParams): Promise<{ entries: { name: string; size: number; picture: boolean; width?: number; height?: number; animated?: boolean }[]; comicInfo?: string }>;
       /** Compare two ZIP, CBZ, EPUB, 7z or CB7 items by entry CRC-32 and uncompressed size: counts of shared and unique entries plus up to 500 entries per group. Needs files.read. Takes library. */
       compare(params: ArchiveCompareParams): Promise<{ similarity: number; aCount: number; bCount: number; sharedCount: number; onlyACount: number; onlyBCount: number; shared: { nameA: string; nameB: string; size: number }[]; onlyA: { name: string; size: number }[]; onlyB: { name: string; size: number }[] }>;
       /** One entry of an archive item; over HTTP the answer is the entry itself. Needs files.read. Takes library. */

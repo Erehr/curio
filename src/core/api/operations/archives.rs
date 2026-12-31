@@ -57,7 +57,11 @@ pub(super) fn archive_list(c: &Ctx, p: ArchiveList) -> ApiResult {
             None => json!({"name": e.name, "size": e.size, "picture": e.picture}),
         })
         .collect();
-    Ok(json!({ "entries": entries }))
+    let mut out = json!({ "entries": entries });
+    if let Some(xml) = p.sizes.then(|| a.comic_info()).flatten() {
+        out["comicInfo"] = xml.into();
+    }
+    Ok(out)
 }
 
 #[derive(Deserialize, JsonSchema)]

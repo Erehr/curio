@@ -16,11 +16,12 @@ export class Comic extends PagesReading {
     const token = (this.token = {})
     this.item = item
     const id = item.id
-    const { entries } = preloaded || (await this.curio.archive.list({ id }))
+    const { entries, comicInfo } = preloaded || (await this.curio.archive.list({ id }))
     if (token !== this.token) return
     const pictures = entries.filter((e) => e.picture)
     if (!pictures.length) return this.showContents(entries)
-    const xml = await this.comicInfo(entries)
+    // not sent along by an older Curio, from a 7z, or when it is long
+    const xml = comicInfo ?? (await this.comicInfo(entries))
     if (token !== this.token) return
     this.found = this.detect(xml, pictures)
     this.contents = comicContents(pictures.map((p) => p.name), xml, t)

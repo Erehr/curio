@@ -22,6 +22,8 @@ const RESERVE: u64 = 16 << 20;
 /// How much of a picture is read for its size; a JPEG whose metadata is longer gets a second, longer look.
 const HEAD: u64 = 64 << 10;
 const LONG_HEAD: u64 = 2 << 20;
+/// A longer `ComicInfo.xml` is read as an entry of its own, so that it doesn't swell every list.
+const COMIC_INFO_LIMIT: u64 = 256 << 10;
 
 #[derive(Clone, Debug)]
 pub struct Entry {
@@ -368,6 +370,13 @@ impl Archive {
             }
         }
         read_7z_entry(&self.path, name, size)
+    }
+
+    /// The text of a ZIP's `ComicInfo.xml`; a 7z would have to be unpacked for it.
+    pub fn comic_info(&self) -> Option<String> {
+        let mut z = self.zip.as_ref()?.clone();
+        let info = self.entries.iter().find(|e| e.size < COMIC_INFO_LIMIT && e.name.rsplit('/').next().is_some_and(|n| n.eq_ignore_ascii_case("comicinfo.xml")))?;
+        read_zip(&mut z, &info.name, COMIC_INFO_LIMIT).ok().map(|b| String::from_utf8_lossy(&b).into_owned())
     }
 
     /// The pictures' sizes, read from their first bytes: every picture of a ZIP, and those of a 7z already unpacked.

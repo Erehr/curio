@@ -22,7 +22,7 @@ List every entry inside a ZIP, CBZ, EPUB, 7z or CB7 item in natural reading orde
 | `sizes` | `boolean` | Whether image entries include `width`, `height` and `animated`. Default: `true`. |
 | `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
-**Returns** `{ entries: { name: string; size: number; picture: boolean; width?: number; height?: number; animated?: boolean }[] }`:
+**Returns** `{ entries: { name: string; size: number; picture: boolean; width?: number; height?: number; animated?: boolean }[]; comicInfo?: string }`:
 
 - `entries[].name` (`string`): Entry path inside the archive.
 - `entries[].size` (`number`): Uncompressed entry size in bytes.
@@ -30,6 +30,7 @@ List every entry inside a ZIP, CBZ, EPUB, 7z or CB7 item in natural reading orde
 - `entries[].width` (`number`, optional): Display width in pixels for readable image entries (for 7z/CB7 once unpacked).
 - `entries[].height` (`number`, optional): Display height in pixels for readable image entries.
 - `entries[].animated` (`boolean`, optional): Whether the image entry is animated.
+- `comicInfo` (`string`, optional): Text of `ComicInfo.xml` in a ZIP or CBZ, up to 256 KB. Left out with `sizes: false`.
 
 **Example request**
 
