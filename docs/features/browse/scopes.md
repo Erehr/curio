@@ -16,7 +16,9 @@ Built-in views sit at the top of the **Library** sidebar with live asset counts:
 ## Recent & Random
 
 - **Recently used**: Shows recently opened assets, in the viewer or another program, newest first.
-- **Random**: Displays the library in a shuffled order. Click **Shuffle again** or re-select **Random** for a new order without changing sort settings in other views.
+- **Random**: Displays the library in a shuffled order. It stays the same until **Shuffle again** in the toolbar deals a new one.
+
+Both keep their own order: **Sort by** shows it and can't be changed, and **Group by** isn't available. Layout, size and card settings are those of **All**.
 
 ## Missing & Trash
 

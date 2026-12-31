@@ -133,8 +133,17 @@ export function resetFolderView() {
   saveUi()
 }
 
-/** Spectrum orders by colour, which a View plugin's list in an order of its own can't follow: it shows as Masonry there, and the setting stays. */
-const layoutFor = (k, v, listed) => (k === 'layout' && v === 'spectrum' && listed ? 'masonry' : v)
+/** Whether what is shown comes in an order of its own, which sorting or grouping would break: Recently used, Random and what a View plugin lists. */
+export const ownOrder = (sc = S.scope) => ['recent', 'random', 'listed'].includes(sc.kind)
+const OWN_SORT = { key: 'own', field: '', desc: false }
+const NO_GROUP = { key: 'none', field: '', desc: false }
+/** A setting as it applies to a scope, for those that can't follow it there; the setting itself stays. Spectrum orders by colour, so a View plugin's page or list shows as Masonry. */
+const applied = (k, v, sc, page = false) => {
+  if (k === 'layout') return v === 'spectrum' && (page || sc.kind === 'listed') ? 'masonry' : v
+  if (k === 'sort') return ownOrder(sc) ? OWN_SORT : v
+  if (k === 'group') return ownOrder(sc) ? NO_GROUP : v
+  return v
+}
 
 // what L() reads and writes: the arrangement keys go to the layout of the shape on show, a scope's own view settings to that scope, the rest to the view every layout shares
 const routed = new WeakMap()
@@ -155,7 +164,7 @@ export const L = () => {
       return d[k]
     }
     r = new Proxy(d, {
-      get: (_t, k) => layoutFor(k, kept(k), S.view.startsWith('view:') || S.scope.kind === 'listed'),
+      get: (_t, k) => applied(k, kept(k), S.scope, S.view.startsWith('view:')),
       set: (t, k, v) => {
         if (isArrangeKey(k)) arrangement(currentAspect())[k] = v
         else if (k === 'size' && S.phone) S.ui.phoneSize = v
@@ -185,17 +194,17 @@ export const shownL = () => {
   if (!r) {
     r = new Proxy(d, {
       get: (t, k, rec) => {
-        const listed = (S.resultsScope || S.scope).kind === 'listed'
+        const sc = S.resultsScope || S.scope
         if (isArrangeKey(k)) return arrangement(currentAspect())[k]
         if (k === 'size' && S.phone) return S.ui.phoneSize
         if (FOLDER_VIEW_SET.has(k)) {
           const own = ownViews()
           if (own) {
-            for (const key of scopeChain(S.resultsScope || S.scope)) if (own[key]?.[k] !== undefined) return layoutFor(k, own[key][k], listed)
-            if (own[LIB_VIEW_KEY]?.[k] !== undefined) return layoutFor(k, own[LIB_VIEW_KEY][k], listed)
+            for (const key of scopeChain(sc)) if (own[key]?.[k] !== undefined) return applied(k, own[key][k], sc)
+            if (own[LIB_VIEW_KEY]?.[k] !== undefined) return applied(k, own[LIB_VIEW_KEY][k], sc)
           }
         }
-        return layoutFor(k, Reflect.get(t, k, rec), listed)
+        return applied(k, Reflect.get(t, k, rec), sc)
       },
       set: (_t, k, v) => {
         L()[k] = v

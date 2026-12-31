@@ -4,7 +4,7 @@ import Popover from 'openvue/popover'
 import AppGroupedList from '../shared/AppGroupedList.vue'
 import AppMenu from '../shared/AppMenu.vue'
 import { S } from '../app/state.js'
-import { shownL } from '../layout/arrangement.js'
+import { ownOrder, shownL } from '../layout/arrangement.js'
 import { saveUi } from '../app/preferences.js'
 import { allColumns, listRowHeight, nextSort, sortedBy } from './listColumns.js'
 import { fieldOwners, ownerIcon, ownerName } from '../filters/query.js'
@@ -54,8 +54,7 @@ function flexWeight(c) {
   return 0
 }
 
-// a View plugin's list keeps its own order
-const sortedNow = (c) => S.scope.kind !== 'listed' && sortedBy(lay.value.sort, c)
+const sortedNow = (c) => sortedBy(lay.value.sort, c)
 // a resize that ends over its own column is followed by a click on it, which isn't a sort
 let resized = false
 function clickColumn(c) {
@@ -63,7 +62,7 @@ function clickColumn(c) {
     resized = false
     return
   }
-  if (!c.sort || S.scope.kind === 'listed') return
+  if (!c.sort || ownOrder()) return
   lay.value.sort = nextSort(lay.value.sort, c)
   saveUi()
 }
@@ -452,7 +451,7 @@ const menuItems = () => {
   <div ref="head" class="list-head" @contextmenu.prevent="headMenu($event)">
     <div class="lh-clip" :style="{ marginRight: scrollbar + Math.round(rem(ROW_END)) + 'px' }">
     <div class="lh-inner" :style="{ width: contentWidth + 'px', transform: `translateX(${-offset}px)`, paddingLeft: pad + 'px', paddingRight: pad + Math.round(rem(ROW_END)) + 'px', '--cell-pad': (cellPad || 0) + 'px' }">
-    <div v-for="(c, i) in cols" :key="c.id" class="lh" :class="{ on: sortedNow(c), fixed: !c.sort }" :style="{ width: c.w + 'px' }" :data-col="c.id" :data-drop="'lcol:' + i" @pointerdown="dragColumn($event, i)" @click="clickColumn(c)" @contextmenu.prevent.stop="headMenu($event, c)">
+    <div v-for="(c, i) in cols" :key="c.id" class="lh" :class="{ on: sortedNow(c), fixed: !c.sort || ownOrder() }" :style="{ width: c.w + 'px' }" :data-col="c.id" :data-drop="'lcol:' + i" @pointerdown="dragColumn($event, i)" @click="clickColumn(c)" @contextmenu.prevent.stop="headMenu($event, c)">
       <span class="ellipsis">{{ c.label }}</span>
       <AppIcon v-if="sortedNow(c)" :name="lay.sort.desc ? 'arrow-down' : 'arrow-up'" :size="13" />
       <span class="edge after" data-drag-skip @pointerdown="resize($event, c)" @click.stop @dblclick.stop="fit([c])" />

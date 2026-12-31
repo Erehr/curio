@@ -9,7 +9,7 @@ import Select from 'openvue/select'
 import ToggleSwitch from 'openvue/toggleswitch'
 import Button from 'openvue/button'
 import ButtonGroup from 'openvue/buttongroup'
-import { badgeShown, L, cycleLibrary, cycleInspector, dockSide, folderViewState, inspectorNarrow, libraryNarrow, resetFolderView } from './arrangement.js'
+import { badgeShown, L, cycleLibrary, cycleInspector, dockSide, folderViewState, inspectorNarrow, libraryNarrow, ownOrder, resetFolderView } from './arrangement.js'
 import { openPrefs, saveUi } from '../app/preferences.js'
 import { TAG_LAYOUTS, TAG_SORTS, setTagView } from '../tags/tags.js'
 import { S } from '../app/state.js'
@@ -162,6 +162,12 @@ function pickHistory(h) {
 const inTags = computed(() => S.view === 'tags' && !S.viewer)
 const searchable = computed(() => S.customize || !S.viewer)
 const pluginView = computed(() => (shownView() && S.contrib.views?.find((v) => viewKey(v) === shownView())) || null)
+// what comes in an order of its own names it in place of the choices
+const ownSort = computed(() => {
+  if (pluginView.value) return { label: pluginView.value.order || t('layout.pop.pluginOrder') }
+  if (!ownOrder()) return null
+  return S.scope.kind === 'random' ? { label: t('library.views.random'), icon: 'arrows-shuffle' } : { label: t('library.views.recent'), icon: 'clock' }
+})
 // its items are laid out by the page, so only what its cards say and how large they are is Curio's
 const ownPage = computed(() => S.view.startsWith('view:') && pluginView.value?.query != null)
 const searchedView = computed(() => (S.viewer || pluginView.value?.search == null ? null : pluginView.value))
@@ -546,8 +552,10 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
             <InputGroupAddon><button class="addon-btn" :class="{ on: lay.spectrumDark }" v-tooltip="$t('layout.pop.darkMiddle')" :aria-label="$t('layout.pop.darkMiddle')" @click="lay.spectrumDark = true; saveUi()"><AppIcon name="sort-descending" :size="17" /></button></InputGroupAddon>
           </InputGroup>
         </div>
-        <div v-else-if="pluginView" class="lp-row"><span>{{ $t('layout.pop.sortBy') }}</span>
-          <Select modelValue="own" :options="[{ value: 'own', label: pluginView.order || $t('layout.pop.pluginOrder') }]" optionLabel="label" optionValue="value" class="lp-select" disabled />
+        <div v-else-if="ownSort" class="lp-row"><span>{{ $t('layout.pop.sortBy') }}</span>
+          <Select modelValue="own" :options="[{ value: 'own', label: ownSort.label }]" optionLabel="label" optionValue="value" class="lp-select" disabled>
+            <template #value><span class="row"><AppIcon v-if="ownSort.icon" :name="ownSort.icon" /> {{ ownSort.label }}</span></template>
+          </Select>
         </div>
         <div v-else class="lp-row"><span>{{ $t('layout.pop.sortBy') }}</span>
           <InputGroup class="lp-sort">
@@ -556,7 +564,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
             <InputGroupAddon><button class="addon-btn" :class="{ on: lay.sort.desc }" v-tooltip="$t('layout.pop.descending')" :aria-label="$t('layout.pop.descending')" @click="lay.sort = { ...lay.sort, desc: true }; saveUi()"><AppIcon name="sort-descending" :size="17" /></button></InputGroupAddon>
           </InputGroup>
         </div>
-        <div v-if="lay.layout !== 'spectrum' && !pluginView" class="lp-row"><span>{{ $t('layout.pop.groupBy') }}</span>
+        <div v-if="lay.layout !== 'spectrum' && !ownSort" class="lp-row"><span>{{ $t('layout.pop.groupBy') }}</span>
           <InputGroup class="lp-sort">
             <AppGroupedSelect v-model="groupValue" :items="groupItems" :groups="groupGroups" joined :showGroupHint="false" class="lp-select" @open-change="fieldsPickerOpen = $event" />
             <InputGroupAddon><button class="addon-btn" :class="{ on: !groupDesc && groupValue !== 'none' }" :disabled="groupValue === 'none'" v-tooltip="$t('layout.pop.ascending')" :aria-label="$t('layout.pop.ascending')" @click="setGroupDesc(false)"><AppIcon name="sort-ascending" :size="17" /></button></InputGroupAddon>

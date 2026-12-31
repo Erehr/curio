@@ -95,24 +95,8 @@ function keepRandomOrder(r, scope) {
   if (scope !== 'random') return r
   if (reshuffleNext || !shuffleOrder) {
     reshuffleNext = false
-    // grouped by folder, an item is listed in each of its folders
-    shuffleOrder = [...new Set(r.ids)]
+    shuffleOrder = [...r.ids]
     return r
-  }
-  if (r.groups?.length) {
-    const ids = new Uint32Array(r.ids.length)
-    const aspects = new Float32Array(r.aspects.length)
-    const cardMeta = r.cardMeta ? new Uint8Array(r.cardMeta.length) : null
-    for (const g of r.groups) {
-      const end = g.start + g.count
-      const a = arrangeLike(shuffleOrder, r.ids.subarray(g.start, end), r.aspects.subarray(g.start, end), r.cardMeta ? r.cardMeta.subarray(g.start, end) : null)
-      ids.set(a.ids, g.start)
-      aspects.set(a.aspects, g.start)
-      if (cardMeta && a.cardMeta) cardMeta.set(a.cardMeta, g.start)
-    }
-    // each group knows only its own, so the new ones join the order here
-    shuffleOrder = [...new Set([...shuffleOrder, ...ids])]
-    return { ids, aspects, cardMeta, groups: r.groups, summary: r.summary, total: r.total }
   }
   const a = arrangeLike(shuffleOrder, r.ids, r.aspects, r.cardMeta)
   shuffleOrder = a.order
@@ -196,7 +180,7 @@ async function doSearch() {
   const seq = ++searchSeq
   const scope = S.scope
   const lay = L()
-  const grp = lay.layout === 'spectrum' || scope.kind === 'listed' || scope.view ? { key: 'none', field: '', desc: false } : lay.group || { key: 'none', field: '', desc: false }
+  const grp = lay.layout === 'spectrum' || scope.view ? { key: 'none', field: '', desc: false } : lay.group || { key: 'none', field: '', desc: false }
   const needDates = grp.key === 'imported' || grp.key === 'modified' || grp.key === 'created' || grp.key === 'field'
   const dates = needDates ? localDateBounds() : { date_bounds: [], tz_offset_ms: 0 }
   const req = {
