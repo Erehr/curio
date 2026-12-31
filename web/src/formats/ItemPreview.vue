@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { S } from '../app/state.js'
 import { ensureItems } from '../library/results.js'
 import { fileIsHere } from '../platform/fileUrls.js'
@@ -19,27 +19,27 @@ import ModelView from '../models/ModelView.vue'
 // One item, shown by the viewer for its type. `compact` is the small version for the Inspector.
 const props = defineProps({ id: Number, zoom: { type: Number, default: 1 }, pan: { type: Object, default: () => ({ x: 0, y: 0 }) }, compact: Boolean, rotation: { type: Number, default: 0 }, flip: Boolean, rawMode: String })
 const emit = defineEmits(['loaded', 'rawSource'])
-const item = computed(() => {
+const row = computed(() => {
   void S.itemsVer
   ensureItems([props.id])
   return S.items.get(props.id)
 })
+// the item as last known: a change can drop it from the cache until it is read again, which mustn't close and reopen what is on show
+const held = shallowRef(null)
+watch(row, (v) => v && (held.value = v), { immediate: true })
+const item = computed(() => row.value || (held.value?.id === props.id ? held.value : null))
 const kind = computed(() => kindOf(item.value))
-// the item as last known: a changed file drops it from the cache until it is read again, which mustn't reload a viewer plugin's page
-const held = ref(null)
-watch(item, (v) => v && (held.value = v), { immediate: true })
-const known = computed(() => item.value || (held.value?.id === props.id ? held.value : null))
 // a Format plugin's viewer takes its extensions over from Curio's own; the Inspector's small preview keeps the thumbnail
-const viewer = computed(() => (!props.compact && known.value ? S.contrib.viewers?.find((v) => v.exts.includes(String(known.value.ext).toLowerCase())) : null))
-const shown = computed(() => known.value && { id: known.value.uid, ext: known.value.ext, kind: known.value.kind, name: known.value.name })
+const viewer = computed(() => (!props.compact && item.value ? S.contrib.viewers?.find((v) => v.exts.includes(String(item.value.ext).toLowerCase())) : null))
+const shown = computed(() => item.value && { id: item.value.uid, ext: item.value.ext, kind: item.value.kind, name: item.value.name })
 const thumb = computed(() => thumbOf(item.value))
 // the small preview of a file the viewer does show says so, rather than that there is none
 const opens = computed(() => props.compact && (['reader', 'model', 'font'].includes(kind.value) || S.contrib.viewers?.some((v) => v.exts.includes(String(item.value?.ext).toLowerCase()))))
 const failed = ref(false)
 watch(() => [props.id, props.rawMode, item.value?.thumb_ver], () => (failed.value = false))
-// a library's copy on this device has the files kept here alone: null until that is known. A picture is tried in any case, since a smaller one may be here
+// a library's copy on this device has the files kept here alone: null until that is known, asked once as an item opens. A picture is tried in any case, since a smaller one may be here
 const here = ref(true)
-watch(() => [item.value?.id, item.value?.thumb_ver], async () => {
+watch(() => item.value?.id, async () => {
   const it = item.value
   here.value = true
   if (!S.copyFrom || !it || it.status !== 'Ok' || ['image', 'link'].includes(kind.value)) return
