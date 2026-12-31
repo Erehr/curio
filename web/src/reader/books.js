@@ -10,7 +10,6 @@ import { MARGINS, GAPS, NARROW_MARGIN, NARROW_PX, nearest } from './defaults.js'
 import { noMarks } from './places.js'
 import { BOOK_CSS } from './bookfile.js'
 import { ReadingRecord } from './record.js'
-import { rememberedChanges } from './remember.js'
 import { loadVendor, vendor } from './vendor.js'
 import { t } from './readerText.js'
 
@@ -118,7 +117,6 @@ export class Books {
     this.view = null
     this.item = null
     this.marks = []
-    this.own = {}
     this.loc = null
     this.searchRun = 0
     this.wheelTurns = new WheelTurns()
@@ -164,15 +162,13 @@ export class Books {
 
   view_() {
     const s = this.shell.settings()
-    return { flow: s.bookFlow, columns: s.bookColumns, cover: s.cover, ...this.shell.remembered('book'), ...this.own }
+    return { flow: s.bookFlow, columns: s.bookColumns, cover: s.cover, ...this.shell.remembered('book') }
   }
 
   /** Opens a book at its kept place; `opened` is its file as bookfile.js opened it. */
   async open(item, kept, it, { file, book }) {
     const token = (this.token = {})
     this.item = item
-    this.own = kept.view || {}
-    this.ownWas = { ...this.own }
     this.marks = (Array.isArray(kept.bookmarks) ? kept.bookmarks : []).filter((b) => b && typeof b.cfi === 'string' && vendor.CFI.isCFI.test(b.cfi)).sort((a, b) => vendor.CFI.compare(a.cfi, b.cfi))
     this.loc = null
     this.first = null
@@ -587,12 +583,9 @@ export class Books {
     this.shell.changeSettings({ bookSize: size })
   }
 
-  /** One of this book's own choices; kept with it. */
+  /** A choice of layout, shown at once and kept on this device for every book: what suits one screen may not suit another. */
   choose(change) {
-    Object.assign(this.own, change)
-    this.reflow()
-    this.tools()
-    this.saveSoon(true)
+    this.shell.remember('book', change)
   }
 
   /** The layout as the choices have it now: set on the view, or the book shown again where turning and scrolling changed places. */
@@ -603,11 +596,6 @@ export class Books {
 
   showAgain() {
     return this.show(this.moved ? this.loc?.cfi : this.keptPlace?.cfi || this.loc?.cfi)
-  }
-
-  setOwn(change) {
-    Object.assign(this.own, change)
-    this.saveSoon(true)
   }
 
   /** Keys while a book is shown; answers whether it used the key. */
@@ -864,9 +852,6 @@ export class Books {
   }
 
   saveSoon(now = false) {
-    const changed = this.item && rememberedChanges(this.own, this.ownWas)
-    this.ownWas = { ...this.own }
-    if (changed) this.shell.remember('book', changed)
     clearTimeout(this.saving)
     if (now) this.save()
     else this.saving = setTimeout(() => this.save(), SAVE_MS)
@@ -877,7 +862,7 @@ export class Books {
     clearTimeout(this.saving)
     if (!this.item) return
     const place = this.shell.readState.isReading() && this.keptPlace ? this.keptPlace : null
-    const value = this.record.value({ place, read: this.moved, view: this.own, bookmarks: this.marks })
+    const value = this.record.value({ place, read: this.moved, bookmarks: this.marks })
     return Promise.all([value && this.shell.saved(this.item.id, value), this.shell.readState.write()])
   }
 

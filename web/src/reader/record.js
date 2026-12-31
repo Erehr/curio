@@ -30,7 +30,7 @@ export class ReadingRecord {
   }
 
   /** What to save, or nothing when there is nothing to keep and nothing was kept. `read`: the person went on reading, rather than only opening the item. */
-  value({ place, read, view, bookmarks }) {
+  value({ place, read, view = {}, bookmarks }) {
     const now = JSON.stringify(PLACE.map((k) => place?.[k]))
     if (now !== this.place) {
       this.place = now

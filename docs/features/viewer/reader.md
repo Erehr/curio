@@ -39,7 +39,7 @@ Open the **Text** toolbar panel of an ebook or the **Theme** panel of a PDF, or 
 - **Reflowable ebooks**: Choose installed system fonts, font size, line height, margins, column width, justification and reading color themes (light, sepia, dark or the active Curio theme). Turn off **Book styles** to read without the book's own style sheets.
 - **PDFs**: Apply page color filters and inversion for dark-mode reading without modifying the PDF file.
 
-Comics, picture archives, PDFs and ebooks each remember their own layout and theme: the next file of the same kind opens the way the last one was left. PDFs start in their original colors, ebooks in the Curio theme.
+Comics, picture archives, PDFs and ebooks each remember their own layout and theme on the device they are read on: every file of the same kind opens the way the last one was left there. **Right to left** also stays with the file, on every device. PDFs start in their original colors, ebooks in the Curio theme.
 
 ## Navigation
 

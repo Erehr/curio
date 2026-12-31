@@ -5,10 +5,9 @@ import { Grid } from './grid.js'
 import { cleanMarks, toggleMark, nextMark, markLabel, noMarks, placeAt } from './places.js'
 import { DEFAULTS } from './defaults.js'
 import { ReadingRecord } from './record.js'
-import { rememberedChanges } from './remember.js'
 import { t, tc } from './readerText.js'
 
-// choices an archive keeps for itself from the look panel, and settings it changes for every one
+// choices from the look panel kept for each kind of file, and settings changed for all of them
 const OWN_VALUES = ['pageWidth', 'cover', 'enlarge']
 const SETTING_VALUES = ['wheelTurns']
 const FITS = ['page', 'width', 'height']
@@ -49,10 +48,9 @@ export class PagesReading {
   reset() {
     this.item = null
     this.source = null
-    // what the file says of itself (a manga, a long strip), then the user's own choices for it
+    // what the file says of itself (a manga, a long strip), then what was chosen for it instead (`keep`)
     this.found = {}
     this.own = {}
-    this.ownWas = {}
     this.place = { page: 0, pages: [0], count: 0 }
     this.selectedCount = 0
     // bookmarks in page order ({ page, at, label? }), and the places the file names ({ page, label, depth? })
@@ -109,10 +107,8 @@ export class PagesReading {
   begin(source, kept) {
     this.source = source
     this.marks = cleanMarks(kept.bookmarks, source.pages.length)
-    // a file closed with its page grid open was once kept so
-    const { grid, ...own } = kept.view || {}
-    this.own = own
-    this.ownWas = { ...this.own }
+    // every choice was once kept with the file
+    this.own = Object.fromEntries(Object.entries(kept.view || {}).filter(([k]) => this.ofFile(k)))
     const isReading = this.shell.readState.isReading()
     const start = isReading ? Math.min(Math.max(0, kept.page || 0), source.pages.length - 1) : 0
     this.keptPage = isReading && Number.isInteger(kept.page) && kept.page >= 0 ? start : null
@@ -213,12 +209,26 @@ export class PagesReading {
     this.showPlace()
   }
 
+  /** Whether a choice is about the file rather than the screen it is read on: its direction, and what it says of itself. */
+  ofFile(id) {
+    return id === 'rtl' || id in this.found
+  }
+
+  /** Choices made while reading, shown at once: kept on this device for files of this kind, and those about the file with it, on every device. */
+  keep(change) {
+    const own = Object.entries(change).filter(([k]) => this.ofFile(k))
+    const forKind = Object.entries(change).filter(([k]) => !(k in this.found))
+    if (own.length) {
+      Object.assign(this.own, Object.fromEntries(own))
+      this.saveSoon(true)
+    }
+    if (forKind.length) this.shell.remember(this.kind, Object.fromEntries(forKind))
+    else this.settingsChanged()
+  }
+
   // the page is kept a moment after it settles; a choice at once, as the viewer may close right after it and a closing page can't call any more
   saveSoon(now = false) {
     if (!this.item) return
-    const changed = rememberedChanges(this.own, this.ownWas)
-    this.ownWas = { ...this.own }
-    if (changed) this.shell.remember(this.kind, changed)
     const place = this.shell.readState.isReading() && this.keptPage != null ? { page: this.keptPage, ...(this.count ? { pages: this.count } : {}) } : null
     const value = this.record.value({ place, read: this.moved, view: this.own, bookmarks: this.marks })
     this.unsaved = value && { id: this.item.id, value }
@@ -233,11 +243,6 @@ export class PagesReading {
     const { unsaved } = this
     this.unsaved = null
     return Promise.all([unsaved && this.shell.saved(unsaved.id, unsaved.value), this.shell.readState.write()])
-  }
-
-  setOwn(change) {
-    Object.assign(this.own, change)
-    this.saveSoon(true)
   }
 
   sized(size) {
@@ -441,25 +446,18 @@ export class PagesReading {
     if (id === 'direction') return (value === 'rtl') !== !!this.view_().rtl && this.choose('rtl')
     if (LAYOUT_CHOICES.includes(id)) return this.view_()[id] !== value && this.choose(id, value)
     if (SETTING_VALUES.includes(id)) return this.shell.changeSettings({ [id]: value })
-    if (id === 'gapOn') this.own.gap = value ? this.shell.settings().gap || DEFAULTS.gap : 0
-    else if (OWN_VALUES.includes(id)) this.own[id] = value
-    else return
-    this.surface.set(this.view_())
-    this.tools()
-    this.saveSoon(true)
+    if (id === 'gapOn') this.keep({ gap: value ? this.shell.settings().gap || DEFAULTS.gap : 0 })
+    else if (OWN_VALUES.includes(id)) this.keep({ [id]: value })
   }
 
   /** Single, double or continuous, from the Layout choice. */
   setLayout(value) {
     const v = this.view_()
     if (this.grid.shown || (v.continuous ? 'continuous' : v.double ? 'double' : 'single') === value) return
-    Object.assign(this.own, { continuous: value === 'continuous', double: value === 'double' })
-    this.surface.set(this.view_())
-    this.tools()
-    this.saveSoon(true)
+    this.keep({ continuous: value === 'continuous', double: value === 'double' })
   }
 
-  /** One of the file's own choices changed: shown at once and kept with it. */
+  /** A button, key or menu entry that changes how the file is shown. */
   choose(id, to) {
     if (this.ownChoice(id)) return
     const v = this.view_()
@@ -469,20 +467,11 @@ export class PagesReading {
       if (this.grid.shown) return this.read(this.place.page)
       return this.showGrid(this.place.page)
     }
-    if (id === 'gridStyle') {
-      this.own.gridStyle = GRID_STYLES[(GRID_STYLES.indexOf(this.grid.style) + 1) % GRID_STYLES.length]
-      this.grid.set(this.view_())
-      this.tools()
-      return this.saveSoon(true)
-    }
+    if (id === 'gridStyle') return this.keep({ gridStyle: GRID_STYLES[(GRID_STYLES.indexOf(this.grid.style) + 1) % GRID_STYLES.length] })
     if (this.grid.shown) return
     if (id === 'bookmark') return this.toggleMark()
-    if (id === 'double' || id === 'continuous' || id === 'rtl') this.own[id] = !v[id]
-    else if (id === 'fit') this.own.fit = to || FITS[(FITS.indexOf(v.fit) + 1) % FITS.length]
-    else return
-    this.surface.set(this.view_())
-    this.tools()
-    this.saveSoon(true)
+    if (id === 'double' || id === 'continuous' || id === 'rtl') this.keep({ [id]: !v[id] })
+    else if (id === 'fit') this.keep({ fit: to || FITS[(FITS.indexOf(v.fit) + 1) % FITS.length] })
   }
 
   /** The menu of a page, or of the pages selected in the grid; a kind of file adds its own entries (`menuItems`) and acts on them (`menuChoice`). */
