@@ -60,12 +60,15 @@ html.fx-see-through .side.reveal { background: linear-gradient(color-mix(in srgb
 html.fx-see-through.fx-inactive { --fx-panel: 100% !important; --fx-side: 100% !important; }
 
 /* menus and popups let only a little through, like the sidebar over the window's own layer */
-html.fx-see-through .p-popover, html.fx-see-through .p-select-overlay, html.fx-see-through .p-multiselect-overlay, html.fx-see-through .p-dialog, html.fx-see-through .p-tooltip-text, html.fx-see-through .p-toast-message { background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(18px); }
+html.fx-see-through .p-popover, html.fx-see-through .p-select-overlay, html.fx-see-through .p-multiselect-overlay, html.fx-see-through .p-dialog, html.fx-see-through .p-tooltip-text, html.fx-see-through .p-toast-message, html.fx-see-through .picker { background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(18px); }
 /* the compact sidebar's filter opens beside its button, as the rail's hover menus */
 .rail-filter.p-popover { margin: 0; }
 /* a backdrop filter on the menu itself would become the frame its fixed submenus are placed in, so it sits on a layer behind */
-html.fx-see-through .app-menu, html.fx-see-through .picker, html.fx-see-through .edit-window { background: transparent; }
-html.fx-see-through .app-menu::before, html.fx-see-through .picker::before, html.fx-see-through .edit-window::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(18px); }
+html.fx-see-through .app-menu, html.fx-see-through .edit-window { background: transparent; }
+html.fx-see-through .app-menu::before, html.fx-see-through .edit-window::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(18px); }
+/* while it fades in or out, its layer behind would have nothing to blur, so the menu itself carries it; the animation's scale frames the submenus then anyway */
+html.fx-see-through .app-menu:is(.p-anchored-overlay-enter-active, .p-anchored-overlay-leave-active) { background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(18px); }
+html.fx-see-through .app-menu:is(.p-anchored-overlay-enter-active, .p-anchored-overlay-leave-active)::before { content: none; }
 /* a submenu scrolls itself, so a ::before layer would scroll away; blur only while no nested fixed submenu is open inside it */
 html.fx-see-through .app-menu .p-contextmenu-submenu { background: color-mix(in srgb, var(--surface) 92%, transparent); }
 html.fx-see-through .app-menu .p-contextmenu-submenu:not(:has(.p-contextmenu-submenu)) { backdrop-filter: blur(18px); }
