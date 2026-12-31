@@ -4,6 +4,7 @@
 import { computed } from 'vue'
 import { S } from '../app/state.js'
 import { folderByRef } from '../tags/tags.js'
+import { tagTree } from '../tags/tagGroups.js'
 import { viewOf } from './query.js'
 import { allProps, QUERY_PROP, queryToRules, quote, ruleKey, ruleType } from './smartRules.js'
 
@@ -16,11 +17,12 @@ function viewQuery() {
     case 'untagged': return 'tag IS EMPTY'
     case 'uncategorized': return 'folder IS EMPTY'
     case 'folder': case 'folders': return folders.length ? `folder IN (${folders.map(quote).join(', ')})` : ''
-    case 'tag': {
-      const name = S.sidebar.tags.find((x) => x.id === id)?.name
-      return name ? `tag = ${quote(name)}` : ''
+    case 'tag': case 'tagGroup': {
+      const groups = kind === 'tagGroup' && tagTree.value.within(id)
+      const tags = S.sidebar.tags.filter((x) => (groups ? x.group_ids?.some((g) => groups.has(g)) : x.id === id))
+      // a group of one tag is that tag's view as well
+      return tags.length === 1 ? `tag = ${quote(tags[0].name)}` : 'tag IS NOT EMPTY'
     }
-    case 'tagGroup': return 'tag IS NOT EMPTY'
   }
   return ''
 }

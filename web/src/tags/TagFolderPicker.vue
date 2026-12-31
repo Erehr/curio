@@ -124,7 +124,7 @@ const sideRows = computed(() => [
   { id: 'selected', name: t('tags.picker.selected') },
   { id: null, name: t('tags.picker.allTags') },
   ...tagGroups.value.filter((g) => !P.value?.only || groupCount(g.id)).map((g) => ({ id: g.id, name: g.name, color: tree.value.color(g.id), depth: tree.value.depth(g.id), groupIcon: g.icon || 'bookmark' })),
-  { id: 'none', name: t('tags.picker.uncategorized'), icon: 'question-mark' },
+  ...(!P.value?.only || groupCount('none') ? [{ id: 'none', name: t('tags.picker.uncategorized'), icon: 'question-mark' }] : []),
 ])
 const sideCount = (g) => (g.id === 'selected' ? checked.size + excluded.size : groupCount(g.id))
 const tagsInGroup = computed(() => {
@@ -173,7 +173,7 @@ const tagSections = computed(() => {
     if (l.length) out.push({ id: 'g' + g.id, name: group.value === g.id ? null : tree.value.path(g.id), color: tree.value.color(g.id), rows: l.map((t) => row(t, 'g')) })
   }
   const rest = take(pool)
-  const extra = forFilter.value && P.value?.onUntagged && group.value == null ? [{ type: 'untagged', key: 'untagged', name: t('tags.picker.untagged'), id: null, count: lists.value.counts?.untagged, section: 'o' }] : []
+  const extra = forFilter.value && P.value?.onUntagged && group.value == null && (!P.value.only || P.value.only.get(null) || P.value.untagged != null) ? [{ type: 'untagged', key: 'untagged', name: t('tags.picker.untagged'), id: null, count: lists.value.counts?.untagged, section: 'o' }] : []
   if (rest.length || extra.length) out.push({ id: 'others', name: out.length && group.value !== 'none' ? (tagGroups.value.length ? t('tags.picker.uncategorized') : t('tags.picker.others')) : null, rows: [...extra, ...rest.map((t) => row(t, 'o'))] })
   return out
 })
