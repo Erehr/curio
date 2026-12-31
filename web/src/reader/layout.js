@@ -129,12 +129,16 @@ export function scrollForPage(col, spreadAt, anchor) {
   return scrollFor(col, { row: spreadAt[anchor.page] ?? 0, into: anchor.into, gap: anchor.gap })
 }
 
-/** The long edge to ask Curio for, in steps so pages shown at nearly the same size share one picture; 0 for the picture as it is. With the size unknown, the step: Curio sends a smaller or animated picture as it is anyway. */
-export function sizeToAsk(shownLong, naturalLong, animated) {
+// Below this many times the step, skipping Rust decode+resize+re-encode is faster and sharper than downscaling
+const AS_IS = 1.5
+// The pages a comic opens on come as they are for longer: nothing else is on its way yet, and making a smaller copy takes about as long as all the rest. Larger ones are read at half size, which makes up for it.
+const AS_IS_FIRST = 2
+
+/** The long edge to ask Curio for, in steps so pages shown at nearly the same size share one picture; 0 for the picture as it is. With the size unknown, the step: Curio sends a smaller or animated picture as it is anyway. `first`: a page is waited for as a comic opens. */
+export function sizeToAsk(shownLong, naturalLong, animated, first = false) {
   if (animated) return 0
   const step = Math.max(256, Math.ceil(shownLong / 256) * 256)
-  // Below 1.5x of the target step, skipping Rust decode+resize+re-encode is faster and sharper than downscaling
-  return naturalLong && naturalLong <= Math.round(step * 1.5) ? 0 : step
+  return naturalLong && naturalLong <= Math.round(step * (first ? AS_IS_FIRST : AS_IS)) ? 0 : step
 }
 
 const median = (aspects) => [...aspects].sort((a, b) => a - b)[aspects.length >> 1]

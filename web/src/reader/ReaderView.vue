@@ -21,6 +21,8 @@ import { clearViewerNav, closeViewerNav, loadViewerNav, openViewerBookmarks, ope
 import { clearViewerZoom, setViewerZoom } from '../viewer/viewerControls.js'
 
 const PLUGIN = 'builtin.format.book'
+// said only when opening takes long enough to wonder: most are open before the words could be read
+const OPENING_MS = 400
 const props = defineProps({ item: { type: Object, required: true } })
 
 const rootEl = ref()
@@ -280,7 +282,7 @@ async function openCurrent(itRow) {
   readState.stop()
   mainEl.value.hidden = false
   say('')
-  const openNote = setTimeout(() => seq === openSeq && !reading && say(t('reader.opening')), 80)
+  const openNote = setTimeout(() => seq === openSeq && !reading && say(t('reader.opening')), OPENING_MS)
   const isBook = BOOK_EXTS.includes((itRow.ext || '').toLowerCase())
   let next = comic
   let opened = null

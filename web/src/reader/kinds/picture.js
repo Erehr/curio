@@ -1,4 +1,5 @@
 // An archive's pictures as the surface's pages: their shapes from `archive.list` before any loads, each asked from Curio at the size it shows at.
+import { S } from '../../app/state.js'
 import { DEFAULT_ASPECT, sizeToAsk } from '../layout.js'
 
 export class PictureSource {
@@ -9,11 +10,13 @@ export class PictureSource {
     this.pages = entries.map((e) => ({ name: e.name, w: e.width || 0, h: e.height || 0, animated: !!e.animated, aspect: e.width && e.height ? e.width / e.height : DEFAULT_ASPECT, known: !!(e.width && e.height) }))
     this.marks = new Set()
     this.urls = new Map()
+    this.firstAlone = true
   }
 
-  want(p, long) {
+  want(p, long, first) {
     const pg = this.pages[p]
-    return sizeToAsk(long, Math.max(pg.w, pg.h), pg.animated) || Infinity
+    // from another computer the smaller copy is less to send, which counts for more
+    return sizeToAsk(long, Math.max(pg.w, pg.h), pg.animated, first && S.can.manage) || Infinity
   }
 
   load(p, want) {

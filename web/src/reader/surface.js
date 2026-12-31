@@ -2,7 +2,7 @@
 // It knows no format. A source says what the pages are and fills them:
 //   pages          [{ aspect, known, w, h, side }]: each page's shape, its size in its own pixels where known, whether the shape is the real one yet, and the side of a spread it asks for ('left', 'right', 'center') where it does
 //   marks          a Set of the bookmarked pages
-//   want(p, long)  what to ask for a page shown `long` device pixels along its longer edge: a number, more for sharper, Infinity for the page as it is
+//   want(p, long, first)  what to ask for a page shown `long` device pixels along its longer edge: a number, more for sharper, Infinity for the page as it is; `first` for the pages it opens on
 //   load(p, want)  { done, cancel() }; `done` answers { el, bytes, aspect, w, h } (the last three where the load found the page's real shape)
 //   free(p, el)    lets a filled page's element go
 // and, where it has them:
@@ -10,6 +10,7 @@
 //   fit(p, el, w, h)     a filled page's box is this size now, in CSS pixels
 //   settle(p, el)        the page is at rest in view: what is costly and only matters there (text to select, links)
 //   unsettle(p, el)      the page left the view
+//   firstAlone           the pages it opens on load before any other starts
 //   ahead, behind        spreads filled ahead of the one read and kept behind it
 //   pairsWide            wide pages pair into spreads too (a book laid out so), where a comic's wide page is a spread already
 //   near                 paged, spreads either side of the one shown that stay in the page unseen, for pages that only load there (frames)
@@ -108,6 +109,7 @@ export class Surface {
     this.slots = new Map()
     this.running = new Map()
     this.jobs = []
+    this.front = []
     this.bytes = 0
     this.inView = null
     this.lead = 0
@@ -126,6 +128,7 @@ export class Surface {
   open(source, opts, page = 0) {
     this.reset()
     this.source = source
+    this.opening = !!source.firstAlone
     Object.assign(this.opts, opts)
     this.build()
     this.goTo(page)
@@ -398,7 +401,7 @@ export class Surface {
       if (s < 0 || s >= this.groups.length) return
       const h = this.col.heights[s]
       const lead = rank === 0 ? this.lead || 1 : 1
-      for (const p of this.groups[s]) want.push({ p, rank, want: this.source.want(p, Math.max(h, h * this.pages[p].aspect) * dpr * lead) })
+      for (const p of this.groups[s]) want.push({ p, rank, want: this.source.want(p, Math.max(h, h * this.pages[p].aspect) * dpr * lead, this.opening && rank === 0) })
     }
     let first = this.current
     let last = this.current
@@ -409,6 +412,7 @@ export class Surface {
     for (let s = first; s <= last; s++) add(s, 0)
     for (let k = 1; k <= (this.source.ahead ?? AHEAD); k++) add(last + k, k)
     for (let k = 1; k <= (this.source.behind ?? BEHIND); k++) add(first - k, k + 0.5)
+    this.front = want.filter((j) => j.rank === 0)
     this.jobs = want.filter((j) => !this.has(j.p, j.want)).sort((a, b) => a.rank - b.rank)
     const wanted = new Set(this.jobs.map((j) => j.p))
     for (const [p, r] of this.running) {
@@ -448,8 +452,9 @@ export class Surface {
   }
 
   pump() {
+    this.opening &&= this.front.some((j) => !this.has(j.p, j.want))
     for (const j of this.jobs) {
-      if (this.running.size >= AT_ONCE) break
+      if (this.running.size >= AT_ONCE || (this.opening && j.rank)) break
       const r = this.running.get(j.p)
       if (r && r.want === j.want) continue
       if (r) r.job.cancel()
