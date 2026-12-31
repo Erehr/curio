@@ -35,7 +35,7 @@ Import files or directories from the local computer. Files outside existing loca
 | `requestId` | `string` | Idempotency token (max 128 chars, 10-minute window). |
 | `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
-**Returns** `{ success: true; queued: true; skippedFields?: string[] } | { success: true; ids: string[]; errors?: string[]; skippedFields?: string[] }` (with optional `repeat: true`). `queued` means the import is still running. When a path fails partway through, `ids` lists what came in before it and `errors` says why the rest didn't. Adding a directory that is already a location to a folder places all of its items and answers all their ids; `tags`, `fields` and the other details go to the new ones only. `skippedFields` names the `fields` left out because they aren't indexed.
+**Returns** `{ success: true; queued: true; skippedFields?: string[] } | { success: true; ids: string[]; errors?: string[]; skippedFields?: string[] }` (with optional `repeat: true`). `queued` means the import is still running. A file that can't be read is left out and the rest still come in: `ids` lists what did, and `errors` the first 100 files that didn't with the reason for each. The import stops early only when the library itself can't take more, such as on a full drive. Adding a directory that is already a location to a folder places all of its items and answers all their ids; `tags`, `fields` and the other details go to the new ones only. `skippedFields` names the `fields` left out because they aren't indexed.
 
 **Example request**
 

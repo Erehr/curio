@@ -523,6 +523,8 @@ pub struct Brought {
     pub unread: Option<(usize, String)>,
     /// a location added in this import was removed while still scanning
     pub removed: bool,
+    /// what couldn't be added, or not wholly, and why
+    pub failed: Vec<(PathBuf, String)>,
 }
 
 /// A location an import makes of a folder: told as soon as it exists, and again once its scan ends.
@@ -689,6 +691,18 @@ fn prune_empty_dirs(dir: &Path) {
     }
 }
 
+/// An error of `import_one` without the file, for where it is named beside it.
+pub fn why(f: &Path, e: String) -> String {
+    e.strip_prefix(&format!("copy {}: ", f.display())).map(String::from).unwrap_or(e)
+}
+
+/// Whether an import goes on after a file that failed: the fault is that file's own while the library's folder answers, has room for it and its database takes changes.
+fn goes_on(db: &mut Db, paths: &LibraryPaths, f: &Path) -> bool {
+    const SPARE: u64 = 1 << 20;
+    let size = std::fs::metadata(f).map_or(0, |m| m.len());
+    std::fs::create_dir_all(&paths.managed).is_ok() && filesystem::free_space(&paths.root).is_none_or(|free| free > size.saturating_add(SPARE)) && db.tx(|_| Ok(())).is_ok()
+}
+
 /// Bring files in one at a time, so they show up (and land in `folder`) while the rest still copy or move. Copies and moves go straight into their folder's directory; a name already taken there follows `clash`.
 #[allow(clippy::too_many_arguments)]
 pub fn bring_in_stepped(
@@ -764,6 +778,7 @@ pub fn bring_in_stepped(
     let mut known_ids: Vec<AssetId> = Vec::new();
     let mut skipped = 0usize;
     let mut removed = false;
+    let mut failed: Vec<(PathBuf, String)> = Vec::new();
     let mut done = 0;
     for f in &work {
         rest::step(|| cancel.load(Ordering::Relaxed));
@@ -785,76 +800,87 @@ pub fn bring_in_stepped(
         let mut already_in_target = false;
         let mut thumb_applied = false;
         let mut others: Vec<AssetId> = Vec::new();
-        let new_ids = if f.is_dir() {
-            let root_path = filesystem::canonical(f);
-            let rid = db.add_root(&root_path.to_string_lossy(), RootKind::Linked, false)?;
-            step(ImportStep { done, total, name: "", new: &[], location: Some(Located::Started(rid)), phase: None });
-            let root = db.root(rid).ok_or("no such location")?;
-            let base = done;
-            let walked = std::cell::Cell::new(0);
-            let told = std::cell::RefCell::new(Vec::new());
-            let during = |n: usize, what: &str| {
-                walked.set(n);
-                let cur = base + n;
-                step(ImportStep { done: cur, total: total.max(cur), name: what, new: &[], location: None, phase: None })
-            };
-            let found = |ids: &[AssetId]| {
-                told.borrow_mut().extend_from_slice(ids);
-                let cur = base + walked.get();
-                step(ImportStep { done: cur, total: total.max(cur), name: "", new: ids, location: None, phase: None })
-            };
-            let stop = || cancel.load(Ordering::Relaxed) || root_cancelled(rid);
-            let (stats, ev) = crate::core::scan::scan_root_with(db, &root, scan, &during, &found, &stop)?;
-            seen = stats.seen;
-            streamed = told.into_inner().into_iter().collect();
-            if root_cancelled(rid) || !db.root_exists(rid) {
-                removed = true;
-                step(ImportStep { done: base + seen, total: total.max(base + seen), name: "", new: &[], location: Some(Located::Scanned(rid, Default::default())), phase: None });
-                vec![]
-            } else {
-                step(ImportStep { done: base + seen, total: total.max(base + seen), name: "", new: &[], location: Some(Located::Scanned(rid, stats)), phase: None });
-                let (list, rest): (Vec<_>, Vec<_>) = ev.iter().partition(|e| matches!(e, crate::core::scan::AssetEvent::Discovered(_)));
-                let list: Vec<AssetId> = list.into_iter().map(|e| e.id()).collect();
-                others = rest.into_iter().map(|e| e.id()).collect();
-                // all of a folder that was already known belongs in the chosen folder, not only what the scan found changed
-                if folder.is_some() {
-                    let new: HashSet<AssetId> = list.iter().copied().collect();
-                    others = db.search(&crate::core::model::Scope::Root(rid), "", &Default::default(), false, &db.field_catalog())?.into_iter().map(|(i, _)| i).filter(|i| !new.contains(i)).collect();
+        let mut bring = || -> DbResult<Vec<AssetId>> {
+            Ok(if f.is_dir() {
+                let root_path = filesystem::canonical(f);
+                let rid = db.add_root(&root_path.to_string_lossy(), RootKind::Linked, false)?;
+                step(ImportStep { done, total, name: "", new: &[], location: Some(Located::Started(rid)), phase: None });
+                let root = db.root(rid).ok_or("no such location")?;
+                let base = done;
+                let walked = std::cell::Cell::new(0);
+                let told = std::cell::RefCell::new(Vec::new());
+                let during = |n: usize, what: &str| {
+                    walked.set(n);
+                    let cur = base + n;
+                    step(ImportStep { done: cur, total: total.max(cur), name: what, new: &[], location: None, phase: None })
+                };
+                let found = |ids: &[AssetId]| {
+                    told.borrow_mut().extend_from_slice(ids);
+                    let cur = base + walked.get();
+                    step(ImportStep { done: cur, total: total.max(cur), name: "", new: ids, location: None, phase: None })
+                };
+                let stop = || cancel.load(Ordering::Relaxed) || root_cancelled(rid);
+                let (stats, ev) = crate::core::scan::scan_root_with(db, &root, scan, &during, &found, &stop)?;
+                seen = stats.seen;
+                streamed = told.into_inner().into_iter().collect();
+                if root_cancelled(rid) || !db.root_exists(rid) {
+                    removed = true;
+                    step(ImportStep { done: base + seen, total: total.max(base + seen), name: "", new: &[], location: Some(Located::Scanned(rid, Default::default())), phase: None });
+                    vec![]
+                } else {
+                    step(ImportStep { done: base + seen, total: total.max(base + seen), name: "", new: &[], location: Some(Located::Scanned(rid, stats)), phase: None });
+                    let (list, rest): (Vec<_>, Vec<_>) = ev.iter().partition(|e| matches!(e, crate::core::scan::AssetEvent::Discovered(_)));
+                    let list: Vec<AssetId> = list.into_iter().map(|e| e.id()).collect();
+                    others = rest.into_iter().map(|e| e.id()).collect();
+                    // all of a folder that was already known belongs in the chosen folder, not only what the scan found changed
+                    if folder.is_some() {
+                        let new: HashSet<AssetId> = list.iter().copied().collect();
+                        others = db.search(&crate::core::model::Scope::Root(rid), "", &Default::default(), false, &db.field_catalog())?.into_iter().map(|(i, _)| i).filter(|i| !new.contains(i)).collect();
+                    }
+                    list
                 }
-                list
-            }
-        } else if as_copy {
-            let target = match chains.get(f) {
-                _ if brought.contains(f) => None,
-                Some(chain) => folder_chain(db, folder, chain.iter().map(String::as_str), Some(&mut made))?,
-                None => folder,
-            };
-            let clash = if brought.contains(f) { OnClash::Keep } else { clash };
-            let name = filesystem::name_of(f);
-            let same_existing = skip_identical && !db.had_added(&f.to_string_lossy()) && !brought.contains(f) && clash != OnClash::Skip && identical_there(db, paths, f, &name, target);
-            if same_existing {
-                skipped += 1;
-                vec![]
-            } else {
-                let incoming = if take { Incoming::Moved(f) } else { Incoming::File(f) };
-                let thumb = if brought.contains(f) { None } else { transfer.get(&crate::core::library::instance::transfer_key(&f.to_string_lossy())).and_then(load_transferred_thumb) };
-                let (id, outcome) = import_one_with_transferred(db, paths, incoming, &name, target, clash, style, None, thumb.as_ref())?;
-                thumb_applied = thumb.is_some();
-                replaced = outcome == Outcome::Replaced;
-                already_in_target = outcome == Outcome::New;
-                if outcome == Outcome::New {
-                    copied.insert(f.clone(), id);
-                }
-                if outcome == Outcome::Skipped {
+            } else if as_copy {
+                let target = match chains.get(f) {
+                    _ if brought.contains(f) => None,
+                    Some(chain) => folder_chain(db, folder, chain.iter().map(String::as_str), Some(&mut made))?,
+                    None => folder,
+                };
+                let clash = if brought.contains(f) { OnClash::Keep } else { clash };
+                let name = filesystem::name_of(f);
+                let same_existing = skip_identical && !db.had_added(&f.to_string_lossy()) && !brought.contains(f) && clash != OnClash::Skip && identical_there(db, paths, f, &name, target);
+                if same_existing {
                     skipped += 1;
                     vec![]
                 } else {
-                    vec![id]
+                    let incoming = if take { Incoming::Moved(f) } else { Incoming::File(f) };
+                    let thumb = if brought.contains(f) { None } else { transfer.get(&crate::core::library::instance::transfer_key(&f.to_string_lossy())).and_then(load_transferred_thumb) };
+                    let (id, outcome) = import_one_with_transferred(db, paths, incoming, &name, target, clash, style, None, thumb.as_ref())?;
+                    thumb_applied = thumb.is_some();
+                    replaced = outcome == Outcome::Replaced;
+                    already_in_target = outcome == Outcome::New;
+                    if outcome == Outcome::New {
+                        copied.insert(f.clone(), id);
+                    }
+                    if outcome == Outcome::Skipped {
+                        skipped += 1;
+                        vec![]
+                    } else {
+                        vec![id]
+                    }
                 }
+            } else {
+                std::fs::metadata(f).map_err(|e| e.to_string())?;
+                known = crate::core::scan::known_file(db, &db.roots()?, f).is_some();
+                crate::core::scan::add_loose_files(db, std::slice::from_ref(f), &scan.companions)?
+            })
+        };
+        let new_ids = match bring() {
+            Ok(new_ids) => new_ids,
+            Err(e) if goes_on(db, paths, f) => {
+                failed.push((f.clone(), why(f, e)));
+                vec![]
             }
-        } else {
-            known = crate::core::scan::known_file(db, &db.roots()?, f).is_some();
-            crate::core::scan::add_loose_files(db, std::slice::from_ref(f), &scan.companions)?
+            Err(e) => return Err(e),
         };
         // a replaced item keeps its own metadata
         let meta = match new_ids.as_slice() {
@@ -863,33 +889,42 @@ pub fn bring_in_stepped(
             _ => None,
         };
         let extra_thumb = if thumb_applied || known { None } else { meta.as_ref().and_then(load_transferred_thumb) };
-        let need_folder = if already_in_target || (new_ids.is_empty() && others.is_empty()) {
-            None
-        } else {
-            match chains.get(f) {
-                _ if brought.contains(f) => None,
-                Some(chain) => folder_chain(db, folder, chain.iter().map(String::as_str), Some(&mut made))?,
-                _ => folder,
+        let mut place = || -> DbResult<()> {
+            let need_folder = if already_in_target || (new_ids.is_empty() && others.is_empty()) {
+                None
+            } else {
+                match chains.get(f) {
+                    _ if brought.contains(f) => None,
+                    Some(chain) => folder_chain(db, folder, chain.iter().map(String::as_str), Some(&mut made))?,
+                    _ => folder,
+                }
+            };
+            if meta.is_some() || need_folder.is_some() {
+                db.tx(|db| {
+                    if let (Some(m), [id]) = (&meta, new_ids.as_slice()) {
+                        if known {
+                            fill_incoming(db, *id, m)?;
+                        } else {
+                            apply_incoming(db, *id, m)?;
+                        }
+                        if let Some(t) = &extra_thumb {
+                            apply_transferred_thumb(db, paths, *id, t)?;
+                        }
+                    }
+                    if let Some(fid) = need_folder {
+                        db.add_to_folder(&new_ids, fid)?;
+                        db.add_to_folder(&others, fid)?;
+                    }
+                    Ok(())
+                })?;
             }
+            Ok(())
         };
-        if meta.is_some() || need_folder.is_some() {
-            db.tx(|db| {
-                if let (Some(m), [id]) = (&meta, new_ids.as_slice()) {
-                    if known {
-                        fill_incoming(db, *id, m)?;
-                    } else {
-                        apply_incoming(db, *id, m)?;
-                    }
-                    if let Some(t) = &extra_thumb {
-                        apply_transferred_thumb(db, paths, *id, t)?;
-                    }
-                }
-                if let Some(fid) = need_folder {
-                    db.add_to_folder(&new_ids, fid)?;
-                    db.add_to_folder(&others, fid)?;
-                }
-                Ok(())
-            })?;
+        if let Err(e) = place() {
+            if !goes_on(db, paths, f) {
+                return Err(e);
+            }
+            failed.push((f.clone(), e));
         }
         done += seen;
         let name = f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
@@ -917,7 +952,7 @@ pub fn bring_in_stepped(
         }
     }
     let unread = unread.first().cloned().map(|name| (unread.len(), name));
-    Ok(Brought { ids, known: known_ids, skipped, incomplete, unread, removed })
+    Ok(Brought { ids, known: known_ids, skipped, incomplete, unread, removed, failed })
 }
 
 /// The library folder at `chain` below `parent`, made where missing; a folder of that name already there is used.

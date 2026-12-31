@@ -4297,6 +4297,8 @@
       "skipped": "已跳过 {count} 个已有文件",
       "incomplete": "{count} 个模型使用的文件未被复制，例如 {name}。请添加整个文件夹，或改为链接该文件夹。",
       "unread": "有 {count} 个文件夹无法读取，其中的文件未被添加，例如 {name}。",
+      "failedOne": "无法添加 {name}：{error}",
+      "failed": "有 {count} 个文件无法添加",
       "addedSkipped": "已添加 {count} 个项目（跳过 {skipped} 个）",
       "addedToSkipped": "已将 {count} 个项目添加到 {folder}（跳过 {skipped} 个）",
       "movedSkipped": "已移动 {count} 个项目（跳过 {skipped} 个）",

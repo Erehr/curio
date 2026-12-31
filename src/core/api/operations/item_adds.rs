@@ -177,7 +177,7 @@ fn add_paths_once(c: &Ctx, p: PathsParams, req: Option<crate::core::api::request
                 match one {
                     Ok(Some(id)) => made.items.push((id, name)),
                     Ok(None) => {}
-                    Err(e) => made.errors.push(format!("{}: {e}", f.display())),
+                    Err(e) => made.errors.push(format!("{}: {}", f.display(), crate::core::import::why(f, e))),
                 }
             }
             made.items.extend(moved_before(db));
@@ -201,19 +201,19 @@ fn add_paths_once(c: &Ctx, p: PathsParams, req: Option<crate::core::api::request
     let pending = Pending(req);
     let ended = Box::new(move |db: &Db, got: edits::Imported| {
         let ids = uids(db, &got.ids).unwrap_or_default();
-        let answer = match (got.error, got.unplaced) {
+        let answer = match (got.errors, got.unplaced) {
             // a repeat goes on with the rest
             _ if got.cut => Err(ApiError::new("library_closed", CLOSED)),
             _ if got.cancelled => Err(ApiError::new("failed", format!("The import was cancelled in Curio after {} of its items were added", ids.len()))),
-            (Some(e), _) if ids.is_empty() => Err(ApiError::new("failed", e)),
-            (error, Some(e)) => {
+            (errors, _) if ids.is_empty() && !errors.is_empty() => Err(ApiError::new("failed", errors.join("\n"))),
+            (errors, Some(e)) => {
                 if let Some(r) = &pending.0 {
-                    r.done_in(db, &json!({"success": false, "ids": ids, "errors": error.into_iter().chain([e.clone()]).collect::<Vec<_>>()}));
+                    r.done_in(db, &json!({"success": false, "ids": ids, "errors": errors.into_iter().chain([e.clone()]).collect::<Vec<_>>()}));
                 }
                 Err(unplaced(&e))
             }
-            (Some(e), None) => Ok(json!({"success": true, "ids": ids, "errors": [e]})),
-            (None, None) => Ok(json!({"success": true, "ids": ids})),
+            (errors, None) if errors.is_empty() => Ok(json!({"success": true, "ids": ids})),
+            (errors, None) => Ok(json!({"success": true, "ids": ids, "errors": errors})),
         };
         match (&pending.0, &answer) {
             (Some(r), Ok(v)) => r.done_in(db, v),

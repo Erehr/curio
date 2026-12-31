@@ -270,8 +270,8 @@ pub type AfterImport = Box<dyn FnOnce(&Db, &[AssetId], &[AssetId]) -> DbResult<(
 /// How an import ended, once nothing of it can change any more.
 pub struct Imported {
     pub ids: Vec<AssetId>,
-    /// what stopped it; `ids` came in before that
-    pub error: Option<String>,
+    /// files that couldn't be added, then what stopped it if something did; `ids` came in all the same
+    pub errors: Vec<String>,
     /// `AfterImport` failed and was undone
     pub unplaced: Option<String>,
     /// The library closed before all of it was in.
@@ -283,15 +283,18 @@ pub struct Imported {
 /// Runs as an import begins.
 pub type BeforeImport = Box<dyn FnOnce(&Db) -> DbResult<()> + Send>;
 
+/// How many of the files an import couldn't add are named in its answer; the log has them all.
+const ERRORS_TOLD: usize = 100;
+
 /// Told once how an import ended, whichever way it did.
 pub type ImportEnded = Box<dyn FnOnce(&Db, Imported) + Send>;
 
 /// Files and folders dropped or sent to the library, imported on the scanner thread with progress; `before` runs first, `after` then runs on the new items, `ended` hears the outcome, and `how` says where they came from (see `Changed::how`). With `take`, files and folders are moved into the library instead of copied.
 #[allow(clippy::too_many_arguments)]
 pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, skip_identical: bool, folder: Option<i64>, clash: OnClash, before: Option<BeforeImport>, after: Option<AfterImport>, ended: Option<ImportEnded>, how: &'static str) -> DbResult<()> {
-    // the first file is checked: very long folder names arrive as odd paths
+    // very long folder names arrive as odd paths; where only some are gone, the import adds the rest and names those
     if let Some(first) = paths.first() {
-        if !first.exists() {
+        if !paths.iter().any(|p| p.exists()) {
             return Err(format!("Couldn't add {}: the path is too long or the file is gone", first.display()));
         }
     }
@@ -372,7 +375,7 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, ski
                 ctx.send(LibEvent::Error(e.to_string().into()));
             };
             // what came in before an error is placed and shown like the rest
-            let (crate::core::import::Brought { ids: rest_ids, known, skipped, incomplete, unread, removed }, error) = match got {
+            let (crate::core::import::Brought { ids: rest_ids, known, skipped, incomplete, unread, removed, failed }, stopped) = match got {
                 Ok(b) => (b, None),
                 Err(e) => {
                     let ids = db.items_of(&brought.take())?;
@@ -384,6 +387,14 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, ski
                 }
             };
             let rest = rest_ids.len() + known.len();
+            for (f, e) in &failed {
+                logging::error(&format!("couldn't add {}: {e}", f.display()));
+            }
+            let mut errors: Vec<String> = failed.iter().take(ERRORS_TOLD).map(|(f, e)| format!("{}: {e}", f.display())).collect();
+            if failed.len() > ERRORS_TOLD {
+                errors.push(format!("{} more couldn't be added", failed.len() - ERRORS_TOLD));
+            }
+            errors.extend(stopped);
             let mut ids = eagle_ids;
             ids.extend(rest_ids);
             let unplaced = after.and_then(|f| db.tx(|db| f(db, &ids, &known)).err());
@@ -391,13 +402,14 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, ski
                 fail(e);
             }
             if let Some(f) = ended.take() {
-                f(db, Imported { ids: ids.iter().chain(&known).copied().collect(), error, unplaced, cut: closing.load(Ordering::Relaxed), cancelled: ctx.cancel.load(Ordering::Relaxed) });
+                f(db, Imported { ids: ids.iter().chain(&known).copied().collect(), errors, unplaced, cut: closing.load(Ordering::Relaxed), cancelled: ctx.cancel.load(Ordering::Relaxed) });
             }
             let smart_tagged = db.tx(|db| db.apply_smart_auto_tags(&ids))?;
             ctx.thumbs_wanted.store(true, Ordering::Relaxed);
             logging::info(&format!("added {} item(s), folder {folder:?}", ids.len()));
             let target = folder.and_then(|f| db.folders().ok()?.into_iter().find(|x| x.id == f).map(|x| x.name));
-            if (!paths.is_empty() || eagle.is_empty()) && !(removed && rest == 0 && skipped == 0) {
+            let nothing = rest == 0 && skipped == 0;
+            if (!paths.is_empty() || eagle.is_empty()) && !(nothing && (removed || !failed.is_empty())) {
                 let s = if rest == 1 { "" } else { "s" };
                 let ss = if skipped == 1 { "" } else { "s" };
                 ctx.send(LibEvent::Done(match (take, rest, skipped, target) {
@@ -411,6 +423,17 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, ski
                     (false, _, _, Some(name)) => Said::new("results.add.addedTo", json!({"count": rest, "folder": name}), format!("Added {rest} item{s} to {name}")),
                     (false, _, _, None) => Said::new("results.add.added", json!({"count": rest}), format!("Added {rest} item{s}")),
                 }));
+            }
+            let said = match failed.as_slice() {
+                [] => None,
+                [(f, e)] => {
+                    let name = crate::core::system::filesystem::name_of(f);
+                    Some(Said::new("results.add.failedOne", json!({"name": name, "error": e}), format!("{name} couldn't be added: {e}")))
+                }
+                many => Some(Said::new("results.add.failed", json!({"count": many.len()}), format!("{} files couldn't be added", many.len()))),
+            };
+            if let Some(said) = said {
+                ctx.send(if nothing && eagle.is_empty() { LibEvent::Error(said) } else { LibEvent::Warning(said) });
             }
             if let Some((n, name)) = incomplete {
                 let text = if n == 1 { format!("1 model uses files that weren't copied, such as {name}. Add its whole folder, or link the folder instead.") } else { format!("{n} models use files that weren't copied, such as {name}. Add their whole folders, or link the folders instead.") };
@@ -432,7 +455,7 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, ski
         };
         let res = run(db);
         if let (Err(e), Some(f)) = (&res, ended) {
-            f(db, Imported { ids: vec![], error: Some(e.clone()), unplaced: None, cut: closing.load(Ordering::Relaxed), cancelled: false });
+            f(db, Imported { ids: vec![], errors: vec![e.clone()], unplaced: None, cut: closing.load(Ordering::Relaxed), cancelled: false });
         }
         res
     });
