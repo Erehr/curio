@@ -28,7 +28,7 @@ function viewQuery() {
 const low = (v) => String(v).toLowerCase()
 const uidOf = (v) => folderByRef(v)?.uid ?? v
 /** A folder and those it is in, which a filter by one of them finds it through as well. */
-function lineage(ref) {
+export function lineage(ref) {
   const out = []
   for (let f = folderByRef(ref), i = 0; f && i < 64; f = folderByRef(f.parent_id), i++) out.push(f.uid)
   return out

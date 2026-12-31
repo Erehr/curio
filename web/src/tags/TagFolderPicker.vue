@@ -24,6 +24,7 @@ import VirtualScroller from 'openvue/virtualscroller'
 //   with `ids` a click adds to or removes from those items at once;
 //   with `value`/`onToggle` it picks values for a filter (nothing is created): tag names, and folder names or, with `byId`/`byUid`, numeric ids or stable UUIDs.
 //   `fixed(value)` tells a value that stays as it is, and `untaggedFixed` the same of Untagged;
+//   `only` lists no others than these values, a Map with how many items have each, those without tags under null;
 //   `lists` are another library's folders, tags and tag groups to pick among instead of the open one's.
 //   `onClose` runs once it closes or another takes its place.
 // Keep the last picker snapshot alive during its leave animation so its layout and rows do not collapse while fading out.
@@ -31,7 +32,13 @@ const shown = shallowRef(null)
 const P = computed(() => S.picker || shown.value)
 const isTags = computed(() => P.value?.kind === 'tags')
 const forFilter = computed(() => !!P.value?.onToggle)
-const lists = computed(() => P.value?.lists || S.sidebar)
+const lists = computed(() => {
+  const all = P.value?.lists || S.sidebar
+  const only = P.value?.only
+  if (!only) return all
+  if (!isTags.value) return { ...all, folders: all.folders.filter((f) => only.has(f.uid)) }
+  return { ...all, tags: all.tags.filter((x) => only.has(x.name)).map((x) => ({ ...x, count: only.get(x.name) })), counts: { ...all.counts, untagged: only.get(null) } }
+})
 const q = ref('')
 const input = ref()
 const root = ref()
@@ -116,7 +123,7 @@ const within = computed(() => (typeof group.value === 'number' ? tree.value.with
 const sideRows = computed(() => [
   { id: 'selected', name: t('tags.picker.selected') },
   { id: null, name: t('tags.picker.allTags') },
-  ...tagGroups.value.map((g) => ({ id: g.id, name: g.name, color: tree.value.color(g.id), depth: tree.value.depth(g.id), groupIcon: g.icon || 'bookmark' })),
+  ...tagGroups.value.filter((g) => !P.value?.only || groupCount(g.id)).map((g) => ({ id: g.id, name: g.name, color: tree.value.color(g.id), depth: tree.value.depth(g.id), groupIcon: g.icon || 'bookmark' })),
   { id: 'none', name: t('tags.picker.uncategorized'), icon: 'question-mark' },
 ])
 const sideCount = (g) => (g.id === 'selected' ? checked.size + excluded.size : groupCount(g.id))
@@ -609,6 +616,7 @@ function toggleStar(e, r) {
         </VirtualScroller>
         <div v-else class="p-list">
           <div v-if="isTags && canCreate && !q" class="p-empty">{{ $t('tags.picker.noTags') }}</div>
+          <div v-else-if="P.only && tab !== 'selected'" class="p-empty">{{ $t('shared.nothingHere') }}</div>
           <div v-else-if="!isTags && (tab !== 'all' || (canCreate && !q))" class="p-empty">{{ tab === 'recent' ? $t('tags.picker.noRecentFolders') : tab === 'selected' ? $t('tags.picker.nothingSelected') : $t('tags.picker.noFolders') }}</div>
         </div>
       </div>

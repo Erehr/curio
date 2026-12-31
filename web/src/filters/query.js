@@ -87,13 +87,19 @@ export function filterQuery(except = null) {
   }
   // Untagged: chosen finds items without tags, left out those with some
   if (f.untagged === true) tagConds.push('tag_count = 0')
-  if (tagConds.length) p.push(anyOf(tagConds))
-  if (f.untagged === false) p.push('tag_count > 0')
-  if (f.tagsNot.length) p.push(`tags HAS NONE (${quoted(f.tagsNot)})`)
-  if (f.folders.length) p.push(`folder IN (${quoted(f.folders)})`)
-  if (f.foldersNot.length) p.push(`folder NOT IN (${quoted(f.foldersNot)})`)
-  if (f.folderColors.length) p.push(`folder_color IN (${quoted(f.folderColors)})`)
-  if (f.folderColorsNot.length) p.push(`folder_color NOT IN (${quoted(f.folderColorsNot)})`)
+  if (except !== 'tags') {
+    if (tagConds.length) p.push(anyOf(tagConds))
+    if (f.untagged === false) p.push('tag_count > 0')
+    if (f.tagsNot.length) p.push(`tags HAS NONE (${quoted(f.tagsNot)})`)
+  }
+  if (except !== 'folder') {
+    if (f.folders.length) p.push(`folder IN (${quoted(f.folders)})`)
+    if (f.foldersNot.length) p.push(`folder NOT IN (${quoted(f.foldersNot)})`)
+  }
+  if (except !== 'folderColor') {
+    if (f.folderColors.length) p.push(`folder_color IN (${quoted(f.folderColors)})`)
+    if (f.folderColorsNot.length) p.push(`folder_color NOT IN (${quoted(f.folderColorsNot)})`)
+  }
   dated(p, f, 'modified')
   dated(p, f, 'created')
   if (f.noteHas != null) p.push(`annotation ${f.noteHas ? 'IS NOT EMPTY' : 'IS EMPTY'}`)

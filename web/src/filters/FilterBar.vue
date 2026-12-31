@@ -16,7 +16,7 @@ import { S, emptyFilters, DEFAULT_UI } from '../app/state.js'
 import { saveUi } from '../app/preferences.js'
 import { requestSearch, viewRequest } from '../library/results.js'
 import { filterQuery, fullQuery, fieldPickActive, filterKindOf, formatFieldText, indexedFields, ownerName, ownerIcon, fieldIcon, groupFields } from './query.js'
-import { narrowing, settled, settledFlag, settledValues } from './settled.js'
+import { lineage, narrowing, settled, settledFlag, settledValues } from './settled.js'
 import { openPicker, folderByRef, folderLabel, folderPath } from '../tags/tags.js'
 import { resetFilters } from '../library/navigation.js'
 import { keepEntry, removeEntry } from '../library/libraryLists.js'
@@ -191,7 +191,7 @@ const folderColorName = (c) => {
   return id ? colorName(id) : c
 }
 const folderColorOpts = computed(() => {
-  const used = new Set([...S.sidebar.folders.map((x) => x.color).filter(Boolean), ...f.folderColors, ...f.folderColorsNot])
+  const used = new Set([...S.sidebar.folders.map((x) => x.color).filter((c) => c && facets.folderColors[c.toLowerCase()] > 0), ...f.folderColors, ...f.folderColorsNot])
   const known = LOOK_COLORS.map(([, c]) => c).filter((c) => c && used.has(c))
   return [...known, ...[...used].filter((c) => !known.includes(c))].map((c) => ({ value: c, label: folderColorName(c), count: facets.folderColors[c.toLowerCase()] || 0, fixed: settled('folder_color', c) }))
 })
@@ -337,8 +337,23 @@ const dateRange = computed({
 const openId = ref(null)
 // the menu is on its way from one chip to another
 let moving = false
-function open(e, id) {
+let holdsSeq = 0
+/** What the tags or folders popup lists: those the view's items have, by name or uid with how many have each, and without tags under null. A folder comes with those it is in. */
+async function heldInView(id) {
+  const res = await call('field_facets', { req: facetReq(id), key: id === 'tags' ? 'tag' : 'folder' }).catch(() => null)
+  // a computer with an earlier version knows of neither, so all are listed
+  if (res?.total == null) return null
+  const out = new Map([[null, res.total - res.set]])
+  const names = new Map(id === 'tags' ? S.sidebar.tags.map((x) => [x.id, x.name]) : [])
+  for (const [x, n] of res.values) {
+    if (names.has(x)) out.set(names.get(x), n)
+    else if (id === 'folder') for (const uid of lineage(x)) out.set(uid, n)
+  }
+  return out
+}
+async function open(e, id) {
   const target = e.currentTarget
+  const seq = ++holdsSeq
   // tags and folders use the same popups as adding them to items
   if (id === 'tags' || id === 'folder') {
     pop.value.hide()
@@ -355,10 +370,16 @@ function open(e, id) {
       if (ai >= 0) a.splice(ai, 1)
       else a.push(v)
     }
+    const [value, excluded] = [[...settledValues(prop), ...norm(list)], norm(not)]
+    const only = S.picker?.anchor === target ? null : await heldInView(id)
+    if (seq !== holdsSeq) return
+    // a ticked one always stays
+    if (only) for (const v of [...value, ...excluded]) if (!only.has(v)) only.set(v, 0)
     openPicker(isFolder ? 'folders' : 'tags', { currentTarget: target }, {
+      only,
       ...(isFolder ? { byUid: true } : {}),
-      value: [...settledValues(prop), ...norm(list)],
-      excluded: norm(not),
+      value,
+      excluded,
       fixed: (v) => settled(prop, v) != null,
       onToggle: (v) => toggleRef(list, not, v),
       onExclude: (v) => toggleRef(not, list, v),
@@ -581,7 +602,7 @@ watch(() => filterQuery(), () => requestSearch(150))
           <AppCheckboxTristate v-model="f.gray" :fixed="settled('color', 'grayscale')" :label="$t('filters.bar.grayscale')" />
         </template>
         <template v-else-if="current === 'folderColor'">
-          <AppListboxTristate :options="folderColorOpts" :chosen="f.folderColors" :out="f.folderColorsNot" :empty="$t('filters.bar.noFolderColor')" @choose="(v) => pick(f.folderColors, f.folderColorsNot, v)" @leave-out="(v) => pick(f.folderColorsNot, f.folderColors, v)">
+          <AppListboxTristate :options="folderColorOpts" :chosen="f.folderColors" :out="f.folderColorsNot" :empty="S.sidebar.folders.some((x) => x.color) ? '' : $t('filters.bar.noFolderColor')" @choose="(v) => pick(f.folderColors, f.folderColorsNot, v)" @leave-out="(v) => pick(f.folderColorsNot, f.folderColors, v)">
             <template #label="{ option }"><span class="fc-row"><span class="swatch-dot" :style="{ background: option.value }" />{{ option.label }}</span></template>
           </AppListboxTristate>
         </template>

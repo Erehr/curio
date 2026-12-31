@@ -14,6 +14,7 @@ Click the **Color** chip to filter by dominant palette color:
 
 - **Tags**: Search tags by name, browse groups, starred or recent tags and choose **Any of these tags**, **All of these tags** or **Exactly these tags**. Right-click a tag to exclude it, or select **Untagged** to match assets without tags.
 - **Folder** and **Folder color**: Include or exclude library folders, or filter by **Folder color** to match assets inside folders with a given color swatch.
+- **What is listed**: Only the tags, folders and folder colors that assets in the current view have. Another folder shows inside a folder's view when some assets are in both, and a subfolder when its assets are shown.
 - **Inside a folder's or tag's own view**: That folder and its parents, or that tag, stay checked and can't be changed, as everything in the view already has them. The same goes for **Untagged**, **Uncategorized**, **Favorites** and for what a plugin's view is limited to. Choose **Exactly these tags** in a tag's view to leave out assets that have other tags too.
 
 ## Shape & types

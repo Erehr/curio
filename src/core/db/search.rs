@@ -933,9 +933,17 @@ impl Db {
     }
 
     /// One field's values among the given items with how many items have each, most common first, for its filter menu. Values longer than a short line (prompts) are left to "contains".
+    /// `tag` and `folder`, which no field can be called, answer their ids.
     pub fn field_facets(&self, ids: &[AssetId], key: &str) -> DbResult<serde_json::Value> {
         const MAX_VALUES: i64 = 300;
         const MAX_LEN: i64 = 120;
+        if let Some((table, id)) = match key { "tag" => Some(("asset_tags", "tag_id")), "folder" => Some(("asset_folders", "folder_id")), _ => None } {
+            self.load_temp_sel(ids)?;
+            let set: i64 = self.conn.query_row(&format!("SELECT count(DISTINCT x.asset_id) FROM {table} x JOIN temp.sel s ON s.id = x.asset_id"), [], |r| r.get(0)).map_err(e)?;
+            let mut st = self.conn.prepare(&format!("SELECT x.{id}, count(*) FROM {table} x JOIN temp.sel s ON s.id = x.asset_id GROUP BY x.{id}")).map_err(e)?;
+            let values = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))).map_err(e)?.collect::<Result<Vec<_>, _>>().map_err(e)?;
+            return Ok(serde_json::json!({ "values": values, "set": set, "total": ids.len() }));
+        }
         let Some((field_id, numeric)) = self.conn.query_row("SELECT id, type IN ('integer', 'float', 'boolean') FROM fields WHERE key = ?", [key], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, bool>(1)?))).optional().map_err(e)? else {
             return Ok(serde_json::json!({ "values": [], "set": 0 }));
         };
