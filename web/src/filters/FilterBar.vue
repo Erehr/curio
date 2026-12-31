@@ -16,6 +16,7 @@ import { S, emptyFilters, DEFAULT_UI } from '../app/state.js'
 import { saveUi } from '../app/preferences.js'
 import { requestSearch, viewRequest } from '../library/results.js'
 import { filterQuery, fullQuery, fieldPickActive, filterKindOf, formatFieldText, indexedFields, ownerName, ownerIcon, fieldIcon, groupFields } from './query.js'
+import { narrowing, settled, settledFlag, settledValues } from './settled.js'
 import { openPicker, folderByRef, folderLabel, folderPath } from '../tags/tags.js'
 import { resetFilters } from '../library/navigation.js'
 import { keepEntry, removeEntry } from '../library/libraryLists.js'
@@ -169,15 +170,15 @@ const extRows = computed(() => {
   return out
 })
 // the lists as AppListboxTristate takes them
-const shapeOpts = computed(() => [...shapeRows.value.map((v) => ({ value: v, label: shapeName(v), count: facets.shape[v] || 0 })), { value: 'custom', label: t('filters.bar.customShape'), only: true }])
-const ratingOpts = computed(() => [...ratingRows.value, 0].map((r) => ({ value: r, label: r ? t('filters.bar.stars', { n: r }) : t('filters.value.none'), count: facets.rating[r] || 0 })))
+const shapeOpts = computed(() => [...shapeRows.value.map((v) => ({ value: v, label: shapeName(v), count: facets.shape[v] || 0, fixed: settled('shape', v) })), { value: 'custom', label: t('filters.bar.customShape'), only: true }])
+const ratingOpts = computed(() => [...ratingRows.value, 0].map((r) => ({ value: r, label: r ? t('filters.bar.stars', { n: r }) : t('filters.value.none'), count: facets.rating[r] || 0, fixed: settled('rating', r) })))
 const kindOpts = computed(() => {
-  const base = kindRows.value.map((k) => ({ value: k, label: t(`filters.kindNames.${k}`), count: facets.kinds[k] || 0 }))
+  const base = kindRows.value.map((k) => ({ value: k, label: t(`filters.kindNames.${k}`), count: facets.kinds[k] || 0, fixed: settled('kind', k) }))
   const otherIdx = base.findIndex((o) => o.value === 'other')
   return otherIdx >= 0 ? [...base.slice(0, otherIdx), ...pluginTypeRows.value, ...base.slice(otherIdx)] : [...base, ...pluginTypeRows.value]
 })
-const extOpts = computed(() => extRows.value.map((r) => ({ value: r.v, label: r.label, tag: r.tag, count: r.n })))
-const fieldOpts = computed(() => fieldRows.value.map((r) => ({ value: r.v, label: String(r.label), count: r.n })))
+const extOpts = computed(() => extRows.value.map((r) => ({ value: r.v, label: r.label, tag: r.tag, count: r.n, fixed: settled('ext', r.v) })))
+const fieldOpts = computed(() => fieldRows.value.map((r) => ({ value: r.v, label: String(r.label), count: r.n, fixed: settled(curField.value.key, r.v) })))
 const listQ = ref('')
 const showPaired = ref(false)
 const filteredFieldOpts = computed(() => {
@@ -192,7 +193,7 @@ const folderColorName = (c) => {
 const folderColorOpts = computed(() => {
   const used = new Set([...S.sidebar.folders.map((x) => x.color).filter(Boolean), ...f.folderColors, ...f.folderColorsNot])
   const known = LOOK_COLORS.map(([, c]) => c).filter((c) => c && used.has(c))
-  return [...known, ...[...used].filter((c) => !known.includes(c))].map((c) => ({ value: c, label: folderColorName(c), count: facets.folderColors[c.toLowerCase()] || 0 }))
+  return [...known, ...[...used].filter((c) => !known.includes(c))].map((c) => ({ value: c, label: folderColorName(c), count: facets.folderColors[c.toLowerCase()] || 0, fixed: settled('folder_color', c) }))
 })
 // left click picks, right click leaves out; doing it again clears it
 function pick(list, not, v) {
@@ -241,30 +242,33 @@ function clearOne(id) {
     delete f.fieldPick[fieldKey(id)]
     return requestSearch()
   }
+  // the view's own tag alone keeps this rule asking for something
+  if (id === 'tags' && settledValues('tag').length && f.tagRule === 'EQUAL') f.tagRule = 'OR'
   const blank = emptyFilters()
   for (const k of FILTER_KEYS[id] || []) f[k] = blank[k]
   requestSearch()
 }
 const active = (id) => {
-  if (fieldKey(id)) return fieldPickActive(f.fieldPick[fieldKey(id)])
-  if (setOf(id)) return setOf(id).set.some((x) => fieldPickActive(f.fieldPick[x.key]))
+  const n = narrowing.value
+  if (fieldKey(id)) return fieldPickActive(n.fieldPick[fieldKey(id)])
+  if (setOf(id)) return setOf(id).set.some((x) => fieldPickActive(n.fieldPick[x.key]))
   switch (id) {
-    case 'color': return !!f.color || f.gray != null
-    case 'tags': return f.tags.length + f.tagsNot.length > 0 || f.untagged != null
-    case 'folder': return f.folders.length + f.foldersNot.length > 0
-    case 'folderColor': return f.folderColors.length + f.folderColorsNot.length > 0
-    case 'shape': return f.shapes.length + f.shapesNot.length > 0
-    case 'rating': return f.ratings.length + f.ratingsNot.length > 0 || f.favorite != null || f.explicit != null
-    case 'types': return f.kinds.length + f.kindsNot.length > 0 || f.animated != null
-    case 'ext': return f.exts.length + f.extsNot.length > 0
-    case 'dimensions': return !!(f.minW || f.maxW || f.minH || f.maxH)
-    case 'duration': return !!(f.durMin || f.durMax)
-    case 'size': return !!(f.sizeMin || f.sizeMax)
-    case 'note': return !!f.note.trim() || f.noteHas != null
-    case 'url': return !!f.url.trim() || f.urlHas != null
+    case 'color': return !!n.color || n.gray != null
+    case 'tags': return n.tags.length + n.tagsNot.length > 0 || n.untagged != null
+    case 'folder': return n.folders.length + n.foldersNot.length > 0
+    case 'folderColor': return n.folderColors.length + n.folderColorsNot.length > 0
+    case 'shape': return n.shapes.length + n.shapesNot.length > 0
+    case 'rating': return n.ratings.length + n.ratingsNot.length > 0 || n.favorite != null || n.explicit != null
+    case 'types': return n.kinds.length + n.kindsNot.length > 0 || n.animated != null
+    case 'ext': return n.exts.length + n.extsNot.length > 0
+    case 'dimensions': return !!(n.minW || n.maxW || n.minH || n.maxH)
+    case 'duration': return !!(n.durMin || n.durMax)
+    case 'size': return !!(n.sizeMin || n.sizeMax)
+    case 'note': return !!n.note.trim() || n.noteHas != null
+    case 'url': return !!n.url.trim() || n.urlHas != null
     case 'added': case 'modified': case 'created': return !!(f[id + 'Within'] || f[id + 'From'] || f[id + 'To'])
-    case 'fields': return f.fieldConds.length > 0
-    case 'presets': return !!f.preset
+    case 'fields': return n.fieldConds.length > 0
+    case 'presets': return !!n.preset
   }
   return false
 }
@@ -277,27 +281,28 @@ function pickText(field, c) {
   return [named(c.values.map((v) => fmtValue(field, v)), (c.not || []).map((v) => fmtValue(field, v))), c.contains, range, has].filter(Boolean).join(', ')
 }
 function chipText(p) {
+  const n = narrowing.value
   // a field's name leads, since its icon alone doesn't say which field it is
-  if (p.field) return fieldPickActive(f.fieldPick[p.field.key]) ? `${p.label}: ` + pickText(p.field, f.fieldPick[p.field.key]) : ''
+  if (p.field) return fieldPickActive(n.fieldPick[p.field.key]) ? `${p.label}: ` + pickText(p.field, n.fieldPick[p.field.key]) : ''
   if (p.set) {
     const names = setNames(p)
-    const parts = p.set.filter((x) => fieldPickActive(f.fieldPick[x.key])).map((x) => `${names[x.key]} ${pickText(x, f.fieldPick[x.key])}`)
+    const parts = p.set.filter((x) => fieldPickActive(n.fieldPick[x.key])).map((x) => `${names[x.key]} ${pickText(x, n.fieldPick[x.key])}`)
     return parts.length ? `${p.label}: ` + parts.join(', ') : ''
   }
   switch (p.id) {
-    case 'types': return [named(f.kinds.map(kindLabel), f.kindsNot.map(kindLabel)), f.animated === true ? t('filters.chips.animated') : f.animated === false ? '-' + t('filters.chips.animated') : ''].filter(Boolean).join(', ')
-    case 'ext': return named(f.exts.map(extName), f.extsNot.map(extName))
-    case 'shape': return named(f.shapes.map((v) => (v === 'custom' ? (f.ratioW && f.ratioH ? `${f.ratioW}:${f.ratioH}` : t('filters.bar.customShape')) : shapeName(v))), f.shapesNot.map(shapeName))
-    case 'tags': return [f.untagged === true ? t('filters.chips.untagged') : f.untagged === false ? '-' + t('filters.chips.untagged') : '', named(f.tags, f.tagsNot)].filter(Boolean).join(', ')
-    case 'folder': return named(f.folders.map(folderLabel), f.foldersNot.map(folderLabel))
-    case 'folderColor': return named(f.folderColors.map(folderColorName), f.folderColorsNot.map(folderColorName))
+    case 'types': return [named(n.kinds.map(kindLabel), n.kindsNot.map(kindLabel)), n.animated === true ? t('filters.chips.animated') : n.animated === false ? '-' + t('filters.chips.animated') : ''].filter(Boolean).join(', ')
+    case 'ext': return named(n.exts.map(extName), n.extsNot.map(extName))
+    case 'shape': return named(n.shapes.map((v) => (v === 'custom' ? (n.ratioW && n.ratioH ? `${n.ratioW}:${n.ratioH}` : t('filters.bar.customShape')) : shapeName(v))), n.shapesNot.map(shapeName))
+    case 'tags': return [n.untagged === true ? t('filters.chips.untagged') : n.untagged === false ? '-' + t('filters.chips.untagged') : '', named(n.tags, n.tagsNot)].filter(Boolean).join(', ')
+    case 'folder': return named(n.folders.map(folderLabel), n.foldersNot.map(folderLabel))
+    case 'folderColor': return named(n.folderColors.map(folderColorName), n.folderColorsNot.map(folderColorName))
     case 'rating': return [
-      named(f.ratings.map((r) => (r ? r + '\u2605' : t('filters.value.none'))), f.ratingsNot.map((r) => (r ? r + '\u2605' : t('filters.value.none')))),
-      f.favorite === true ? t('filters.chips.favorite') : f.favorite === false ? '-' + t('filters.chips.favorite') : '',
-      f.explicit === true ? t('filters.chips.explicit') : f.explicit === false ? '-' + t('filters.chips.explicit') : '',
+      named(n.ratings.map((r) => (r ? r + '\u2605' : t('filters.value.none'))), n.ratingsNot.map((r) => (r ? r + '\u2605' : t('filters.value.none')))),
+      n.favorite === true ? t('filters.chips.favorite') : n.favorite === false ? '-' + t('filters.chips.favorite') : '',
+      n.explicit === true ? t('filters.chips.explicit') : n.explicit === false ? '-' + t('filters.chips.explicit') : '',
     ].filter(Boolean).join(', ')
     case 'added': case 'modified': case 'created': return dateText(p.id)
-    case 'presets': return f.preset?.label || ''
+    case 'presets': return n.preset?.label || ''
   }
   return ''
 }
@@ -340,7 +345,8 @@ function open(e, id) {
     const isFolder = id === 'folder'
     const list = isFolder ? f.folders : f.tags
     const not = isFolder ? f.foldersNot : f.tagsNot
-    const norm = (arr) => (isFolder ? arr.map((v) => folderByRef(v)?.uid ?? v) : [...arr])
+    const prop = isFolder ? 'folder' : 'tag'
+    const norm = (arr) => (isFolder ? arr.map((v) => folderByRef(v)?.uid ?? v) : [...arr]).filter((v) => settled(prop, v) == null)
     const toggleRef = (a, b, v) => {
       const find = (arr) => arr.findIndex((x) => x === v || (isFolder && folderByRef(x)?.uid === v))
       const bi = find(b)
@@ -351,13 +357,14 @@ function open(e, id) {
     }
     openPicker(isFolder ? 'folders' : 'tags', { currentTarget: target }, {
       ...(isFolder ? { byUid: true } : {}),
-      value: norm(list),
+      value: [...settledValues(prop), ...norm(list)],
       excluded: norm(not),
+      fixed: (v) => settled(prop, v) != null,
       onToggle: (v) => toggleRef(list, not, v),
       onExclude: (v) => toggleRef(not, list, v),
       onClose: () => trying.value === id && (trying.value = null),
       ...(id === 'tags'
-        ? { rule: f.tagRule, onRule: (v) => (f.tagRule = v), untagged: f.untagged, onUntagged: (v) => (f.untagged = v) }
+        ? { rule: f.tagRule, onRule: (v) => (f.tagRule = v), untagged: settled('tag') == null ? f.untagged : settled('tag') ? null : true, untaggedFixed: settled('tag') != null, onUntagged: (v) => (f.untagged = v) }
         : {}),
     })
     return
@@ -518,7 +525,7 @@ watch(() => filterQuery(), () => requestSearch(150))
 
 <template>
   <div ref="bar" class="filterbar" :class="mode" data-no-scrollbar>
-    <button v-for="(p, i) in pinned" :key="p.id" class="fchip" :class="{ on: active(p.id), open: openId === p.id || S.picker?.anchor?.dataset?.filter === p.id }" :data-filter="p.id" :data-drop="p.extra ? undefined : 'fpin:' + i" v-tooltip.bottom="p.id === 'folder' && [...f.folders, ...f.foldersNot].some((v) => folderByRef(v)?.parent_id != null) ? { value: named(f.folders.map((v) => folderPath(v) || folderLabel(v)), f.foldersNot.map((v) => folderPath(v) || folderLabel(v))), showDelay: 800 } : undefined" @pointerdown="!p.extra && $event.button === 0 && dragPin($event, i)" @mousedown.middle.prevent @auxclick.prevent="$event.button === 1 && active(p.id) && clearOne(p.id)" @click="open($event, p.id)">
+    <button v-for="(p, i) in pinned" :key="p.id" class="fchip" :class="{ on: active(p.id), open: openId === p.id || S.picker?.anchor?.dataset?.filter === p.id }" :data-filter="p.id" :data-drop="p.extra ? undefined : 'fpin:' + i" v-tooltip.bottom="p.id === 'folder' && [...narrowing.folders, ...narrowing.foldersNot].some((v) => folderByRef(v)?.parent_id != null) ? { value: named(narrowing.folders.map((v) => folderPath(v) || folderLabel(v)), narrowing.foldersNot.map((v) => folderPath(v) || folderLabel(v))), showDelay: 800 } : undefined" @pointerdown="!p.extra && $event.button === 0 && dragPin($event, i)" @mousedown.middle.prevent @auxclick.prevent="$event.button === 1 && active(p.id) && clearOne(p.id)" @click="open($event, p.id)">
       <span v-if="p.id === 'color'" class="rainbow" :class="{ solid: f.color && f.color !== 'grayscale', gray: f.color === 'grayscale' }" :style="f.color && f.color !== 'grayscale' ? { background: f.color } : {}" />
       <AppIcon v-else :name="p.icon" :size="17" />
       <template v-if="chipText(p)"><span class="chip-picked ellipsis">{{ chipText(p) }}</span></template>
@@ -571,7 +578,7 @@ watch(() => filterQuery(), () => requestSearch(150))
             <span class="hex-sw" :style="{ background: pickerHex }" />
           </div>
           <div class="acc" :class="{ off: !f.color || f.color === 'grayscale' }" v-tooltip.bottom="$t('filters.bar.accuracy')"><span class="faint">{{ $t('filters.bar.accuracy') }}</span><Slider v-model="f.colorAccuracy" :min="0" :max="100" :step="5" :disabled="!f.color || f.color === 'grayscale'" class="grow" /><span class="acc-n mono faint">{{ f.colorAccuracy }}</span></div>
-          <AppCheckboxTristate v-model="f.gray" :label="$t('filters.bar.grayscale')" />
+          <AppCheckboxTristate v-model="f.gray" :fixed="settled('color', 'grayscale')" :label="$t('filters.bar.grayscale')" />
         </template>
         <template v-else-if="current === 'folderColor'">
           <AppListboxTristate :options="folderColorOpts" :chosen="f.folderColors" :out="f.folderColorsNot" :empty="$t('filters.bar.noFolderColor')" @choose="(v) => pick(f.folderColors, f.folderColorsNot, v)" @leave-out="(v) => pick(f.folderColorsNot, f.folderColors, v)">
@@ -591,13 +598,13 @@ watch(() => filterQuery(), () => requestSearch(150))
             <template #label="{ option }"><span v-if="option.value" class="stars"><AppIcon v-for="n in 5" :key="n" name="star-filled" :size="16" :class="{ dim: n > option.value }" /></span><template v-else>{{ $t('filters.value.none') }}</template></template>
           </AppListboxTristate>
           <hr class="menu-hr" />
-          <AppCheckboxTristate v-model="f.favorite" :label="$t('filters.bar.favorite')" :count="facets.favorite || 0" />
-          <AppCheckboxTristate v-model="f.explicit" :label="$t('filters.bar.explicit')" :count="facets.explicit || 0" />
+          <AppCheckboxTristate v-model="f.favorite" :fixed="settledFlag('favorite')" :label="$t('filters.bar.favorite')" :count="facets.favorite || 0" />
+          <AppCheckboxTristate v-model="f.explicit" :fixed="settledFlag('explicit')" :label="$t('filters.bar.explicit')" :count="facets.explicit || 0" />
         </template>
         <template v-else-if="current === 'types'">
           <AppListboxTristate ref="typesList" :options="kindOpts" :chosen="f.kinds" :out="f.kindsNot" hasExtras @choose="(v) => pick(f.kinds, f.kindsNot, v)" @leave-out="(v) => pick(f.kindsNot, f.kinds, v)" @exit-down="focusExtra('first')" @exit-up="focusExtra('last')" />
           <hr class="menu-hr" />
-          <AppCheckboxTristate v-model="f.animated" :label="$t('filters.bar.animated')" :count="facets.animated || 0" />
+          <AppCheckboxTristate v-model="f.animated" :fixed="settledFlag('animated')" :label="$t('filters.bar.animated')" :count="facets.animated || 0" />
         </template>
         <template v-else-if="current === 'ext'">
           <AppListboxTristate :options="extOpts" :chosen="f.exts" :out="f.extsNot" filter @choose="(v) => pick(f.exts, f.extsNot, v)" @leave-out="(v) => pick(f.extsNot, f.exts, v)" />
@@ -627,8 +634,8 @@ watch(() => filterQuery(), () => requestSearch(150))
           </div>
         </template>
         <template v-else-if="current === 'note' || current === 'url'">
-          <AppCheckboxTristate v-if="current === 'note'" v-model="f.noteHas" :label="$t('filters.bar.hasNote')" />
-          <AppCheckboxTristate v-else v-model="f.urlHas" :label="$t('filters.bar.hasUrl')" />
+          <AppCheckboxTristate v-if="current === 'note'" v-model="f.noteHas" :fixed="settled('annotation')" :label="$t('filters.bar.hasNote')" />
+          <AppCheckboxTristate v-else v-model="f.urlHas" :fixed="settled('url')" :label="$t('filters.bar.hasUrl')" />
           <Textarea v-if="current === 'note'" v-model="f.note" class="kw" :placeholder="$t('filters.bar.keywords')" spellcheck="false" />
           <Textarea v-else v-model="f.url" class="kw" :placeholder="$t('filters.bar.keywords')" spellcheck="false" />
         </template>
@@ -680,7 +687,7 @@ watch(() => filterQuery(), () => requestSearch(150))
             </AppListboxTristate>
           </template>
           <template v-else>
-            <AppCheckboxTristate v-model="curPick.has" :label="$t('filters.bar.hasValue')" />
+            <AppCheckboxTristate v-model="curPick.has" :fixed="settled(curField.key)" :label="$t('filters.bar.hasValue')" />
             <Textarea v-if="curKind === 'text'" v-model="curPick.contains" class="kw" :placeholder="$t('filters.bar.keywords')" spellcheck="false" />
           </template>
         </template>

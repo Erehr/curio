@@ -5,7 +5,7 @@ import Checkbox from 'openvue/checkbox'
 import AppIcon from './AppIcon.vue'
 
 // A filter's values as OpenVue's Listbox, each with three states: chosen, left out, or neither.
-// A click, Enter or Space chooses or unchooses; a right click, Shift+Enter or Delete leaves out. `options`: [{ value, label, count, tag, only }], `only` for a value that can be chosen but not left out.
+// A click, Enter or Space chooses or unchooses; a right click, Shift+Enter or Delete leaves out. `options`: [{ value, label, count, tag, only, fixed }], `only` for a value that can be chosen but not left out, `fixed` for one that stays checked (true) or unchecked (false).
 // The `extra` slot puts controls of a row's own after its count; keys typed into them stay theirs.
 const props = defineProps({ options: { type: Array, required: true }, chosen: { type: Array, required: true }, out: { type: Array, default: () => [] }, filter: Boolean, scrollHeight: { type: String, default: '18.18rem' }, empty: { type: String, default: '' }, hasExtras: Boolean })
 const emit = defineEmits(['choose', 'leaveOut', 'exitDown', 'exitUp'])
@@ -14,15 +14,20 @@ const kbd = ref(false)
 
 const NAV_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp'])
 
+const isFixed = (v) => props.options.find((o) => o.value === v)?.fixed != null
 // the Listbox hands back the whole selection; the value that changed is the one told
+// a fixed one clicked stays in the Listbox's own selection, so it is passed over
 function changed(next) {
   const was = new Set(props.chosen)
   const now = new Set(next || [])
-  for (const v of now) if (!was.has(v)) return emit('choose', v)
-  for (const v of was) if (!now.has(v)) return emit('choose', v)
+  for (const v of now) if (!was.has(v) && !isFixed(v)) return emit('choose', v)
+  for (const v of was) if (!now.has(v) && !isFixed(v)) return emit('choose', v)
+}
+function choose(v) {
+  if (!isFixed(v)) emit('choose', v)
 }
 function leaveOut(o) {
-  if (!o.only) emit('leaveOut', o.value)
+  if (!o.only && o.fixed == null) emit('leaveOut', o.value)
 }
 function focusedOption() {
   const lb = list.value
@@ -59,7 +64,7 @@ function key(e) {
   if (inInput && e.key === ' ' && !e.target.value && focusedOption()) {
     e.preventDefault()
     e.stopPropagation()
-    return emit('choose', focusedOption().value)
+    return choose(focusedOption().value)
   }
   if ((e.key === 'Delete' && !inInput) || (e.key === 'Enter' && e.shiftKey)) {
     const o = focusedOption()
@@ -81,7 +86,7 @@ function handleFilterKey(e) {
   }
   if (e.key === ' ' && !e.target.value && focusedOption()) {
     e.preventDefault()
-    emit('choose', focusedOption().value)
+    choose(focusedOption().value)
     return
   }
   if (e.key === 'Enter') {
@@ -89,7 +94,7 @@ function handleFilterKey(e) {
     if (!o) return
     e.preventDefault()
     if (e.shiftKey) leaveOut(o)
-    else emit('choose', o.value)
+    else choose(o.value)
   }
 }
 
@@ -116,7 +121,7 @@ defineExpose({ handleFilterKey, focusOption })
   <Listbox ref="list" class="tri-list" :class="{ 'tri-kbd': kbd }" :options="options" optionLabel="label" optionValue="value" multiple :metaKeySelection="false" :autoOptionFocus="false" :modelValue="chosen" :filter="filter" :scrollHeight="scrollHeight" :emptyMessage="empty || $t('shared.nothingHere')" :emptyFilterMessage="empty || $t('shared.nothingHere')" @update:modelValue="changed" @keydown.capture="key" @focus="onListFocus" @pointermove="kbd = false" @blur="kbd = false">
     <template #option="{ option, selected }">
       <div class="tri-row" @contextmenu.prevent.stop="leaveOut(option)">
-        <Checkbox :modelValue="selected" :indeterminate="out.includes(option.value)" binary readonly tabindex="-1" class="tri-box" :class="{ out: out.includes(option.value) }">
+        <Checkbox :modelValue="option.fixed ?? selected" :indeterminate="option.fixed == null && out.includes(option.value)" :disabled="option.fixed != null" binary readonly tabindex="-1" class="tri-box" :class="{ out: option.fixed == null && out.includes(option.value) }">
           <template #icon="{ checked, indeterminate }"><AppIcon v-if="indeterminate" name="x" :size="12" class="tri-ico" /><AppIcon v-else-if="checked" name="check" :size="12" class="tri-ico" /></template>
         </Checkbox>
         <span class="grow ellipsis" :title="option.label"><slot name="label" :option="option">{{ option.label }}</slot><span v-if="option.tag" class="tri-tag">{{ option.tag }}</span></span>

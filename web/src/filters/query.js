@@ -2,6 +2,7 @@
 import { language, t } from '../shared/i18n.js'
 import { S, COLOR_ACCURACY } from '../app/state.js'
 import { fieldName, quote, wordClause, pairedField, withRange } from './smartRules.js'
+import { narrowing } from './settled.js'
 
 // ------------------------------------------------------------------ queries
 
@@ -31,7 +32,7 @@ function dated(p, f, k) {
 
 /** The filters as a query. `except` leaves one out, for the counts in that filter's own menu. */
 export function filterQuery(except = null) {
-  const f = S.filters
+  const f = narrowing.value
   const p = []
   if (except !== 'types') {
     const ptypeExts = (k) => (S.contrib.formatTypes || []).find((x) => x.label === k.slice(6))?.exts || []

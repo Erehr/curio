@@ -23,6 +23,7 @@ import VirtualScroller from 'openvue/virtualscroller'
 //   `above`, when set, is where its bottom edge goes instead of its top at `y`, and `end` where its right edge goes instead of its left at `x`;
 //   with `ids` a click adds to or removes from those items at once;
 //   with `value`/`onToggle` it picks values for a filter (nothing is created): tag names, and folder names or, with `byId`/`byUid`, numeric ids or stable UUIDs.
+//   `fixed(value)` tells a value that stays as it is, and `untaggedFixed` the same of Untagged;
 //   `lists` are another library's folders, tags and tag groups to pick among instead of the open one's.
 //   `onClose` runs once it closes or another takes its place.
 // Keep the last picker snapshot alive during its leave animation so its layout and rows do not collapse while fading out.
@@ -334,10 +335,12 @@ const point = (idx) => {
 }
 const canExclude = computed(() => !!P.value?.onExclude)
 const rowVal = (r) => (r.type === 'folder' ? folderKey(r) : r.name)
+const isFixed = (r) => (r.type === 'untagged' ? !!P.value?.untaggedFixed : !!P.value?.fixed?.(rowVal(r)))
 const isExcluded = (r) => canExclude.value && (r.type === 'untagged' ? untaggedOn.value === false : excluded.has(rowVal(r)))
 function exclude(e, r) {
   e?.preventDefault()
   e?.stopPropagation()
+  if (isFixed(r)) return
   if (r.type === 'untagged') {
     untaggedOn.value = untaggedOn.value === false ? null : false
     return P.value.onUntagged(untaggedOn.value)
@@ -354,7 +357,7 @@ const isChecked = (r) => (r.type === 'untagged' ? untaggedOn.value === true : ch
 
 async function toggle(r) {
   const p = P.value
-  if (!p) return
+  if (!p || isFixed(r)) return
   if (r.type === 'untagged') {
     untaggedOn.value = untaggedOn.value === true ? null : true
     p.onUntagged(untaggedOn.value)
@@ -587,7 +590,7 @@ function toggleStar(e, r) {
             </div>
             <div v-else-if="it.kind === 'tag'" :key="it.key" class="p-row" :class="{ act: isActive(it.idx) }" :style="{ height: it.rowH + 'px', marginBottom: it.mb ? it.mb + 'px' : undefined }" @pointerenter="point(it.idx)" @click="toggle(it.row)" @contextmenu="canExclude ? exclude($event, it.row) : it.row.id != null ? toggleStar($event, it.row) : $event.preventDefault()">
               <span v-if="isExcluded(it.row)" class="xed-box"><AppIcon name="x" :size="13" /></span>
-              <Checkbox v-else :modelValue="isChecked(it.row)" binary tabindex="-1" class="p-check" />
+              <Checkbox v-else :modelValue="isChecked(it.row)" :disabled="isFixed(it.row)" binary tabindex="-1" class="p-check" />
               <span v-if="!q" class="ellipsis grow">{{ it.row.name }}</span>
               <span v-else class="ellipsis grow"><AppHighlight :text="it.row.name" :q="q" /></span>
               <span v-if="it.row.count != null" class="count">{{ it.row.count }}</span>
@@ -595,7 +598,7 @@ function toggleStar(e, r) {
             <div v-else :key="it.key" class="p-row" :class="{ act: isActive(it.idx), cur: !!P.onPick && isChecked(it.row) }" :style="{ height: it.rowH + 'px', marginBottom: it.mb ? it.mb + 'px' : undefined, paddingLeft: 6 + it.row.depth * 22 + 'px' }" @pointerenter="point(it.idx)" @click="toggle(it.row)" @contextmenu="canExclude && exclude($event, it.row)">
               <span v-for="d in it.row.depth" :key="d" class="guide" :style="{ left: 14 + (d - 1) * 22 + 'px' }" />
               <span v-if="isExcluded(it.row)" class="xed-box"><AppIcon name="x" :size="13" /></span>
-              <Checkbox v-else-if="!P.onPick" :modelValue="isChecked(it.row)" binary tabindex="-1" class="p-check" />
+              <Checkbox v-else-if="!P.onPick" :modelValue="isChecked(it.row)" :disabled="isFixed(it.row)" binary tabindex="-1" class="p-check" />
               <span v-if="P.onPick" class="ficon"><AppIcon :name="it.row.icon || 'folder'" :size="18" :style="{ color: it.row.color || undefined }" /><AppIcon v-if="it.row.recent" name="clock" :size="10" class="badge" /></span>
               <span v-if="!q" class="ellipsis grow">{{ it.row.name }}</span>
               <span v-else class="ellipsis grow"><AppHighlight :text="it.row.name" :q="q" /></span>
