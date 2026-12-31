@@ -19,7 +19,8 @@ const IDLE: Duration = Duration::from_secs(30);
 const UNPACK_LIMIT: u64 = 4 << 30;
 /// Room reserved for an entry before reading it: its declared size, which can lie, up to this.
 const RESERVE: u64 = 16 << 20;
-/// How much of a picture is read for its size; a JPEG whose metadata is longer gets a second, longer look.
+/// How much of a picture is read for its size: enough for most, while a JPEG whose metadata is longer gets a second and a third, longer look.
+const SHORT_HEAD: u64 = 8 << 10;
 const HEAD: u64 = 64 << 10;
 const LONG_HEAD: u64 = 2 << 20;
 /// A longer `ComicInfo.xml` is read as an entry of its own, so that it doesn't swell every list.
@@ -128,6 +129,8 @@ fn open_7z(path: &Path) -> Result<sevenz_rust::SevenZReader<std::fs::File>, Stri
 
 /// Small reads are served from this much read ahead: a ZIP's index is read a few bytes at a time, thousands of calls to the system for a comic of 200 pages without it.
 const READ_AHEAD: usize = 64 << 10;
+/// What is read ahead first somewhere else in the file: a picture's own ZIP header and its short head in one read, as nothing more is wanted of it when pages are listed.
+const READ_FIRST: usize = SHORT_HEAD as usize + 512;
 
 /// Every entry but folders, with its size, read from the ZIP's central directory in one piece. Asking the zip crate for an entry's size reads that entry's own header inside the file too: a read at every page of a comic, all over the disk.
 /// The names are the crate's (a Unicode name from its extra field, an old one decoded from its code page), in the directory's order; none when the directory doesn't read as the crate read it (a name twice, a layout it isn't), and the crate is asked instead.
@@ -219,8 +222,9 @@ impl Read for PosFile {
                 self.pos += n as u64;
                 return Ok(n);
             }
+            let goes_on = !self.ahead.is_empty() && self.pos == self.ahead_at + self.ahead.len() as u64;
             let mut fresh = std::mem::take(&mut self.ahead);
-            fresh.resize(READ_AHEAD, 0);
+            fresh.resize(if goes_on { READ_AHEAD } else { READ_FIRST.max(buf.len()) }, 0);
             let got = self.read_at(&mut fresh, self.pos)?;
             fresh.truncate(got);
             self.ahead = fresh;
@@ -457,8 +461,18 @@ fn file_look(path: &Path) -> Option<Look> {
 }
 
 fn zip_look(z: &mut zip::ZipArchive<PosFile>, e: &Entry) -> Option<Look> {
-    let head = read_zip(z, &e.name, HEAD).ok()?;
-    head_look(&head).or_else(|| (e.size > HEAD).then(|| read_zip(z, &e.name, LONG_HEAD).ok().and_then(|b| head_look(&b))).flatten())
+    for limit in [SHORT_HEAD, HEAD, LONG_HEAD] {
+        let head = read_zip(z, &e.name, limit).ok()?;
+        let whole = e.size <= limit;
+        // whether a PNG moves is said only before its pixels, which a long colour profile can push past a short head
+        if let Some(l) = head_look(&head).filter(|_| whole || limit > SHORT_HEAD || !head.starts_with(b"\x89PNG") || find(&head, b"IDAT").is_some()) {
+            return Some(l);
+        }
+        if whole {
+            break;
+        }
+    }
+    None
 }
 
 /// A picture's size and motion from its first bytes, without decoding it.
