@@ -24,7 +24,7 @@ const ZOOM_LEAD = 2
 
 // turned only here, in the full view; the thumbnail and the small preview stay as the file is
 const rotation = computed(() => (props.compact ? 0 : props.item?.rotation || 0))
-const box = computed(() => fitBox(props.item, size.value.w, size.value.h, natural.value, rotation.value))
+const box = computed(() => fitBox(props.item, size.value.w, size.value.h, natural.value, rotation.value, !props.compact))
 const activeSvgBg = () => (!props.compact && S.fullscreen ? 'dark' : 'auto')
 const activeSvgFg = () => (isSvg(props.item) ? svgFgHex(activeSvgBg()) : null)
 const thumb = computed(() => thumbOf(props.item, activeSvgBg()))

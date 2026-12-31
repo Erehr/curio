@@ -107,14 +107,16 @@ export function imageUrlFor(item, needPx, rawMode = null, svgBg = 'auto') {
   return previewUrl(item.id, step, ver, raw)
 }
 
-/** The picture's box when fitted into an area; small raster pictures keep their own size while SVG vectors scale cleanly to fit. */
-export function fitBox(item, areaW, areaH, natural = null, rotation = 0) {
+// a picture with a shorter long edge than this would only blur when it fills a window
+const ENLARGE_MIN = 512
+/** The picture's box when fitted into an area. SVG vectors always fill it, raster pictures only with `enlarge`, as in the viewer, and never the small ones. */
+export function fitBox(item, areaW, areaH, natural = null, rotation = 0, enlarge = false) {
   const w = natural?.w || item?.width || 0
   const h = natural?.h || item?.height || 0
   if (!w || !h || !areaW || !areaH) return null
   const turned = rotation % 180 !== 0
   const fit = Math.min(areaW / (turned ? h : w), areaH / (turned ? w : h))
-  const s = isSvg(item) ? fit : Math.min(1, fit)
+  const s = isSvg(item) || (enlarge && Math.max(w, h) >= ENLARGE_MIN) ? fit : Math.min(1, fit)
   return { w: Math.max(1, Math.round(w * s)), h: Math.max(1, Math.round(h * s)) }
 }
 

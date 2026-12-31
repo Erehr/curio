@@ -57,7 +57,7 @@ export const hasFit = computed(() => !!customZoom.value?.fit || isPicture.value 
 export const customZoomProvider = customZoom
 
 const dpr = () => window.devicePixelRatio || 1
-const fitted = computed(() => fitBox(shownItem.value, V.stageW, V.stageH, null, shownItem.value?.rotation || 0))
+const fitted = computed(() => fitBox(shownItem.value, V.stageW, V.stageH, null, shownItem.value?.rotation || 0, true))
 /** One step of zoom = this share of the file's pixels; SVG vectors have no fixed pixel grid, so fit is 100%. */
 export const fitShare = computed(() => (fitted.value && shownItem.value?.width && !isSvg(shownItem.value) ? (fitted.value.w * dpr()) / shownItem.value.width : 1))
 export const percent = computed(() => Math.round(isText.value ? textView.value.zoom * 100 : V.zoom * fitShare.value * 100))

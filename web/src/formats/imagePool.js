@@ -115,7 +115,7 @@ export function preloadAround(index, areaW, areaH, ids = S.results.ids) {
     // the player shows it until the video plays
     if (item.opening) loadImage(thumbOf(item)).catch(() => {})
     if (kindOf(item) !== 'image') continue
-    const box = fitBox(item, areaW, areaH, null, item.rotation || 0)
+    const box = fitBox(item, areaW, areaH, null, item.rotation || 0, true)
     if (!box) continue
     const need = neededPixels(box)
     const rawMode = isRaw(item) ? rawPref : null

@@ -13,7 +13,7 @@ To change pictures, add the optional **Editor**, **Converter** or **Upscaler** p
 
 Zooming runs from **10%** to **1000%**. Every notch of the wheel changes the size by the same proportion.
 
-- **Fit to window**: Press ++ctrl+0++ or click **Fit** in the toolbar to fill the stage and recenter the picture, enlarging a small one. On opening, small pictures stay at their own size instead.
+- **Fit to window**: Press ++ctrl+0++ or click **Fit** in the toolbar to fill the stage and recenter the picture, enlarging a smaller one. Pictures also open this way, except those under 512 px on the long edge, which open at their own size.
 - **Actual size (1:1)**: The **Fit** button switches to **Actual size** once the picture fits, to view pixels at 100%. Change the opening default under **Settings › Preview › Image viewer › Default zoom** (**Fit** or **Original size**).
 - **Step zoom**: Click **−** or **+** beside the zoom percentage, or press ++ctrl+equal++ or ++ctrl+minus++, to step through 10%, 25%, 50%, 75%, 100%, 125%, 150%, 200%, 300%, 400%, 600%, 800% and 1000%. Click the percentage to pick one of them, **Actual size** or **Fit**.
 - **Smooth zoom**: Drag the zoom percentage right or up with either mouse button, use ++ctrl++ + mouse wheel, or right-drag up and down over the picture (160 px doubles or halves zoom at the pointer).
