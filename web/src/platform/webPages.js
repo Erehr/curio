@@ -35,7 +35,8 @@ export function pagesFor({ base: root, origin, connect, library, opened, address
   // questions to this page's window, put as the shell puts them (app/windowRequests.js), by id; below zero, so the shell's own have others
   const waiting = new Map()
   let last = 0
-  async function askWindow({ op, args }) {
+  // `opened` stays out: this window shows the one library for as long as it is there, while that one is opened anew whenever Curio is started again on its computer
+  async function askWindow({ op, args: { opened: _, ...args } }) {
     if (!ASKED_OF_WINDOW.has(op)) return { error: { code: 'not_allowed', message: `This window does no ${op} for another computer` } }
     if (op === 'app.openUrl') return open.address(args), { ok: {} }
     if (op === 'item.window') return await open.items(args), { ok: {} }
