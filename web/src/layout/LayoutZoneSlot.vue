@@ -69,6 +69,8 @@ const collapsed = computed(() => {
 // Beside a phone's grid these open as they are in the whole Library, whose rows a finger can unfold and hold, and go once something in them is chosen.
 const SHEETS = ['favorites', 'smart', 'folders', 'tags', 'taggroups', 'locations', 'panels']
 const sheet = computed(() => S.phone && props.mode === 'rail' && SHEETS.includes(base.value))
+// the lists with a heading of their own, while it shows
+const headed = computed(() => !collapsed.value && !headOnly.value && (base.value === 'libraries' || SHEETS.includes(base.value)))
 const FAVORITES = { folder: 'folders', smart: 'smart', root: 'roots', tag: 'tags' }
 const listed = () => (base.value === 'favorites' ? S.sidebar.favorites?.some((f) => S.sidebar[FAVORITES[f.kind]]?.some((x) => x.id === f.id)) : base.value === 'tags' ? S.sidebar.tags.some((t) => t.count) : base.value === 'taggroups' ? S.sidebar.tagGroups.length > 0 : base.value === 'panels' ? S.contrib.panels.some((p) => p.filters.length) : true)
 const closeSheet = props.popup && SHEETS.includes(baseOf(props.id)) ? inject('closeCollapsed', null) : null
@@ -103,7 +105,7 @@ function remove() {
 </script>
 
 <template>
-  <div v-if="info && (applies || S.customize || (collapsed && mode === 'bar')) && !empty && !filtersOff && !toolOff && !viewOff && !searchOff && !navOff && !viewerOff" class="slot" :class="['part-' + base.replace('.', '-'), { 'popup-part': popup, 'panel-pad': panelPad }]" :data-drop="S.customize && !popup ? `zone:${zone}:${index}` : undefined" @click="chosen">
+  <div v-if="info && (applies || S.customize || (collapsed && mode === 'bar')) && !empty && !filtersOff && !toolOff && !viewOff && !searchOff && !navOff && !viewerOff" class="slot" :class="['part-' + base.replace('.', '-'), { 'popup-part': popup, 'panel-pad': panelPad, headed }]" :data-drop="S.customize && !popup ? `zone:${zone}:${index}` : undefined" @click="chosen">
     <LayoutZoneSlotCollapsedWidget v-if="collapsed" :id="base" :info="info" :mode="mode" :disabled="!applies && !S.customize" :keep="kept ? keep : null"><LayoutZoneSlot v-if="!kept" :id="id" :zone="zone" :index="index" mode="panel" popup /></LayoutZoneSlotCollapsedWidget>
     <div v-else-if="headOnly" class="edit-head"><AppIcon :name="info.icon" :size="16" /><span class="ellipsis grow">{{ info.label }}</span></div>
     <template v-else>
