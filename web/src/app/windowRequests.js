@@ -239,18 +239,22 @@ const OPS = {
 
 const KIND = Object.fromEntries(Object.entries(SHOW).map(([kind, what]) => [what, kind]))
 const rowsOf = async (uids) => (await call('item_summaries_by_uid', { uids })).map((r) => r.id)
-async function rowOf(uid) {
-  const [id] = await rowsOf([uid])
-  if (id == null) throw new Refused('not_found', 'There is no such item')
-  return id
+async function summaryOf(uid) {
+  const [row] = await call('item_summaries_by_uid', { uids: [uid] })
+  if (!row) throw new Refused('not_found', 'There is no such item')
+  return row
 }
+const rowOf = async (uid) => (await summaryOf(uid)).id
 
 // what Curio's tools and widgets ask of the library's window, where that is this page; the arguments are the API's, as src/core/api/operations/windows.rs takes them
 const PAGE_OPS = {
   'view.get': OPS['view.get'],
   'view.show': ({ what, id = 0 }) => OPS['view.show']({ kind: KIND[what] || what, id }),
   'selection.set': async ({ ids }) => OPS['selection.set']({ ids: await rowsOf(ids) }),
-  'viewer.open': async ({ id }) => OPS['viewer.open']({ id: await rowOf(id) }),
+  'viewer.open': async ({ id }) => {
+    const row = await summaryOf(id)
+    return OPS['viewer.open'](row.part_of == null ? { id: row.id } : { id: row.part_of, file: row.id })
+  },
   'item.open': async ({ id }) => call('open_item_window', { ids: [await rowOf(id)] }),
 }
 
