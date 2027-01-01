@@ -202,6 +202,7 @@ pub fn builtin_schemas() -> Vec<FieldDef> {
         model("model_width", "Width (mm)", FieldType::Float, "The model's width in millimetres; a file without a unit is taken as millimetres", true, "Model size (mm)"),
         model("model_depth", "Depth (mm)", FieldType::Float, "The model's depth in millimetres; a file without a unit is taken as millimetres", true, "Model size (mm)"),
         model("model_height", "Height (mm)", FieldType::Float, "The model's height in millimetres, along the axis the file stands on; a file without a unit is taken as millimetres", true, "Model size (mm)"),
+        model("model_volume", "Volume (cm³)", FieldType::Float, "The model's volume in cubic centimetres, for models without holes; a file without a unit is taken as millimetres", true, ""),
         {
             let mut f = model("model_unit", "Model unit", FieldType::SingleSelect, "The unit the file declares; 3MF and glTF files declare one", true, "");
             f.options = ["µm", "mm", "cm", "m", "in", "ft"].into_iter().map(String::from).collect();

@@ -3935,6 +3935,10 @@
             "label": "Height (mm)",
             "description": "The model's height in millimetres, along the axis the file stands on; a file without a unit is taken as millimetres"
           },
+          "model_volume": {
+            "label": "Volume (cm³)",
+            "description": "The model's volume in cubic centimetres, for models without holes; a file without a unit is taken as millimetres"
+          },
           "model_unit": {
             "label": "Model unit",
             "description": "The unit the file declares; 3MF and glTF files declare one"

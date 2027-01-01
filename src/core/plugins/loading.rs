@@ -287,7 +287,7 @@ fn model_entry(m: &mut Manifest) {
             { "id": "shading", "title": "Next shading", "key": "S" }
         ],
         "widgets": [
-            { "id": "curio.models.info", "title": "Model", "icon": "cube", "fields": ["model_triangles", "model_width", "model_depth", "model_height", "model_unit", "model_textured", "model_vertices", "model_objects"], "kinds": ["model"], "default_visible": true }
+            { "id": "curio.models.info", "title": "Model", "icon": "cube", "fields": ["model_triangles", "model_width", "model_depth", "model_height", "model_volume", "model_unit", "model_textured", "model_vertices", "model_objects"], "kinds": ["model"], "default_visible": true }
         ],
         "sorts": [
             { "label": "Triangles", "field": "model_triangles" }

@@ -1,4 +1,4 @@
-//! Pure-Rust metadata extraction for 3D models (`stl`, `3mf`, `obj`, `glb`, `gltf`, `ply`): triangles, vertices, objects, bounding box in millimetres, declared unit and whether materials use textures.
+//! Pure-Rust metadata extraction for 3D models (`stl`, `3mf`, `obj`, `glb`, `gltf`, `ply`): triangles, vertices, objects, bounding box in millimetres, volume of closed ones, declared unit and whether materials use textures.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read};
@@ -22,6 +22,8 @@ struct ModelFacts {
     textured: bool,
     unit: Option<&'static str>,
     bbox: Option<BBox>,
+    /// In the file's unit, cubed.
+    volume: Option<f64>,
 }
 
 #[derive(Clone, Copy)]
@@ -56,6 +58,60 @@ impl BBox {
     fn size(&self) -> [f64; 3] {
         [self.max[0] - self.min[0], self.max[1] - self.min[1], self.max[2] - self.min[2]]
     }
+}
+
+/// Points kept to find a face's corners by their numbers; a model with more gets no volume.
+const POINTS_KEPT: usize = 5_000_000;
+/// Corners one face is read with; a file that says more is likely broken.
+const FACE_CORNERS: usize = 100_000;
+
+/// The volume inside triangles, added up as they are read.
+#[derive(Default)]
+struct Solid {
+    origin: Option<[f32; 3]>,
+    volume: f64,
+    /// Every edge as a number, added one way round and taken away the other: nothing is left of a closed surface, whose triangles meet two to an edge.
+    open: u64,
+    broken: bool,
+}
+
+impl Solid {
+    fn add(&mut self, t: [[f32; 3]; 3]) {
+        let o = *self.origin.get_or_insert(t[0]);
+        let [a, b, c] = t.map(|p| [0, 1, 2].map(|i| p[i] as f64 - o[i] as f64));
+        self.volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6.0;
+        let k = t.map(|p| p.iter().fold(0, |h, v| mixed(h ^ norm_f32_bits(*v) as u64)));
+        for (p, q) in [(k[0], k[1]), (k[1], k[2]), (k[2], k[0])] {
+            let edge = mixed(p.min(q)).wrapping_add(p.max(q));
+            self.open = match p.cmp(&q) {
+                std::cmp::Ordering::Less => self.open.wrapping_add(mixed(edge)),
+                std::cmp::Ordering::Greater => self.open.wrapping_sub(mixed(edge)),
+                std::cmp::Ordering::Equal => self.open,
+            };
+        }
+    }
+
+    /// A face of any number of corners, as triangles around its first.
+    fn add_face(&mut self, points: &[[f32; 3]], corners: &[usize]) {
+        let found: Option<Vec<[f32; 3]>> = corners.iter().map(|&i| points.get(i).copied()).collect();
+        let Some(found) = found else { return self.broken = true };
+        for i in 2..found.len() {
+            self.add([found[0], found[i - 1], found[i]]);
+        }
+    }
+
+    /// None for a surface with holes, which holds nothing.
+    fn volume(&self) -> Option<f64> {
+        (!self.broken && self.open == 0 && self.volume.is_finite() && self.volume != 0.0).then(|| self.volume.abs())
+    }
+}
+
+/// Spreads a number over all 64 bits (the finalizer of SplitMix64).
+fn mixed(v: u64) -> u64 {
+    let v = v.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let v = (v ^ (v >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    let v = (v ^ (v >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    v ^ (v >> 31)
 }
 
 fn unit_to_mm(unit: Option<&str>) -> f64 {
@@ -115,6 +171,10 @@ pub fn read_model(path: &Path, ext: &str, parts: &[PartFile]) -> Result<Values, 
         out.push(("model_depth".into(), RawValue::Num(round_mm(d * scale))));
         out.push(("model_height".into(), RawValue::Num(round_mm(h * scale))));
     }
+    // cubic millimetres to centimetres, to the nearest cubic millimetre
+    if let Some(v) = f.volume.map(|v| (v * unit_to_mm(f.unit).powi(3)).round() / 1000.0).filter(|v| *v > 0.0) {
+        out.push(("model_volume".into(), RawValue::Num(v)));
+    }
     Ok(out)
 }
 
@@ -164,21 +224,25 @@ fn read_stl_binary(path: &Path, len: u64) -> Result<Option<ModelFacts>, String> 
     let weld = (tri_count as usize).saturating_mul(3) <= WELD_LIMIT;
     let mut verts: HashSet<[u32; 3]> = if weld { HashSet::with_capacity((tri_count as usize).min(1 << 20)) } else { HashSet::new() };
     let mut bb = BBox::new();
+    let mut solid = Solid::default();
     let mut rec = [0u8; 50];
     for _ in 0..tri_count {
         if f.read_exact(&mut rec).is_err() {
             break;
         }
-        for vi in 0..3 {
+        let mut corners = [[0f32; 3]; 3];
+        for (vi, corner) in corners.iter_mut().enumerate() {
             let off = 12 + vi * 12;
             let x = f32::from_le_bytes([rec[off], rec[off + 1], rec[off + 2], rec[off + 3]]);
             let y = f32::from_le_bytes([rec[off + 4], rec[off + 5], rec[off + 6], rec[off + 7]]);
             let z = f32::from_le_bytes([rec[off + 8], rec[off + 9], rec[off + 10], rec[off + 11]]);
             bb.include([x as f64, y as f64, z as f64]);
+            *corner = [x, y, z];
             if weld {
                 verts.insert([norm_f32_bits(x), norm_f32_bits(y), norm_f32_bits(z)]);
             }
         }
+        solid.add(corners);
     }
     Ok(Some(ModelFacts {
         triangles: tri_count,
@@ -187,6 +251,7 @@ fn read_stl_binary(path: &Path, len: u64) -> Result<Option<ModelFacts>, String> 
         textured: false,
         unit: None,
         bbox: bb.is_valid().then_some(bb),
+        volume: solid.volume(),
     }))
 }
 
@@ -196,6 +261,8 @@ fn read_stl_ascii(path: &Path) -> Result<Option<ModelFacts>, String> {
     let mut verts: HashSet<[u32; 3]> = HashSet::new();
     let mut weld = true;
     let mut bb = BBox::new();
+    let mut solid = Solid::default();
+    let mut triangle = [[0f32; 3]; 3];
     for line in f.lines() {
         let Ok(line) = line else { break };
         let t = line.trim_start();
@@ -209,7 +276,11 @@ fn read_stl_ascii(path: &Path) -> Result<Option<ModelFacts>, String> {
         let mut it = rest.split_whitespace();
         let (Some(sx), Some(sy), Some(sz)) = (it.next(), it.next(), it.next()) else { continue };
         let (Ok(x), Ok(y), Ok(z)) = (sx.parse::<f32>(), sy.parse::<f32>(), sz.parse::<f32>()) else { continue };
+        triangle[corners % 3] = [x, y, z];
         corners += 1;
+        if corners % 3 == 0 {
+            solid.add(triangle);
+        }
         bb.include([x as f64, y as f64, z as f64]);
         if weld {
             if corners > WELD_LIMIT {
@@ -228,6 +299,7 @@ fn read_stl_ascii(path: &Path) -> Result<Option<ModelFacts>, String> {
         textured: false,
         unit: None,
         bbox: bb.is_valid().then_some(bb),
+        volume: solid.volume(),
     }))
 }
 
@@ -330,6 +402,13 @@ struct PlyElement {
     props: Vec<PlyProp>,
 }
 
+/// The points faces refer to, in the order of the file; those after the last one kept are found missing.
+fn keep_point(points: &mut Vec<[f32; 3]>, p: [f64; 3]) {
+    if points.len() < POINTS_KEPT {
+        points.push(p.map(|v| v as f32));
+    }
+}
+
 fn read_ply(path: &Path) -> Result<Option<ModelFacts>, String> {
     let mut r = BufReader::new(std::fs::File::open(path).map_err(|e| e.to_string())?);
     let mut line = String::new();
@@ -371,6 +450,9 @@ fn read_ply(path: &Path) -> Result<Option<ModelFacts>, String> {
     let mut bb = BBox::new();
     let mut vertex_count = 0u64;
     let mut triangles = 0u64;
+    let mut solid = Solid::default();
+    let mut points: Vec<[f32; 3]> = Vec::new();
+    let mut corners: Vec<usize> = Vec::new();
     if fmt == "ascii" {
         for el in &elements {
             let is_vert = el.name == "vertex";
@@ -395,6 +477,7 @@ fn read_ply(path: &Path) -> Result<Option<ModelFacts>, String> {
                     break;
                 }
                 if is_vert {
+                    let mut at = [f64::NAN; 3];
                     if let (Some(ax), Some(ay), Some(az)) = (ix, iy, iz) {
                         let cols: Vec<&str> = line.split_whitespace().collect();
                         if let (Some(x), Some(y), Some(z)) = (
@@ -402,13 +485,20 @@ fn read_ply(path: &Path) -> Result<Option<ModelFacts>, String> {
                             cols.get(ay).and_then(|s| s.parse::<f64>().ok()),
                             cols.get(az).and_then(|s| s.parse::<f64>().ok()),
                         ) {
-                            bb.include([x, y, z]);
+                            at = [x, y, z];
+                            bb.include(at);
                         }
                     }
+                    keep_point(&mut points, at);
                 } else if is_face {
-                    if let Some(n) = line.split_whitespace().next().and_then(|s| s.parse::<u64>().ok()) {
+                    let mut cols = line.split_whitespace();
+                    if let Some(n) = cols.next().and_then(|s| s.parse::<u64>().ok()) {
                         if n >= 3 {
                             triangles = triangles.saturating_add(n - 2);
+                            corners.clear();
+                            corners.extend(cols.take(n.min(line.len() as u64) as usize).map_while(|s| s.parse::<usize>().ok()));
+                            solid.broken |= corners.len() as u64 != n;
+                            solid.add_face(&points, &corners);
                         }
                     }
                 }
@@ -446,6 +536,19 @@ fn read_ply(path: &Path) -> Result<Option<ModelFacts>, String> {
                         }
                         PlyProp::List(name, ct, it) => {
                             let n = ct.read_usize(&mut r, le).map_err(|e| e.to_string())?;
+                            let face = is_face && matches!(name.as_str(), "vertex_indices" | "vertex_index");
+                            if face && n <= FACE_CORNERS {
+                                corners.clear();
+                                for _ in 0..n {
+                                    corners.push(it.read_usize(&mut r, le).map_err(|e| e.to_string())?);
+                                }
+                                // counted once its corners are there, not as the file says
+                                if n >= 3 {
+                                    triangles = triangles.saturating_add((n - 2) as u64);
+                                    solid.add_face(&points, &corners);
+                                }
+                                continue;
+                            }
                             let skip = n.saturating_mul(it.size());
                             let mut left = skip;
                             while left > 0 {
@@ -453,15 +556,16 @@ fn read_ply(path: &Path) -> Result<Option<ModelFacts>, String> {
                                 r.read_exact(&mut scratch[..take]).map_err(|e| e.to_string())?;
                                 left -= take;
                             }
-                            // counted once its corners are there, not as the file says
-                            if is_face && matches!(name.as_str(), "vertex_indices" | "vertex_index") && n >= 3 {
+                            if face {
                                 triangles = triangles.saturating_add((n - 2) as u64);
+                                solid.broken = true;
                             }
                         }
                     }
                 }
                 if is_vert {
                     bb.include([x, y, z]);
+                    keep_point(&mut points, [x, y, z]);
                 }
             }
         }
@@ -475,6 +579,7 @@ fn read_ply(path: &Path) -> Result<Option<ModelFacts>, String> {
         textured: false,
         unit: None,
         bbox: bb.is_valid().then_some(bb),
+        volume: solid.volume(),
     }))
 }
 
@@ -488,6 +593,9 @@ fn read_obj(path: &Path, parts: &[PartFile]) -> Result<Option<ModelFacts>, Strin
     let mut objects = 0u64;
     let mut cur_has_faces = false;
     let mut mtllibs: Vec<String> = Vec::new();
+    let mut solid = Solid::default();
+    let mut points: Vec<[f32; 3]> = Vec::new();
+    let mut corners: Vec<usize> = Vec::new();
     for line in f.lines() {
         let Ok(line) = line else { break };
         let t = line.trim();
@@ -502,12 +610,21 @@ fn read_obj(path: &Path, parts: &[PartFile]) -> Result<Option<ModelFacts>, Strin
                 it.next().and_then(|s| s.parse::<f64>().ok()),
             ) {
                 bb.include([x, y, z]);
+                keep_point(&mut points, [x, y, z]);
                 vertices += 1;
             }
         } else if let Some(rest) = t.strip_prefix("f ").or_else(|| t.strip_prefix("f\t")) {
-            let n = rest.split_whitespace().count() as u64;
+            corners.clear();
+            // `7/1/3` starts with the point's number, counted from 1, or back from the last one when negative
+            corners.extend(rest.split_whitespace().map(|c| match c.split('/').next().and_then(|n| n.parse::<i64>().ok()) {
+                Some(n) if n < 0 => (vertices as i64 + n).try_into().unwrap_or(usize::MAX),
+                Some(n) => (n - 1).try_into().unwrap_or(usize::MAX),
+                None => usize::MAX,
+            }));
+            let n = corners.len() as u64;
             if n >= 3 {
                 triangles += n - 2;
+                solid.add_face(&points, &corners);
                 if !cur_has_faces {
                     objects += 1;
                     cur_has_faces = true;
@@ -530,6 +647,7 @@ fn read_obj(path: &Path, parts: &[PartFile]) -> Result<Option<ModelFacts>, Strin
         textured,
         unit: None,
         bbox: bb.is_valid().then_some(bb),
+        volume: solid.volume(),
     }))
 }
 
@@ -656,9 +774,15 @@ fn mul_mat34(a: &Mat34, b: &Mat34) -> Mat34 {
     out
 }
 
+/// How many times larger a shape gets, by the three rows or columns it is turned and stretched with.
+fn scale_of(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> f64 {
+    (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])).abs()
+}
+
 struct ThreeMfMesh {
     verts: Vec<[f64; 3]>,
     tris: u64,
+    volume: Option<f64>,
 }
 
 struct ThreeMfComponent {
@@ -727,6 +851,8 @@ fn read_3mf(path: &Path) -> Result<Option<ModelFacts>, String> {
                 if let Some(mesh_node) = node.children().find(|c| c.tag_name().name() == "mesh") {
                     let mut verts = Vec::new();
                     let mut tris = 0u64;
+                    let mut solid = Solid::default();
+                    let mut points: Vec<[f32; 3]> = Vec::new();
                     for child in mesh_node.children() {
                         match child.tag_name().name() {
                             "vertices" => {
@@ -737,16 +863,20 @@ fn read_3mf(path: &Path) -> Result<Option<ModelFacts>, String> {
                                         v.attribute("z").and_then(|s| s.parse::<f64>().ok()),
                                     ) {
                                         verts.push([x, y, z]);
+                                        keep_point(&mut points, [x, y, z]);
                                     }
                                 }
                             }
                             "triangles" => {
-                                tris += child.children().filter(|c| c.tag_name().name() == "triangle").count() as u64;
+                                for t in child.children().filter(|c| c.tag_name().name() == "triangle") {
+                                    tris += 1;
+                                    solid.add_face(&points, &["v1", "v2", "v3"].map(|k| t.attribute(k).and_then(|s| s.parse().ok()).unwrap_or(usize::MAX)));
+                                }
                             }
                             _ => {}
                         }
                     }
-                    objects.insert((key_path.clone(), id.to_string()), ThreeMfObj::Mesh(ThreeMfMesh { verts, tris }));
+                    objects.insert((key_path.clone(), id.to_string()), ThreeMfObj::Mesh(ThreeMfMesh { verts, tris, volume: solid.volume() }));
                 } else if let Some(comps_node) = node.children().find(|c| c.tag_name().name() == "components") {
                     let mut list = Vec::new();
                     for comp in comps_node.children().filter(|c| c.tag_name().name() == "component") {
@@ -804,6 +934,7 @@ fn read_3mf(path: &Path) -> Result<Option<ModelFacts>, String> {
         vertices: u64,
         objects: u64,
         work: u64,
+        volume: Option<f64>,
     }
     /// Adds an object and what it is made of; false once that took more than `WORK_3MF`, as a small file of parts used by parts many times over can stand for billions.
     fn visit_3mf(key: &(String, String), mat: &Mat34, depth: usize, objects: &HashMap<(String, String), ThreeMfObj>, sum: &mut Sum) -> bool {
@@ -814,6 +945,7 @@ fn read_3mf(path: &Path) -> Result<Option<ModelFacts>, String> {
                 sum.work += m.verts.len() as u64;
                 sum.objects += 1;
                 sum.triangles += m.tris;
+                sum.volume = sum.volume.zip(m.volume).map(|(all, v)| all + v * scale_of([mat[0], mat[1], mat[2]], [mat[3], mat[4], mat[5]], [mat[6], mat[7], mat[8]]));
                 sum.vertices += m.verts.len() as u64;
                 for v in &m.verts {
                     sum.bb.include(apply_mat34(*v, mat));
@@ -824,7 +956,7 @@ fn read_3mf(path: &Path) -> Result<Option<ModelFacts>, String> {
         }
     }
 
-    let mut sum = Sum { bb: BBox::new(), triangles: 0, vertices: 0, objects: 0, work: 0 };
+    let mut sum = Sum { bb: BBox::new(), triangles: 0, vertices: 0, objects: 0, work: 0, volume: Some(0.0) };
     let whole = if build_items.is_empty() {
         objects.iter().filter(|(_, o)| matches!(o, ThreeMfObj::Mesh(_))).all(|(k, _)| visit_3mf(k, &MAT34_ID, 0, &objects, &mut sum))
     } else {
@@ -833,7 +965,7 @@ fn read_3mf(path: &Path) -> Result<Option<ModelFacts>, String> {
     if !whole {
         return Ok(None);
     }
-    let Sum { bb, triangles, vertices, objects: obj_count, .. } = sum;
+    let Sum { bb, triangles, vertices, objects: obj_count, volume, .. } = sum;
 
     Ok(Some(ModelFacts {
         triangles,
@@ -842,6 +974,7 @@ fn read_3mf(path: &Path) -> Result<Option<ModelFacts>, String> {
         textured,
         unit: Some(unit),
         bbox: bb.is_valid().then_some(bb),
+        volume,
     }))
 }
 
@@ -964,6 +1097,27 @@ fn load_gltf_buffer<'a>(idx: usize, root: &serde_json::Value, gltf_path: &Path, 
     cache.get(&idx).and_then(|o| o.as_deref())
 }
 
+/// The corners of a part's triangles by their numbers, read from the file's buffers; None for kinds not read.
+fn gltf_corners(prim: &serde_json::Value, points: usize, root: &serde_json::Value, path: &Path, glb_bin: &Option<Vec<u8>>, parts: &[PartFile], cache: &mut HashMap<usize, Option<Vec<u8>>>) -> Option<Vec<usize>> {
+    if prim.get("mode").and_then(|v| v.as_u64()).unwrap_or(4) != 4 {
+        return None;
+    }
+    let Some(i) = prim.get("indices").and_then(|v| v.as_u64()) else { return Some((0..points).collect()) };
+    let acc = root.get("accessors")?.get(i as usize).filter(|a| a.get("sparse").is_none())?;
+    let view = root.get("bufferViews")?.get(acc.get("bufferView")?.as_u64()? as usize).filter(|v| v.get("extensions").is_none())?;
+    let size = match acc.get("componentType")?.as_u64()? {
+        5121 => 1,
+        5123 => 2,
+        5125 => 4,
+        _ => return None,
+    };
+    let at = |v: &serde_json::Value| v.get("byteOffset").and_then(|o| o.as_u64()).unwrap_or(0) as usize;
+    let from = at(view).checked_add(at(acc))?;
+    let bytes = load_gltf_buffer(view.get("buffer")?.as_u64()? as usize, root, path, glb_bin, parts, cache)?;
+    let all = bytes.get(from..from.checked_add((acc.get("count")?.as_u64()? as usize).checked_mul(size)?)?)?;
+    Some(all.chunks_exact(size).map(|b| b.iter().rev().fold(0, |n, x| n << 8 | *x as usize)).collect())
+}
+
 fn material_has_texture(mat: &serde_json::Value) -> bool {
     let Some(obj) = mat.as_object() else { return false };
     for (k, v) in obj {
@@ -1035,10 +1189,15 @@ fn parse_gltf_json(root: &serde_json::Value, path: &Path, glb_bin: Option<Vec<u8
     let mut objects = 0u64;
     let mut textured = false;
     let mut buf_cache: HashMap<usize, Option<Vec<u8>>> = HashMap::new();
+    // a mesh may be used many times over
+    let mut volumes: HashMap<usize, Option<f64>> = HashMap::new();
+    let mut volume = Some(0.0);
 
     for (mi, world) in &mesh_instances {
         let Some(mesh) = meshes.get(*mi) else { continue };
         let Some(prims) = mesh.get("primitives").and_then(|v| v.as_array()) else { continue };
+        let measured = volumes.contains_key(mi);
+        let mut solid = Solid::default();
         for prim in prims {
             objects += 1;
             let mode = prim.get("mode").and_then(|v| v.as_u64()).unwrap_or(4);
@@ -1062,6 +1221,7 @@ fn parse_gltf_json(root: &serde_json::Value, path: &Path, glb_bin: Option<Vec<u8
 
             // Compute exact world-space bounding box from POSITION buffer when uncompressed, falling back to transformed accessor min/max corners (which also covers Draco/Meshopt meshes).
             let mut exact_done = false;
+            let mut points: Vec<[f32; 3]> = Vec::new();
             if let Some(acc) = pos_acc {
                 let compressed = prim.get("extensions").is_some_and(|e| e.get("KHR_draco_mesh_compression").is_some());
                 let comp_type = acc.get("componentType").and_then(|v| v.as_u64()).unwrap_or(0);
@@ -1080,10 +1240,11 @@ fn parse_gltf_json(root: &serde_json::Value, path: &Path, glb_bin: Option<Vec<u8
                                         if base.saturating_add((pos_count as usize - 1).saturating_mul(stride)).saturating_add(12) <= bytes.len() {
                                             for k in 0..pos_count as usize {
                                                 let o = base + k * stride;
-                                                let x = f32::from_le_bytes([bytes[o], bytes[o + 1], bytes[o + 2], bytes[o + 3]]) as f64;
-                                                let y = f32::from_le_bytes([bytes[o + 4], bytes[o + 5], bytes[o + 6], bytes[o + 7]]) as f64;
-                                                let z = f32::from_le_bytes([bytes[o + 8], bytes[o + 9], bytes[o + 10], bytes[o + 11]]) as f64;
-                                                bb.include(apply_mat4(world, [x, y, z]));
+                                                let p = [0, 4, 8].map(|i| f32::from_le_bytes([bytes[o + i], bytes[o + i + 1], bytes[o + i + 2], bytes[o + i + 3]]));
+                                                bb.include(apply_mat4(world, p.map(f64::from)));
+                                                if !measured {
+                                                    points.push(p);
+                                                }
                                             }
                                             exact_done = true;
                                         }
@@ -1111,7 +1272,16 @@ fn parse_gltf_json(root: &serde_json::Value, path: &Path, glb_bin: Option<Vec<u8
                     }
                 }
             }
+            if !measured {
+                let whole = exact_done && pos_acc.is_some_and(|a| a.get("sparse").is_none());
+                match whole.then(|| gltf_corners(prim, points.len(), root, path, &glb_bin, parts, &mut buf_cache)).flatten() {
+                    Some(corners) => corners.chunks_exact(3).for_each(|t| solid.add_face(&points, t)),
+                    None => solid.broken = true,
+                }
+            }
         }
+        let own = *volumes.entry(*mi).or_insert_with(|| solid.volume());
+        volume = volume.zip(own).map(|(all, v)| all + v * scale_of([world[0], world[1], world[2]], [world[4], world[5], world[6]], [world[8], world[9], world[10]]));
     }
 
     Ok(Some(ModelFacts {
@@ -1121,5 +1291,6 @@ fn parse_gltf_json(root: &serde_json::Value, path: &Path, glb_bin: Option<Vec<u8
         textured,
         unit: Some("m"),
         bbox: bb.is_valid().then_some(bb),
+        volume,
     }))
 }

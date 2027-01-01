@@ -3763,6 +3763,10 @@
             "label": "高度（mm）",
             "description": "沿模型向上轴测得的高度，以毫米表示。文件未指定单位时按毫米处理。"
           },
+          "model_volume": {
+            "label": "体积（cm³）",
+            "description": "以立方厘米表示的模型体积，仅适用于没有孔洞的封闭模型。文件未指定单位时按毫米处理。"
+          },
           "model_unit": {
             "label": "模型单位",
             "description": "文件声明的单位。3MF 和 glTF 文件会声明单位。"

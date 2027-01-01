@@ -144,7 +144,7 @@ const RECORDED_EXTS: &[&str] = &["mp4", "mov", "m4v", "3gp"];
 const RECORDED_KEYS: &[&str] = &["taken_at", "gps_lat", "gps_lon", "gps_alt"];
 const COMIC_KEYS: &[&str] = &["pages", "title", "author", "series", "series_index", "published", "publisher", "language", "genre"];
 const BOOK_KEYS: &[&str] = &["pages", "words", "title", "author", "series", "series_index", "published", "publisher", "language", "isbn", "identifiers", "genre"];
-const MODEL_KEYS: &[&str] = &["model_triangles", "model_width", "model_depth", "model_height", "model_unit", "model_textured", "model_vertices", "model_objects"];
+const MODEL_KEYS: &[&str] = &["model_triangles", "model_width", "model_depth", "model_height", "model_volume", "model_unit", "model_textured", "model_vertices", "model_objects"];
 
 // A reader's version goes up when what it reads from the same file changes; each library then reads that reader's files again once.
 const EXIF_VERSION: u32 = 2;
@@ -156,7 +156,7 @@ const RECORDED_VERSION: u32 = 1;
 const FONTS_VERSION: u32 = 2;
 const COMICS_VERSION: u32 = 2;
 const BOOKS_VERSION: u32 = 2;
-const MODELS_VERSION: u32 = 1;
+const MODELS_VERSION: u32 = 2;
 
 fn image_exif(path: &Path, _: &FileInfo, c: &mut Cache) -> Outcome {
     Outcome::Read(c.exif(path).clone())

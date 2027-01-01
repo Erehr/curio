@@ -49,6 +49,7 @@ Curio reads each supported mesh in the background and populates the **Model** wi
 | **Width (mm)** (`model_width`) | Decimal number | Grouped under the **Model size (mm)** filter |
 | **Depth (mm)** (`model_depth`) | Decimal number | Grouped under the **Model size (mm)** filter |
 | **Height (mm)** (`model_height`) | Decimal number | Height along the standing axis; grouped under **Model size (mm)** |
+| **Volume (cm³)** (`model_volume`) | Decimal number | Volume of a closed model. Left out for models with holes and for compressed glTF |
 | **Model unit** (`model_unit`) | Single choice | `µm`, `mm`, `cm`, `m`, `in`, `ft` (files without declared units default to `mm`) |
 | **Textured** (`model_textured`) | Yes / No | True when materials reference image textures |
 | **Vertices** (`model_vertices`) | Whole number | *Off by default.* Enable in **Settings › Fields** to filter or search by vertex count |
