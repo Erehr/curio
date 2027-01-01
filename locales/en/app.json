@@ -4017,6 +4017,9 @@
           "series": {
             "label": "Series"
           },
+          "season": {
+            "label": "Season"
+          },
           "series_index": {
             "label": "Number in series"
           },

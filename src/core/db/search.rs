@@ -393,6 +393,17 @@ fn sort_sql(sort: &Sort, cat: &FieldCatalog) -> SortSql {
                 let mut join_params = vec![Value::Integer(f.id)];
                 // NULLs last regardless of direction
                 let mut order = format!("_sfv.{col} IS NULL, _sfv.{col}{collate} {dir}");
+                // the seasons of a show each count their episodes from 1, as the discs of an album do their tracks
+                let parts: &[&str] = match f.key.as_str() {
+                    "series" => &["season"],
+                    "album" => &["disc", "track"],
+                    _ => &[],
+                };
+                for s in parts.iter().filter_map(|k| cat.custom(k)).filter(|s| s.sorts()) {
+                    extra_join.push_str(&format!(" LEFT JOIN field_values _sfv_{0} ON _sfv_{0}.asset_id = a.id AND _sfv_{0}.field_id = ? AND _sfv_{0}.idx = 0", s.key));
+                    join_params.push(Value::Integer(s.id));
+                    order.push_str(&format!(", _sfv_{0}.num_value IS NULL, _sfv_{0}.num_value ASC", s.key));
+                }
                 // a field paired with this one (such as series_index with series) orders items within ties
                 if let Some(p) = cat.by_key.values().find(|p| p.pair.as_deref() == Some(f.key.as_str()) && p.sorts()) {
                     let pcol = if p.ftype.is_numeric() { "num_value" } else { "text_value" };

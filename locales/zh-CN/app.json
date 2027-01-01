@@ -3845,6 +3845,9 @@
           "series": {
             "label": "系列"
           },
+          "season": {
+            "label": "季"
+          },
           "series_index": {
             "label": "系列编号"
           },

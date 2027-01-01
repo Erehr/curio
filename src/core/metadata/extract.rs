@@ -49,6 +49,7 @@ pub fn builtin_schemas() -> Vec<FieldDef> {
         mk("studio", "Studio", FieldType::Text, VIDEO_OWNER, "row", ""),
         mk("director", "Director", FieldType::Text, VIDEO_OWNER, "row", ""),
         mk("series", "Series", FieldType::Text, VIDEO_OWNER, "row", ""),
+        mk("season", "Season", FieldType::Integer, VIDEO_OWNER, "row", ""),
         {
             let mut f = mk("series_index", "Number in series", FieldType::Float, VIDEO_OWNER, "row", "");
             f.pair = Some("series".into());

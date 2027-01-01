@@ -78,7 +78,7 @@ Plugins can declare two relationships between related fields (see [Field declara
     - In the Inspector, paired values appear beside each primary value in parentheses (`my_lora (0.8)`).
     - In **Settings › Fields**, a paired secondary field displays *"In the &lt;Parent&gt; filter, beside each value"* instead of its own filter style control.
     - Multi-value paired fields are filtered inside their parent's list popover (with Min/Max inputs beside each value). Single-value paired fields work both inside their parent filter and standalone.
-    - Paired secondary fields are hidden from **Sort by** and **Group by** menus. Sorting by the primary field sorts case-insensitively on the primary value and tie-breaks ascending on the paired field (so sorting by `Series` orders books by `Number in series`).
+    - Paired secondary fields are hidden from **Sort by** and **Group by** menus. Sorting by the primary field sorts case-insensitively on the primary value and tie-breaks ascending on the paired field (so sorting by `Series` orders books by `Number in series`, and episodes of a show by `Season` first). Sorting by `Album` orders songs by `Disc` and `Track`.
     - Switching off either side of a pair switches off its partner too.
 - **Grouped numeric filters**: Combines several numeric fields into one shared filter popover (such as camera exposure settings or generation parameters). Enter min and max bounds across related fields in one place.
 
