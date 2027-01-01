@@ -3657,7 +3657,8 @@
         "description": "Covers, waveforms, playback and audio metadata.",
         "widgets": {
           "audio": {
-            "tags": "Audio"
+            "tags": "Audio",
+            "album": "Album"
           }
         },
         "fields": {

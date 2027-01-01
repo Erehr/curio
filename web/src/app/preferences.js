@@ -289,6 +289,11 @@ export function mergeUi(ui) {
     for (const l of Object.values(out.layouts)) for (const zones of [l.zones, ...Object.values(l.screens || {})]) withDetails(zones)
     out.detailsWidgetMigrated = true
   }
+  // Series was offered on audio too before Album was a widget
+  for (const l of Object.values(out.layouts)) {
+    const audio = l.screens?.audio || {}
+    for (const [zone, ids] of Object.entries(audio)) if (Array.isArray(ids) && ids.includes('curio.reader.series')) audio[zone] = [...new Set(ids.map((id) => (id === 'curio.reader.series' ? 'audio.album' : id)))]
+  }
   out.layoutFor = { ...DEFAULT_FOR, ...out.layoutFor }
   for (const slot of ['horizontal', 'vertical']) if (!out.layouts[out.layoutFor[slot]] && !isBuiltinLayout(out.layoutFor[slot])) out.layoutFor[slot] = DEFAULT_FOR[slot]
   // display.view became display.layout in 1.4.0, globally and in each folder's own view
@@ -331,15 +336,18 @@ export function mergeUi(ui) {
   return out
 }
 
+// the widget beside one about videos or audio that lists the rest of their series or album
+const LISTS = { 'video.info': 'curio.reader.series', 'audio.tags': 'audio.album' }
 const RENAMED_WIDGETS = { 'audio.info': 'w.details', 'curio.reader.genres': 'w.genres' }
 function withDetails(zones) {
   for (const [zone, ids] of Object.entries(zones || {})) {
     if (!Array.isArray(ids)) continue
     const now = ids.map((id) => RENAMED_WIDGETS[id] || id)
-    for (const about of ['video.info', 'audio.tags']) {
+    for (const about of Object.keys(LISTS)) {
       const at = now.indexOf(about)
       if (at < 0) continue
       if (!now.includes('w.details')) now.splice(at + 1, 0, 'w.details')
+      if (!now.includes(LISTS[about])) now.splice(at + 1, 0, LISTS[about])
       if (!now.includes('w.genres')) now.splice(at, 0, 'w.genres')
     }
     zones[zone] = [...new Set(now)]

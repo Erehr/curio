@@ -3485,7 +3485,8 @@
         "description": "支持封面、波形、播放和音频元数据。",
         "widgets": {
           "audio": {
-            "tags": "音频"
+            "tags": "音频",
+            "album": "专辑"
           }
         },
         "fields": {

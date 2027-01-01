@@ -2,29 +2,36 @@
 import { computed, ref } from 'vue'
 import AppIcon from '../shared/AppIcon.vue'
 import { S } from '../app/state.js'
+import { KIND_ICON } from '../formats/index.js'
 import { call } from '../platform/ipc.js'
-import { asset, fieldValues } from '../library/itemSelectors.js'
+import { asset, seriesOf } from '../library/itemSelectors.js'
+import { itemFiles, showFile, viewerFile } from '../viewer/session.js'
 import { seriesRowsFor } from './seriesState.js'
 import { t } from './readerText.js'
 
+// the Series widget, and the Album one of audio
+const props = defineProps({ type: String })
 const badThumbs = ref(new Set())
 
-const seriesName = computed(() => {
-  const f = S.sidebar.fields.find((x) => x.key === 'series')
-  return f ? fieldValues.value[f.id]?.[0]?.text || '' : ''
-})
-const rows = computed(() => seriesRowsFor(seriesName.value))
+const rows = computed(() => seriesRowsFor(seriesOf(props.type)))
+const numWidth = computed(() => `${Math.max(2, ...rows.value.map((r) => r.num.length))}ch`)
 
 const stateIcon = (s) => (s === 'finished' ? 'check' : s === 'dropped' ? 'ban' : s === 'want' ? 'bookmark' : null)
 
+// in the viewer an item may show a file grouped into it
+const inViewer = computed(() => !!S.viewer && S.viewer.id === asset.value?.id)
+const isCurrent = (row) => (inViewer.value && itemFiles().length ? row.id === viewerFile() : row.uid === asset.value?.uid)
+
 function pick(row) {
-  if (row.uid === asset.value?.uid) return
-  if (S.viewer) call('viewer.open', { id: row.uid }).catch(() => {})
-  else call('selection.set', { ids: [row.uid] }).catch(() => {})
+  if (isCurrent(row)) return
+  const item = row.of || row.uid
+  if (inViewer.value && item === asset.value.uid) showFile(row.id)
+  else if (S.viewer) call('viewer.open', { id: row.uid }).catch(() => {})
+  else if (item !== asset.value?.uid) call('selection.set', { ids: [item] }).catch(() => {})
 }
 
 function open(row) {
-  if (row.uid === asset.value?.uid && S.viewer) return
+  if (S.viewer && isCurrent(row)) return
   call('viewer.open', { id: row.uid }).catch(() => {})
 }
 
@@ -36,12 +43,12 @@ function markBad(url) {
 
 <template>
   <div v-if="rows.length >= 2" class="series-list">
-    <div v-for="r in rows" :key="r.uid" class="s-row" :class="{ current: r.uid === asset?.uid }" @click="pick(r)" @dblclick="open(r)">
+    <div v-for="r in rows" :key="r.uid" class="s-row" :class="{ current: isCurrent(r) }" @click="pick(r)" @dblclick="open(r)">
       <div class="s-thumb">
         <img v-if="r.thumb && !badThumbs.has(r.thumb)" :src="r.thumb" alt="" loading="lazy" @error="markBad(r.thumb)" />
-        <AppIcon v-else name="book" :size="16" class="faint" />
+        <AppIcon v-else :name="type === 'audio.album' ? KIND_ICON.audio : 'book'" :size="16" class="faint" />
       </div>
-      <span class="s-num">{{ r.num }}</span>
+      <span class="s-num" :style="{ minWidth: numWidth }">{{ r.num }}</span>
       <span class="s-title">{{ r.title }}</span>
       <span v-if="stateIcon(r.readState)" class="s-state" :class="r.readState" v-tooltip.left="t(`reader.states.${r.readState}`)" :aria-label="t(`reader.states.${r.readState}`)">
         <AppIcon :name="stateIcon(r.readState)" :size="14" />
@@ -58,7 +65,7 @@ function markBad(url) {
 .s-row.current { background: var(--active); }
 .s-thumb { flex: none; width: round(2.8rem, 1px); height: round(2.8rem, 1px); display: grid; place-items: center; overflow: hidden; border-radius: calc(3px * var(--r)); }
 .s-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: calc(3px * var(--r)); }
-.s-num { flex: none; min-width: 2ch; text-align: right; color: var(--text-muted); font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+.s-num { flex: none; text-align: right; color: var(--text-muted); font-size: 0.92rem; font-variant-numeric: tabular-nums; }
 .s-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .s-state { flex: none; display: inline-flex; align-items: center; color: var(--text-muted); font-size: 0.92rem; font-variant-numeric: tabular-nums; }
 .s-state.finished { color: var(--accent); }

@@ -214,7 +214,7 @@ export const itemInspector = (own = []) => ['w.preview', ...ITEM_FIELDS, ...own.
 const ITEM_INSPECTOR = {
   image: ['w.preview', 'w.palette', 'w.histogram', ...ITEM_FIELDS, 'exif.camera', 'ai.generation', 'ai.model', 'ai.triggers', 'w.batch'],
   video: itemInspector(['w.genres', 'video.info', 'curio.reader.series', 'w.details']),
-  audio: itemInspector(['w.genres', 'audio.tags', 'w.details']),
+  audio: itemInspector(['w.genres', 'audio.tags', 'audio.album', 'w.details']),
   other: itemInspector(),
 }
 // the screens items show on, whose Inspector is the one a selection of them gets; Format plugins' screens are those of items too

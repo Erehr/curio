@@ -66,4 +66,4 @@ The position is stored privately, so turning pages doesn't cause library change 
 | **Published** (`published`) | Date | Publication date |
 | **Genre** (`genre`) | Multiple choice | Displayed in the **Genres** widget, which audio and videos share |
 
-The **Genres**, **Reading**, **Book** and **Series** widgets show these fields on the Reader screen and can be added to any other in the layout editor. The **Series** widget lists the series by number, then publication date, then title.
+The **Genres**, **Reading**, **Book** and **Series** widgets show these fields on the Reader screen and can be added to any other in the layout editor. The **Series** widget lists the series by number, then publication date, then title. Audio has an **Album** widget that lists the album by disc and track. Grouped files are listed in both when their own metadata names the same series or album.

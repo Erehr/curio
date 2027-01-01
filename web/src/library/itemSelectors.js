@@ -42,6 +42,14 @@ export const userFields = computed(() => {
   return S.sidebar.fields.filter((f) => f.visible && f.indexed !== false && f.owner === 'user' && !placed.has(f.key) && fieldFitsAsset(f, asset.value) && (!f.read_only || (fieldValues.value[f.id] || []).length > 0))
 })
 
+/** What the Series or the Album widget (`type`) lists the rest of, null for an item in none. */
+export function seriesOf(type) {
+  const text = (key) => fieldValues.value[S.sidebar.fields.find((f) => f.key === key)?.id]?.[0]?.text || ''
+  const field = type === 'audio.album' ? 'album' : 'series'
+  const name = asset.value && text(field)
+  return name ? { field, name, artist: field === 'album' ? text('album_artist') : '' } : null
+}
+
 /** A widget's fields for this item: those with a value, and in a plugin's widget its own filled by hand (which can be filled in); a field paired with another listed one (each LoRA's strength with its LoRA) goes on that one's rows. */
 export function pluginFieldsOf(w) {
   if (!w) return []
@@ -58,11 +66,7 @@ export function widgetEmpty(info, type) {
   const a = asset.value
   const w = info?.plugin
   if (type === 'curio.reader.reading') return !a || !READER.includes(String(a.ext).toLowerCase())
-  if (type === 'curio.reader.series') {
-    const f = S.sidebar.fields.find((x) => x.key === 'series')
-    const name = a && f ? fieldValues.value[f.id]?.[0]?.text || '' : ''
-    return !name || seriesRowsFor(name).length < 2
-  }
+  if (type === 'curio.reader.series' || type === 'audio.album') return seriesRowsFor(seriesOf(type)).length < 2
   if (w) return (!!w.kinds?.length && !w.kinds.includes(a?.kind)) || (!!w.exts?.length && !w.exts.includes(String(a?.ext).toLowerCase())) || !pluginFieldsOf(w).length
   if (info?.field) {
     const f = info.field
