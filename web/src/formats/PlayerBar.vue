@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import Slider from 'openvue/slider'
 import { S } from '../app/state.js'
 import { saveUi } from '../app/preferences.js'
-import { stepViewer, viewerPosition } from '../viewer/session.js'
+import { stepToFile, stepViewer, viewerFile, viewerPosition } from '../viewer/session.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppMenu from '../shared/AppMenu.vue'
 import { fmtTime, kindOf, releaseMedia } from './index.js'
@@ -32,7 +32,7 @@ const speed = computed(() => {
 })
 const volume = computed(() => S.ui.playerVolume ?? 1)
 const muted = computed(() => !!S.ui.playerMuted)
-// at the end: play it again, go on to the next item, or stop
+// at the end: play it again, go on to the next file grouped with it or the next item, or stop
 const END_MODES = { repeat: 'repeat-once', next: 'player-track-next', stop: 'repeat-off' }
 const NEXT_MODE = { repeat: 'next', next: 'stop', stop: 'repeat' }
 const endMode = computed(() => (END_MODES[S.ui.playerEnd] ? S.ui.playerEnd : 'repeat'))
@@ -68,11 +68,11 @@ function sync() {
 }
 const EVENTS = ['play', 'pause', 'timeupdate', 'durationchange', 'loadedmetadata', 'seeked']
 function ended() {
-  if (endMode.value !== 'next' || !canNext.value) return
-  const was = S.viewer.id
-  stepViewer(1)
+  if (endMode.value !== 'next' || !S.viewer) return
+  const was = viewerFile()
+  if (!stepToFile((it) => ['audio', 'video'].includes(kindOf(it))) && canNext.value) stepViewer(1)
   // set before the next player reads it, which is once the view is drawn
-  P.goOn = S.viewer.id !== was && kindOf(S.items.get(S.viewer.id)) === 'video'
+  P.goOn = viewerFile() !== was && kindOf(S.items.get(viewerFile())) === 'video'
 }
 function attach(m, old) {
   for (const e of EVENTS) {

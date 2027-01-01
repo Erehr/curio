@@ -117,6 +117,14 @@ export function stepFile(d) {
   return true
 }
 
+/** Goes on to the open item's next file `wanted` takes, such as one to play. Answers whether there was one. */
+export function stepToFile(wanted) {
+  const ids = itemFiles()
+  const next = ids.slice(ids.indexOf(viewerFile()) + 1).find((id) => wanted(S.items.get(id)) && !fileGone(id))
+  if (next != null) showFile(next)
+  return next != null
+}
+
 /** Shows one of the files the viewer steps through. */
 export function showFile(id) {
   if (itemFiles().includes(id) && !unreadable(id)) S.viewer.file = id === S.viewer.id ? null : id
