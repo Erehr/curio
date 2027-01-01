@@ -66,7 +66,7 @@ Click the **×** button on a group (or on one member in **Details**) to dismiss 
 
 ## Ignore list
 
-The **Duplicates** window only supports temporary skipping for the current session. To mark assets as **not duplicates** permanently so future scans never group them again, use the [Duplicates API](../../api/operations/duplicates.md#duplicates-ignore). Permanent ignore marks can be cleared later through the [unignore operation](../../api/operations/duplicates.md#duplicates-unignore).
+Click **Not duplicates** in **Details** to mark a whole group, or the button on one member of a larger group to mark it against the others. Later scans leave them apart. Use **Undo** in the notice to take it back, or the [unignore operation](../../api/operations/duplicates.md#duplicates-unignore) later. Marks are stored in the library, and the [API](../../api/operations/duplicates.md#duplicates-ignore) can set them too.
 
 ## Resolve
 

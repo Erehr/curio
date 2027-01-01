@@ -327,6 +327,25 @@ function drop(g, members = null) {
 }
 // skipping takes a group, or one member of it, out of these results only; nothing is changed in the library
 const skip = (g, i = null) => drop(g, i == null ? null : [i])
+/** Has no search group these again: a whole group, or one member with the others. */
+async function notDuplicates(g, i = null) {
+  const ids = g.members.map((m) => m.id)
+  const scan = result.value
+  try {
+    if (i == null) await call('duplicates.ignore', { ids })
+    else for (const id of ids) if (id !== ids[i]) await call('duplicates.ignore', { ids: [ids[i], id] })
+  } catch (e) {
+    return toast(errorText(e), 'error')
+  }
+  skip(g, i)
+  toast(t('tools.duplicates.marked'), 'info', undefined, async () => {
+    // a group has no marks between its members before, so none from earlier goes
+    await call('duplicates.unignore', { ids, between: true }).catch((e) => toast(errorText(e), 'error'))
+    if (result.value !== scan) return
+    groups.value = [...groups.value.filter((x) => x.key !== g.key), g]
+    bump()
+  })
+}
 
 function clearResults() {
   if (busy.value || job.value || loading.value) return
@@ -774,6 +793,8 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
             <div class="detail-head">
               <Button class="detail-back" severity="secondary" text size="small" :aria-label="$t('tools.duplicates.detail.back')" @click="leaveGroup"><template #icon><AppIcon name="arrow-left" :size="16" /></template></Button>
               <SelectButton v-model="mode" :options="modeOptions" option-label="label" option-value="value" :allow-empty="false" size="small" :aria-label="$t('tools.duplicates.detail.compare')" />
+              <span class="grow" />
+              <Button :label="$t('tools.duplicates.mark')" size="small" severity="secondary" v-tooltip.bottom="$t('tools.duplicates.markHint')" :disabled="!!busy" @click="notDuplicates(detail.g)" />
             </div>
             <div class="compare">
               <div v-if="mode === 'contents' && canCompareArchive" class="archive-compare">
@@ -831,6 +852,7 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
               <Column header="" :style="{ width: '3.7rem' }" :header-style="{ width: '3.7rem' }">
                 <template #body="{ data }">
                   <div v-if="!data.kept" class="dup-actions" @click.stop>
+                    <Button v-if="detail.members.length > 2" severity="secondary" text size="small" v-tooltip.top="$t('tools.duplicates.markOne')" :aria-label="$t('tools.duplicates.markOne')" :disabled="!!busy" @click="notDuplicates(data.g, data.i)"><template #icon><AppIcon name="copy-off" :size="15" /></template></Button>
                     <Button severity="secondary" text size="small" v-tooltip.top="$t('tools.duplicates.results.skip')" :aria-label="$t('tools.duplicates.results.skip')" @click="skip(data.g, data.i)"><template #icon><AppIcon name="x" :size="15" /></template></Button>
                   </div>
                 </template>

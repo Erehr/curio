@@ -289,6 +289,9 @@ pub(super) struct UnignoreParams {
     /// The items whose marks go; every mark unless set.
     #[serde(default)]
     ids: Option<Vec<ItemRef>>,
+    /// Only the marks between these items, not those with any other.
+    #[serde(default)]
+    between: bool,
 }
 
 pub(super) fn duplicates_unignore(c: &Ctx, p: UnignoreParams) -> ApiResult {
@@ -296,7 +299,7 @@ pub(super) fn duplicates_unignore(c: &Ctx, p: UnignoreParams) -> ApiResult {
         Some(refs) => Some(items_of(c, refs)?),
         None => None,
     };
-    let pairs = write_for(c, move |db| Ok((crate::core::duplicates::resolution::unignore(db, ids.as_deref())?, Changed::default())))?;
+    let pairs = write_for(c, move |db| Ok((crate::core::duplicates::resolution::unignore(db, ids.as_deref(), p.between)?, Changed::default())))?;
     Ok(json!({ "pairs": pairs }))
 }
 

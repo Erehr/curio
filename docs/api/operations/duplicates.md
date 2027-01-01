@@ -204,6 +204,7 @@ Remove persistent duplicate-ignore marks for specific items, or clear all ignore
 | Parameter | Type | Description |
 |---|---|---|
 | `ids` | `(string \| number)[]` | Clear marks involving these item IDs. Default: *(all ignored pairs)*. |
+| `between` | `boolean` | Clear only the marks between the items in `ids`, not those with any other item. Default: `false`. |
 | `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ pairs: number }` — number of ignored pairs removed.

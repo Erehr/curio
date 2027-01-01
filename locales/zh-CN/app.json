@@ -4035,6 +4035,10 @@
         "looks": "图片相似度 {percent}",
         "covers": "缩略图相似度 {percent}",
         "video": "视频相似度 {percent}",
+      "mark": "不是重复项",
+      "markHint": "以后的扫描不再将这些项目归为一组。",
+      "markOne": "与其他项目不重复",
+      "marked": "已标记为不是重复项",
         "sound": "音频相似度 {percent}",
         "archive": "共享 {percent} 的文件"
       },

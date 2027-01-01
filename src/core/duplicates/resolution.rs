@@ -24,10 +24,14 @@ pub fn ignore(db: &Db, ids: &[AssetId]) -> DbResult<usize> {
     Ok(n)
 }
 
-/// Takes back pairs marked as not duplicates: those with any of `ids`, or all; answers how many.
-pub fn unignore(db: &Db, ids: Option<&[AssetId]>) -> DbResult<usize> {
+/// Takes back pairs marked as not duplicates: those with any of `ids`, only those `between` them, or all; answers how many.
+pub fn unignore(db: &Db, ids: Option<&[AssetId]>, between: bool) -> DbResult<usize> {
     match ids {
         None => db.conn.execute("DELETE FROM dup_ignored", []).map_err(|e| e.to_string()),
+        Some(ids) if between => {
+            let list = serde_json::json!(ids).to_string();
+            db.conn.execute("DELETE FROM dup_ignored WHERE a IN (SELECT value FROM json_each(?1)) AND b IN (SELECT value FROM json_each(?1))", [list]).map_err(|e| e.to_string())
+        }
         Some(ids) => {
             let mut st = db.conn.prepare_cached("DELETE FROM dup_ignored WHERE a = ?1 OR b = ?1").map_err(|e| e.to_string())?;
             let mut n = 0;

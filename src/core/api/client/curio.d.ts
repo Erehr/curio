@@ -1426,6 +1426,8 @@ declare namespace Curio {
   }
 
   interface DuplicatesUnignoreParams {
+    /** Only the marks between these items, not those with any other. */
+    between?: boolean;
     /** The items whose marks go; every mark unless set. */
     ids?: (string | number)[];
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */

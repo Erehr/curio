@@ -4207,6 +4207,10 @@
         "looks": "Image {percent} similar",
         "covers": "Thumbnail {percent} similar",
         "video": "Video {percent} similar",
+      "mark": "Not duplicates",
+      "markHint": "Later scans leave these assets apart.",
+      "markOne": "Not a duplicate of the others",
+      "marked": "Marked as not duplicates",
         "sound": "Audio {percent} similar",
         "archive": "{percent} shared files"
       },

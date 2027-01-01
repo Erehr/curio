@@ -53,7 +53,7 @@ pub(super) const OPERATIONS: &[&str] = &[
     "tagGroup.create", "tagGroup.update", "tagGroup.move", "tagGroup.delete", "tagGroup.addTags", "tagGroup.removeTags",
     "field.define", "field.rescan",
     "item.add.fromUrls", "item.add.fromBytes", "item.add.bookmark", "item.duplicate", "item.rotateFile",
-    "duplicates.find", "duplicates.resolve", "archive.compare",
+    "duplicates.find", "duplicates.resolve", "duplicates.ignore", "duplicates.unignore", "archive.compare",
     "job.start", "job.update", "job.finish", "job.get", "job.cancel",
 ];
 
