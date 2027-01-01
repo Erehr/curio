@@ -100,6 +100,7 @@ class DecoderService : Service() {
         val said = JSONObject()
         val length = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
         length?.let { said.put("duration", it / 1000.0) }
+        said.put("title", reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE))
         said.put("artist", listOf(MediaMetadataRetriever.METADATA_KEY_ARTIST, MediaMetadataRetriever.METADATA_KEY_AUTHOR, MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST).firstNotNullOfOrNull { reader.extractMetadata(it) })
         val tracks = MediaExtractor()
         try {

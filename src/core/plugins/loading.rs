@@ -148,8 +148,8 @@ pub fn builtin_plugins() -> Vec<Plugin> {
         let id = crate::core::formats::plugin_id(f);
         let (author, widgets) = match f.id {
             "image" => ("", vec![widget("exif.camera", "Camera", "camera", "image", &["camera", "lens", "iso", "aperture", "shutter", "focal_length", "taken_at", "artist", "copyright", "gps_lat", "gps_lon", "gps_alt"])]),
-            "audio" => ("lofty (MIT or Apache-2.0)", vec![widget("audio.tags", "Song", "music", "audio", &["title", "artist", "album", "album_artist", "track", "disc", "year", "genre", "composer"]), widget("audio.info", "Audio", "wave-sine", "audio", &["audio_codec", "bit_rate", "channels", "sample_rate"])]),
-            "video" => ("", vec![widget("video.info", "Video", "movie", "video", &["taken_at", "artist", "video_codec", "frame_rate", "audio_codec", "channels", "sample_rate", "bit_rate", "gps_lat", "gps_lon", "gps_alt"])]),
+            "audio" => ("lofty (MIT or Apache-2.0)", vec![widget("audio.tags", "Audio", "music", "audio", &["title", "artist", "album", "album_artist", "track", "disc", "year", "composer"])]),
+            "video" => ("", vec![widget("video.info", "Video", "movie", "video", &["title", "artist", "actors", "studio", "director", "series", "series_index", "released", "video_identifiers", "taken_at", "gps_lat", "gps_lon", "gps_alt"])]),
             _ => ("", vec![]),
         };
         let mut m = Manifest {
@@ -215,7 +215,7 @@ fn book_entry(m: &mut Manifest) {
     let decl = serde_json::json!({
         "id": m.id, "name": m.name,
         "formats": [
-            { "exts": ["cbz", "cb7"], "kind": "archive", "viewer": "", "screen": { "id": "reader", "title": "Reader", "icon": "book", "toolbar": ["v.back", "v.count", "v.group", "spacer", "v.zoom", "place", "v.contents", "v.bookmarks", "v.search", "grid", "gridStyle", "layout", "look", "v.fit", "v.strip", "v.share", "v.open", "v.reveal", "nav"], "inspector": ["curio.reader.genres", "curio.reader.reading", "curio.reader.book", "curio.reader.series"] } },
+            { "exts": ["cbz", "cb7"], "kind": "archive", "viewer": "", "screen": { "id": "reader", "title": "Reader", "icon": "book", "toolbar": ["v.back", "v.count", "v.group", "spacer", "v.zoom", "place", "v.contents", "v.bookmarks", "v.search", "grid", "gridStyle", "layout", "look", "v.fit", "v.strip", "v.share", "v.open", "v.reveal", "nav"], "inspector": ["w.genres", "curio.reader.reading", "curio.reader.book", "curio.reader.series"] } },
             { "exts": ["pdf"], "kind": "document", "viewer": "" },
             { "exts": ["epub", "fb2", "fbz", "mobi", "azw3", "azw", "prc"], "kind": "document", "type": "Books", "viewer": "" }
         ],
@@ -248,7 +248,6 @@ fn book_entry(m: &mut Manifest) {
             { "id": "theme", "title": "Next theme", "key": "K" }
         ],
         "widgets": [
-            { "id": "curio.reader.genres", "title": "Genres", "icon": "category", "fields": ["genre"], "kinds": ["archive", "document"], "default_visible": true },
             { "id": "curio.reader.reading", "title": "Reading", "icon": "book-2", "selection": "one", "kinds": ["archive", "document"], "exts": ["cbz", "cb7", "pdf", "epub", "fb2", "fbz", "mobi", "azw3", "azw", "prc"], "default_visible": true },
             { "id": "curio.reader.book", "title": "Book", "icon": "book", "fields": ["title", "author", "series", "series_index", "pages", "words", "published", "publisher", "language", "identifiers"], "kinds": ["archive", "document"], "exts": ["cbz", "cb7", "pdf", "epub", "fb2", "fbz", "mobi", "azw3", "azw", "prc"], "default_visible": true },
             { "id": "curio.reader.series", "title": "Series", "icon": "books", "selection": "one", "kinds": ["archive", "document"], "default_visible": true }

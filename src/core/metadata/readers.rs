@@ -139,7 +139,7 @@ const PICTURE_EXTS: &[&str] = &["png", "jpg", "jpeg", "jfif", "tif", "tiff", "we
 const SONG_KEYS: &[&str] = &["artist", "album", "title", "album_artist", "composer", "track", "disc", "year", "genre"];
 const SOUND_KEYS: &[&str] = &["audio_codec", "channels", "sample_rate", "bit_rate"];
 const FONT_KEYS: &[&str] = &["font_family", "font_style", "font_weight", "font_width", "font_italic", "font_class", "font_scripts", "font_axes", "glyphs", "font_faces", "designer", "foundry", "font_version", "font_license"];
-const VIDEO_KEYS: &[&str] = &["artist", "video_codec", "audio_codec", "frame_rate", "bit_rate", "channels", "sample_rate"];
+const VIDEO_KEYS: &[&str] = &["title", "artist", "director", "released", "video_codec", "audio_codec", "frame_rate", "bit_rate", "channels", "sample_rate"];
 const RECORDED_EXTS: &[&str] = &["mp4", "mov", "m4v", "3gp"];
 const RECORDED_KEYS: &[&str] = &["taken_at", "gps_lat", "gps_lon", "gps_alt"];
 const COMIC_KEYS: &[&str] = &["pages", "title", "author", "series", "series_index", "published", "publisher", "language", "genre"];
@@ -151,7 +151,7 @@ const EXIF_VERSION: u32 = 2;
 const ADDRESS_VERSION: u32 = 1;
 const SONG_VERSION: u32 = 1;
 const SOUND_VERSION: u32 = 1;
-const VIDEO_VERSION: u32 = 2;
+const VIDEO_VERSION: u32 = 3;
 const RECORDED_VERSION: u32 = 1;
 const FONTS_VERSION: u32 = 1;
 const COMICS_VERSION: u32 = 2;
@@ -207,13 +207,30 @@ fn video(path: &Path, f: &FileInfo, c: &mut Cache) -> Outcome {
             }
             c.dims = p.width.zip(p.height);
             let mut out = extract::encoding_fields(p.video_codec.as_deref(), p.audio_codec.as_deref(), p.fps, p.channels, p.sample_rate, f.size, d);
-            if let Some(artist) = p.artist {
-                out.push(("artist".to_string(), RawValue::text(artist)));
+            for (key, value) in [("title", p.title), ("artist", p.artist), ("director", p.director)] {
+                out.extend(value.map(|v| (key.to_string(), RawValue::text(v))));
+            }
+            // a camera's date is when it recorded, which has a field of its own
+            if let Some(day) = p.released.as_deref().and_then(release_day).filter(|_| crate::core::media::mp4::recorded(path).is_none_or(|r| r.at.is_none())) {
+                out.push(("released".to_string(), RawValue::text(day)));
             }
             Outcome::Read(out)
         }
         Err(e) => Outcome::Failed(e),
     }
+}
+
+/// A release date as files have it, `20240501`, `2024-05-01T10:00:00Z` or `2024`, as a day; the first of January stands for a year alone.
+fn release_day(s: &str) -> Option<String> {
+    let digits: String = s.split(['T', ' ']).next()?.chars().filter(char::is_ascii_digit).collect();
+    let day = match digits.len() {
+        4 => format!("{digits}0101"),
+        8 => digits,
+        _ => return None,
+    };
+    let day = chrono::NaiveDate::parse_from_str(&day, "%Y%m%d").ok()?;
+    use chrono::Datelike;
+    (1850..=2200).contains(&day.year()).then(|| day.format("%Y-%m-%d").to_string())
 }
 
 /// When and where a video was recorded.

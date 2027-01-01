@@ -38,8 +38,36 @@ pub fn builtin_schemas() -> Vec<FieldDef> {
         mk("gps_lat", "Latitude", FieldType::Float, EXIF_OWNER, "row", "Degrees, south negative"),
         mk("gps_lon", "Longitude", FieldType::Float, EXIF_OWNER, "row", "Degrees, west negative"),
         mk("gps_alt", "Altitude", FieldType::Float, EXIF_OWNER, "row", "Metres above sea level"),
-        // how a video or a sound is encoded; sound files say theirs too
+        // what a video is about; most of it comes from plugins that look it up
+        {
+            let mut f = mk("title", "Title", FieldType::Text, VIDEO_OWNER, "row", "");
+            f.filter_kind = "text".into();
+            f
+        },
         mk("artist", "Artist", FieldType::Text, VIDEO_OWNER, "row", ""),
+        mk("actors", "Actor", FieldType::MultiSelect, VIDEO_OWNER, "", ""),
+        mk("studio", "Studio", FieldType::Text, VIDEO_OWNER, "row", ""),
+        mk("director", "Director", FieldType::Text, VIDEO_OWNER, "row", ""),
+        mk("series", "Series", FieldType::Text, VIDEO_OWNER, "row", ""),
+        {
+            let mut f = mk("series_index", "Number in series", FieldType::Float, VIDEO_OWNER, "row", "");
+            f.pair = Some("series".into());
+            f
+        },
+        {
+            let mut f = mk("released", "Released", FieldType::Date, VIDEO_OWNER, "row", "");
+            f.format = "year-date".into();
+            f
+        },
+        {
+            let mut f = mk("video_identifiers", "Video identifiers", FieldType::Text, VIDEO_OWNER, "row", "Such as imdb:tt0111161 or tmdb:278");
+            f.filter_kind = "none".into();
+            f.links.insert("imdb".into(), FieldLink { label: "IMDb".into(), url: "https://www.imdb.com/title/{value}/".into() });
+            f.links.insert("tmdb".into(), FieldLink { label: "TMDB".into(), url: "https://www.themoviedb.org/movie/{value}".into() });
+            f
+        },
+        mk("genre", "Genre", FieldType::MultiSelect, VIDEO_OWNER, "chips", ""),
+        // how a video or a sound is encoded; sound files say theirs too
         mk("video_codec", "Video codec", FieldType::Text, VIDEO_OWNER, "row", "Such as H.264 or AV1"),
         mk("audio_codec", "Audio codec", FieldType::Text, VIDEO_OWNER, "row", "Such as AAC or Opus"),
         mk("frame_rate", "Frame rate", FieldType::Float, VIDEO_OWNER, "row", "Frames per second"),

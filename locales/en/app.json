@@ -2198,6 +2198,12 @@
         "properties": {
           "label": "Properties"
         },
+        "details": {
+          "label": "Details"
+        },
+        "genres": {
+          "label": "Genres"
+        },
         "fields": {
           "label": "Custom fields"
         },
@@ -3651,8 +3657,7 @@
         "description": "Covers, waveforms, playback and audio metadata.",
         "widgets": {
           "audio": {
-            "tags": "Song",
-            "info": "Audio"
+            "tags": "Audio"
           }
         },
         "fields": {
@@ -3798,7 +3803,6 @@
         "widgets": {
           "curio": {
             "reader": {
-              "genres": "Genres",
               "reading": "Reading",
               "book": "Book",
               "series": "Series"
@@ -4035,6 +4039,34 @@
           }
         },
         "fields": {
+          "title": {
+            "label": "Title"
+          },
+          "actors": {
+            "label": "Actor"
+          },
+          "studio": {
+            "label": "Studio"
+          },
+          "director": {
+            "label": "Director"
+          },
+          "series": {
+            "label": "Series"
+          },
+          "series_index": {
+            "label": "Number in series"
+          },
+          "released": {
+            "label": "Released"
+          },
+          "video_identifiers": {
+            "label": "Video identifiers",
+            "description": "Such as imdb:tt0111161 or tmdb:278"
+          },
+          "genre": {
+            "label": "Genre"
+          },
           "taken_at": {
             "label": "Date taken"
           },

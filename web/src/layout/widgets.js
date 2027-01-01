@@ -134,6 +134,9 @@ export const WIDGETS = {
   'w.tags': { icon: 'bookmark', group: 'item', scroll: true, panel: true, when: 'some' },
   'w.folders': { icon: 'folder', group: 'item', scroll: true, panel: true, when: 'some' },
   'w.properties': { icon: 'list-details', group: 'item', scroll: true, panel: true, when: 'some' },
+  // `fields`: shows those of them with a value, as a plugin's widget does
+  'w.details': { icon: 'file-info', group: 'item', scroll: true, panel: true, when: 'one', fields: ['video_codec', 'frame_rate', 'audio_codec', 'channels', 'sample_rate', 'bit_rate'] },
+  'w.genres': { icon: 'category', group: 'item', scroll: true, panel: true, when: 'one', fields: ['genre'] },
   'w.fields': { icon: 'forms', group: 'item', scroll: true, panel: true, when: 'one' },
   'w.rating': { icon: 'star', group: 'item', scroll: true, panel: true, when: 'some', headless: true },
   'w.dimensions': { icon: 'dimensions', group: 'property', scroll: true, panel: true, when: 'one', headless: true },
@@ -175,7 +178,7 @@ export const baseOf = (id) => id.split('@')[0]
 export function widgetInfo(id, contrib = null, fields = null, actions = null) {
   const b = baseOf(id)
   const p = WIDGETS[b]
-  if (p) return { ...p, label: t(`layout.parts.${b}.label`) }
+  if (p) return { ...p, label: t(`layout.parts.${b}.label`), ...(p.fields ? { plugin: { fields: p.fields } } : {}) }
   if (b.startsWith('action:')) {
     const a = actions?.find((x) => x.id === b.slice(7))
     return a ? { label: a.name, icon: a.icon || 'bolt', group: 'actions', action: a, form: 'launcher' } : null
@@ -210,8 +213,8 @@ const ITEM_FIELDS = ['w.name', 'w.annotation', 'w.url', 'w.rating', 'w.tags', 'w
 export const itemInspector = (own = []) => ['w.preview', ...ITEM_FIELDS, ...own.filter((id) => !ITEM_FIELDS.includes(id)), 'w.batch']
 const ITEM_INSPECTOR = {
   image: ['w.preview', 'w.palette', 'w.histogram', ...ITEM_FIELDS, 'exif.camera', 'ai.generation', 'ai.model', 'ai.triggers', 'w.batch'],
-  video: itemInspector(['video.info', 'audio.info']),
-  audio: itemInspector(['audio.tags', 'audio.info']),
+  video: itemInspector(['w.genres', 'video.info', 'curio.reader.series', 'w.details']),
+  audio: itemInspector(['w.genres', 'audio.tags', 'w.details']),
   other: itemInspector(),
 }
 // the screens items show on, whose Inspector is the one a selection of them gets; Format plugins' screens are those of items too

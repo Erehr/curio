@@ -5,7 +5,7 @@ use crate::core::db::ITEMS;
 use crate::core::db::e;
 use crate::core::db::DbResult;
 use crate::core::db::Db;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use rusqlite::types::Value;
 use rusqlite::{params, params_from_iter};
 use crate::core::model::*;
@@ -20,9 +20,23 @@ impl Db {
     pub fn set_known_readers(&self, readers: &[crate::core::metadata::readers::ReaderInfo]) -> DbResult<()> {
         let json = serde_json::to_string(readers).map_err(e)?;
         if self.meta_get("readers").as_deref() != Some(json.as_str()) {
+            self.keep_values_before_readers(readers)?;
             self.meta_set("readers", &json)?;
         }
         Ok(())
+    }
+
+    /// Marks the values of fields readers fill for the first time as set by hand: nothing else could have set them, and only marked ones are left alone by readers.
+    fn keep_values_before_readers(&self, readers: &[crate::core::metadata::readers::ReaderInfo]) -> DbResult<()> {
+        // kept apart from the known readers, which an older version writes without the fields only newer ones fill
+        let seen = self.meta_get("read_fields").and_then(|j| serde_json::from_str::<BTreeSet<String>>(&j).ok());
+        let mut seen = seen.unwrap_or_else(|| self.known_readers().into_iter().flat_map(|r| r.keys).collect());
+        for key in readers.iter().flat_map(|r| &r.keys) {
+            if seen.insert(key.clone()) {
+                self.conn.execute("INSERT OR IGNORE INTO field_overrides(asset_id, field_id) SELECT DISTINCT v.asset_id, v.field_id FROM field_values v JOIN fields f ON f.id = v.field_id WHERE f.key = ?", [key]).map_err(e)?;
+            }
+        }
+        self.meta_set("read_fields", &serde_json::to_string(&seen).map_err(e)?)
     }
 
     /// The known readers that fill this field, on or off; none for a field no reader fills.

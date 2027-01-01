@@ -42,10 +42,11 @@ export const userFields = computed(() => {
   return S.sidebar.fields.filter((f) => f.visible && f.indexed !== false && f.owner === 'user' && !placed.has(f.key) && fieldFitsAsset(f, asset.value) && (!f.read_only || (fieldValues.value[f.id] || []).length > 0))
 })
 
-/** A plugin widget's fields for this item: those with a value, and the plugin's own filled by hand (which can be filled in); a field paired with another listed one (each LoRA's strength with its LoRA) goes on that one's rows. */
+/** A widget's fields for this item: those with a value, and in a plugin's widget its own filled by hand (which can be filled in); a field paired with another listed one (each LoRA's strength with its LoRA) goes on that one's rows. */
 export function pluginFieldsOf(w) {
   if (!w) return []
-  const list = w.fields.map((k) => S.sidebar.fields.find((f) => f.key === k)).filter((f) => f && (fieldValues.value[f.id] || (!f.owner.startsWith('builtin.') && !f.readers?.length)))
+  const ownToo = w.plugin && !w.plugin.startsWith('builtin.')
+  const list = w.fields.map((k) => S.sidebar.fields.find((f) => f.key === k)).filter((f) => f && (fieldValues.value[f.id] || (ownToo && !f.owner.startsWith('builtin.') && !f.readers?.length)))
   return list.filter((f) => !f.pair || !list.some((g) => g.key === f.pair))
 }
 

@@ -57,7 +57,8 @@ Four built-in readers extract audio and video metadata:
 - **Video recording**: Reads when and where a phone or a camera recorded an `mp4`, `mov`, `m4v` or `3gp`, also without FFmpeg:
     - Extracts `taken_at` (**Date taken**), `gps_lat` (**Latitude**), `gps_lon` (**Longitude**) and `gps_alt` (**Altitude**), the same fields photos use.
     - Files that show no sign of a phone or a camera get no date, as theirs is only when a program saved them.
-- **Video encoding**: Probes `mp4`, `mov`, `m4v`, `webm`, `mkv`, `avi`, `wmv`, `mpg`, `mpeg`, `mts`, `m2ts`, `ts`, `flv`, `f4v`, `3gp`, `ogv` and `ogm` using `ffprobe`:
+- **Video tags and encoding**: Probes `mp4`, `mov`, `m4v`, `webm`, `mkv`, `avi`, `wmv`, `mpg`, `mpeg`, `mts`, `m2ts`, `ts`, `flv`, `f4v`, `3gp`, `ogv` and `ogm` using `ffprobe`:
+    - Extracts `title` (**Title**), `artist` (**Artist**), `director` (**Director**) and `released` (**Released**, left out for recordings of a phone or a camera) from the tags in the file.
     - Extracts `video_codec` (**Video codec**), `audio_codec` (**Audio codec**), `frame_rate` (**Frame rate**, rounded to 3 decimal places), `bit_rate` (**Bit rate (kb/s)**, computed from file size and duration), `channels` (**Channels**) and `sample_rate` (**Sample rate (Hz)**).
     - Normalizes codec names across readers (`avc`, `avc1` and `h264` become `H.264`; `hevc`, `hvc1` and `h265` become `H.265`; `mp4a` becomes `AAC`) so filters list each codec once.
 

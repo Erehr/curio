@@ -58,7 +58,11 @@ pub struct Probe {
     pub bitrate: Option<i64>,
     pub channels: Option<i64>,
     pub sample_rate: Option<i64>,
+    pub title: Option<String>,
     pub artist: Option<String>,
+    pub director: Option<String>,
+    /// As the file has it.
+    pub released: Option<String>,
     /// Which of the file's streams is its cover.
     #[serde(skip)]
     pub cover: Option<i64>,

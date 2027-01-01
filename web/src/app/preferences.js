@@ -284,6 +284,11 @@ export function mergeUi(ui) {
   // shortcuts of actions this version doesn't have; plugins' stay, for a plugin that is off or not yet loaded
   out.keys = Object.fromEntries(Object.entries(out.keys || {}).filter(([id]) => id in DEFAULT_KEYS || id.startsWith('plugin:')))
   out.layouts = Object.fromEntries(Object.entries(out.layouts || {}).filter(([, l]) => l?.zonesV === LAYOUT_V).map(([n, l]) => [n, knownModes({ ...defaultArrangement(), ...l })]))
+  // how files are encoded and their genres are widgets for every kind since 1.7.0; put once where the old ones were, so removing them stays saved
+  if (!out.detailsWidgetMigrated) {
+    for (const l of Object.values(out.layouts)) for (const zones of [l.zones, ...Object.values(l.screens || {})]) withDetails(zones)
+    out.detailsWidgetMigrated = true
+  }
   out.layoutFor = { ...DEFAULT_FOR, ...out.layoutFor }
   for (const slot of ['horizontal', 'vertical']) if (!out.layouts[out.layoutFor[slot]] && !isBuiltinLayout(out.layoutFor[slot])) out.layoutFor[slot] = DEFAULT_FOR[slot]
   // display.view became display.layout in 1.4.0, globally and in each folder's own view
@@ -324,6 +329,21 @@ export function mergeUi(ui) {
   }
   if (Array.isArray(out.pinnedFilters) && out.pinnedFilters.includes('pages')) out.pinnedFilters = [...new Set(out.pinnedFilters.map((id) => (id === 'pages' ? 'field:pages' : id)))]
   return out
+}
+
+const RENAMED_WIDGETS = { 'audio.info': 'w.details', 'curio.reader.genres': 'w.genres' }
+function withDetails(zones) {
+  for (const [zone, ids] of Object.entries(zones || {})) {
+    if (!Array.isArray(ids)) continue
+    const now = ids.map((id) => RENAMED_WIDGETS[id] || id)
+    for (const about of ['video.info', 'audio.tags']) {
+      const at = now.indexOf(about)
+      if (at < 0) continue
+      if (!now.includes('w.details')) now.splice(at + 1, 0, 'w.details')
+      if (!now.includes('w.genres')) now.splice(at, 0, 'w.genres')
+    }
+    zones[zone] = [...new Set(now)]
+  }
 }
 
 const DISPLAY_LAYOUTS = ['grid', 'justified', 'masonry', 'list', 'spectrum']

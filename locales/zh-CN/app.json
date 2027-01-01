@@ -2083,6 +2083,12 @@
         "properties": {
           "label": "属性"
         },
+        "details": {
+          "label": "详细信息"
+        },
+        "genres": {
+          "label": "流派"
+        },
         "fields": {
           "label": "自定义字段"
         },
@@ -3479,8 +3485,7 @@
         "description": "支持封面、波形、播放和音频元数据。",
         "widgets": {
           "audio": {
-            "tags": "歌曲",
-            "info": "音频"
+            "tags": "音频"
           }
         },
         "fields": {
@@ -3626,7 +3631,6 @@
         "widgets": {
           "curio": {
             "reader": {
-              "genres": "流派",
               "reading": "阅读",
               "book": "书籍",
               "series": "丛书"
@@ -3863,6 +3867,34 @@
           }
         },
         "fields": {
+          "title": {
+            "label": "标题"
+          },
+          "actors": {
+            "label": "演员"
+          },
+          "studio": {
+            "label": "制作公司"
+          },
+          "director": {
+            "label": "导演"
+          },
+          "series": {
+            "label": "系列"
+          },
+          "series_index": {
+            "label": "系列编号"
+          },
+          "released": {
+            "label": "发行日期"
+          },
+          "video_identifiers": {
+            "label": "视频标识符",
+            "description": "如 imdb:tt0111161 或 tmdb:278"
+          },
+          "genre": {
+            "label": "流派"
+          },
           "taken_at": {
             "label": "拍摄日期"
           },

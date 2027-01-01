@@ -64,6 +64,6 @@ The position is stored privately, so turning pages doesn't cause library change 
 | **Bibliographic metadata** (`title`, `author`, `publisher`, `language`, `isbn`, `identifiers`) | Text | Extracted from EPUB, OPF, PDF and ComicInfo |
 | **Series**, **Number in series** (`series`, `series_index`) | Text + paired Decimal number | Sorting by **Series** breaks ties ascending by **Number in series** |
 | **Published** (`published`) | Date | Publication date |
-| **Genre** (`genre`) | Multiple choice | Displayed in the **Genres** widget |
+| **Genre** (`genre`) | Multiple choice | Displayed in the **Genres** widget, which audio and videos share |
 
 The **Genres**, **Reading**, **Book** and **Series** widgets show these fields on the Reader screen and can be added to any other in the layout editor. The **Series** widget lists the series by number, then publication date, then title.

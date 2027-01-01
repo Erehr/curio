@@ -187,6 +187,7 @@ fn probed(said: &Value) -> Probe {
         fps: said["fps"].as_f64(),
         channels: said["channels"].as_i64(),
         sample_rate: said["sample_rate"].as_i64(),
+        title: text("title"),
         artist: text("artist"),
         ..Default::default()
     }

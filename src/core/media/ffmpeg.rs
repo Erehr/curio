@@ -110,6 +110,9 @@ pub fn probe(src: &Path) -> Result<Probe, String> {
         audio_codec: audio.and_then(|a| a["codec_name"].as_str()).map(String::from),
         channels: audio.and_then(|a| a["channels"].as_i64()),
         sample_rate: audio.and_then(|a| a["sample_rate"].as_str()).and_then(|r| r.parse().ok()),
+        title: format_tag(&v, &["title"]),
+        director: format_tag(&v, &["director"]),
+        released: format_tag(&v, &["date_released", "release_date", "date", "year"]),
         artist: format_tag(&v, &["artist", "author", "uploader", "album_artist"]),
         cover: cover_stream(&streams),
         ..Default::default()

@@ -198,6 +198,9 @@ impl Db {
                 let old: FieldDef = serde_json::from_str(&old_json).map_err(e)?;
                 // Legacy curio.reader and curio.models plugin fields are adopted into the built-in formats without losing data.
                 let adopt = ((owner == "curio.reader" && def.owner == crate::core::metadata::extract::BOOK_OWNER) || (owner == "curio.models" && def.owner == crate::core::metadata::extract::MODEL_OWNER)) && old.ftype == def.ftype;
+                // a field Curio has now that a plugin brought first becomes Curio's, shared with that plugin
+                let taken_over = !adopt && def.owner.starts_with("builtin.") && !owner.starts_with("builtin.") && owner != "user" && old.ftype == def.ftype;
+                let adopt = adopt || taken_over;
                 if owner != def.owner && !adopt && owner != "user" && def.owner != "user" {
                     // the first plugin's definition stays; one of the same type joins it, so each fills it for its own files
                     if old.ftype != def.ftype {
@@ -216,6 +219,13 @@ impl Db {
                     if !d.shared_with.contains(&def.owner) {
                         d.shared_with.push(def.owner.clone());
                         changed = true;
+                    }
+                    // the sites each of them links to
+                    for (site, link) in &def.links {
+                        if !d.links.contains_key(site) {
+                            d.links.insert(site.clone(), link.clone());
+                            changed = true;
+                        }
                     }
                     if changed {
                         let json = serde_json::to_string(&d).map_err(e)?;
@@ -236,6 +246,14 @@ impl Db {
                 // keep the original owner so plugin removal doesn't orphan user-owned data and vice versa
                 d.owner = if adopt { def.owner.clone() } else { owner.clone() };
                 d.shared_with = old.shared_with.into_iter().filter(|s| s != &d.owner && s != "curio.reader" && s != "curio.models").collect();
+                if taken_over && !d.shared_with.contains(&owner) {
+                    d.shared_with.push(owner.clone());
+                }
+                if !d.shared_with.is_empty() {
+                    for (site, link) in old.links {
+                        d.links.entry(site).or_insert(link);
+                    }
+                }
                 let json = serde_json::to_string(&d).map_err(e)?;
                 if json == old_json && d.ftype == old.ftype && d.owner == owner {
                     return Ok(id);
