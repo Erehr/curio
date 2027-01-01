@@ -4,24 +4,16 @@ use std::collections::BTreeMap;
 
 use crate::core::metadata::fonts::source::u16_at;
 
-pub(super) const COPYRIGHT: u16 = 0;
 pub(super) const FAMILY: u16 = 1;
 pub(super) const SUBFAMILY: u16 = 2;
-pub(super) const UNIQUE: u16 = 3;
 pub(super) const FULL: u16 = 4;
 pub(super) const VERSION: u16 = 5;
-pub(super) const POSTSCRIPT: u16 = 6;
-pub(super) const TRADEMARK: u16 = 7;
 pub(super) const MANUFACTURER: u16 = 8;
 pub(super) const DESIGNER: u16 = 9;
-pub(super) const DESCRIPTION: u16 = 10;
-pub(super) const VENDOR_URL: u16 = 11;
-pub(super) const DESIGNER_URL: u16 = 12;
 pub(super) const LICENSE: u16 = 13;
 pub(super) const LICENSE_URL: u16 = 14;
 pub(super) const TYPOGRAPHIC_FAMILY: u16 = 16;
 pub(super) const TYPOGRAPHIC_SUBFAMILY: u16 = 17;
-pub(super) const SAMPLE: u16 = 19;
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Names(BTreeMap<u16, (u8, String)>);

@@ -246,7 +246,7 @@ fn recorded(path: &Path, _: &FileInfo, _: &mut Cache) -> Outcome {
 /// A font file's first face.
 fn font(path: &Path, _: &FileInfo, _: &mut Cache) -> Outcome {
     use crate::core::metadata::fonts::{facts, source::FileSource};
-    match FileSource::open(path).and_then(|f| facts::read(f, 0, false)) {
+    match FileSource::open(path).and_then(|f| facts::read(f, 0)) {
         Ok(facts) => Outcome::Read(facts.fields().iter().map(|(k, v)| (k.clone(), crate::core::plugins::run::json_to_raw(v))).collect()),
         Err(e) => Outcome::Failed(e),
     }

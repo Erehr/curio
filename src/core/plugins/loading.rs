@@ -182,20 +182,18 @@ fn font_entry(m: &mut Manifest) {
     let decl = serde_json::json!({
         "id": m.id, "name": m.name,
         "formats": [{ "exts": m.formats[0].exts, "kind": "font", "viewer": "", "thumbnail_page": { "page": "", "size": 512 },
-            "screen": { "id": "fonts", "title": "Fonts", "icon": "typography", "toolbar": ["v.back", "v.count", "v.group", "spacer", "v.zoom", "sample", "waterfall", "glyphs", "details", "face", "look", "v.strip", "v.share", "v.open", "v.reveal", "nav"], "inspector": ["curio.fonts.info"] } }],
+            "screen": { "id": "fonts", "title": "Fonts", "icon": "typography", "toolbar": ["v.back", "v.count", "v.group", "spacer", "v.zoom", "sample", "waterfall", "glyphs", "face", "look", "v.strip", "v.share", "v.open", "v.reveal", "nav"], "inspector": ["curio.fonts.info"] } }],
         "viewer_tools": [
             { "id": "sample", "title": "Sample text", "icon": "align-left", "kind": "button" },
             { "id": "waterfall", "title": "Waterfall", "icon": "text-size", "kind": "button" },
             { "id": "glyphs", "title": "Glyphs", "icon": "layout-grid", "kind": "button" },
-            { "id": "details", "title": "Details", "icon": "info-circle", "kind": "button" },
             { "id": "face", "title": "Face", "icon": "stack-2", "kind": "button" },
             { "id": "look", "title": "Appearance", "icon": "palette", "kind": "button" }
         ],
         "viewer_keys": [
             { "id": "sample", "title": "Sample text", "key": "S" },
             { "id": "waterfall", "title": "Waterfall", "key": "W" },
-            { "id": "glyphs", "title": "Glyphs", "key": "Y" },
-            { "id": "details", "title": "Details", "key": "I" }
+            { "id": "glyphs", "title": "Glyphs", "key": "Y" }
         ],
         "columns": [{ "id": "sample", "label": "Font sample", "render": "font", "width": 360, "kinds": kinds }],
         "sorts": [{ "label": "Font weight", "field": "font_weight" }]
@@ -268,7 +266,7 @@ fn model_entry(m: &mut Manifest) {
         "id": m.id, "name": m.name,
         "formats": [
             { "exts": ["stl", "3mf", "ply", "glb"], "kind": "model", "viewer": "", "thumbnail_page": { "page": "", "size": 512 },
-              "screen": { "id": "models", "title": "3D models", "icon": "cube", "toolbar": ["v.back", "v.count", "v.group", "spacer", "grid", "edges", "textures", "details", "look", "v.fit", "v.strip", "v.share", "v.open", "v.reveal", "nav"], "inspector": ["curio.models.info"] } },
+              "screen": { "id": "models", "title": "3D models", "icon": "cube", "toolbar": ["v.back", "v.count", "v.group", "spacer", "grid", "edges", "textures", "look", "v.fit", "v.strip", "v.share", "v.open", "v.reveal", "nav"], "inspector": ["curio.models.info"] } },
             { "exts": ["obj"], "kind": "model", "viewer": "", "thumbnail_page": { "page": "", "size": 512 },
               "companions": [{ "role": "materials", "files": ["{stem}.mtl"], "keep_name": true }] },
             { "exts": ["gltf"], "kind": "model", "viewer": "", "thumbnail_page": { "page": "", "size": 512 },
@@ -279,7 +277,6 @@ fn model_entry(m: &mut Manifest) {
             { "id": "grid", "title": "Floor grid", "icon": "grid-4x4", "kind": "button" },
             { "id": "edges", "title": "Edges", "icon": "polygon", "kind": "button" },
             { "id": "textures", "title": "Textures", "icon": "texture", "kind": "button" },
-            { "id": "details", "title": "Details", "icon": "info-circle", "kind": "button" },
             { "id": "look", "title": "Appearance", "icon": "adjustments-horizontal", "kind": "button" }
         ],
         "viewer_keys": [
@@ -287,11 +284,10 @@ fn model_entry(m: &mut Manifest) {
             { "id": "grid", "title": "Floor grid", "key": "G" },
             { "id": "edges", "title": "Edges", "key": "E" },
             { "id": "textures", "title": "Textures", "key": "T" },
-            { "id": "details", "title": "Details", "key": "I" },
             { "id": "shading", "title": "Next shading", "key": "S" }
         ],
         "widgets": [
-            { "id": "curio.models.info", "title": "3D model", "icon": "cube", "fields": ["model_triangles", "model_width", "model_depth", "model_height", "model_unit", "model_textured", "model_vertices", "model_objects"], "kinds": ["model"], "default_visible": true }
+            { "id": "curio.models.info", "title": "Model", "icon": "cube", "fields": ["model_triangles", "model_width", "model_depth", "model_height", "model_unit", "model_textured", "model_vertices", "model_objects"], "kinds": ["model"], "default_visible": true }
         ],
         "sorts": [
             { "label": "Triangles", "field": "model_triangles" }

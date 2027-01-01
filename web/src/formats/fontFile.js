@@ -1,8 +1,8 @@
-// A font of the library as the window reads it: what it says of itself, its glyph names, and the bytes the web view loads it from.
+// A font of the library as the window reads it: how it is drawn, its glyph names, and the bytes the web view loads it from.
 import { call } from '../platform/ipc.js'
 import { originalUrl } from '../platform/fileUrls.js'
 
-/** Everything about one face: names, style, category, scripts, axes, features and the characters as ranges, with a collection's face names. */
+/** What draws one face: its name, main script, axes and the characters as ranges, with a collection's face names. */
 export const describeFont = (id, face = 0) => call('font_describe', { id, face })
 
 /** The glyph names of these code points, null where the font names none. */

@@ -162,7 +162,7 @@ function dropEmptyTextures(root) {
   })
 }
 
-/** Loads the model at `url` as a three.js object standing with Y up, returning `{ THREE, object, triangles, textured, missing }`. */
+/** Loads the model at `url` as a three.js object standing with Y up, returning `{ THREE, object, triangles, textured }`. */
 export async function loadModel(url, ext, { limit = 0, up = 'auto', wait = true, signal = null } = {}) {
   ext = String(ext || '').toLowerCase()
   const [{ THREE }, buffer] = await Promise.all([loadThree(), bytesOf(url, limit, signal)])
@@ -212,7 +212,7 @@ export async function loadModel(url, ext, { limit = 0, up = 'auto', wait = true,
   holder.add(object)
   if (upAxis(ext, up) === 'z') object.rotation.x = -Math.PI / 2
   holder.updateMatrixWorld(true)
-  return { THREE, object: holder, missing: [...missing], ...facts(holder) }
+  return { THREE, object: holder, ...facts(holder) }
 }
 
 /** A material that only fills in for one the file doesn't have: drawn in the page's own colour. */

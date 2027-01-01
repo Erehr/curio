@@ -2,7 +2,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { S } from '../app/state.js'
 import { saveUi } from '../app/preferences.js'
-import { call } from '../platform/ipc.js'
 import { copyText } from '../platform/clipboard.js'
 import { t } from '../shared/i18n.js'
 import { clearViewerZoom, setViewerZoom } from '../viewer/viewerControls.js'
@@ -10,12 +9,12 @@ import AppIcon from '../shared/AppIcon.vue'
 import { describeFont, faceBytes, glyphNames, loadFace } from './fontFile.js'
 import { RTL, charList, codePoint, sampleFor } from './fontSamples.js'
 
-// The font viewer: the font's sample text, a waterfall of sizes, every character it has, and what it says of itself. Its views, size and look are Curio's toolbar widgets, the Fonts entry's `viewer_tools`.
+// The font viewer: the font's sample text, a waterfall of sizes and every character it has. Its views, size and look are Curio's toolbar widgets, the Fonts entry's `viewer_tools`.
 const props = defineProps({ item: { type: Object, required: true } })
 
 const PLUGIN = 'builtin.format.font'
-const VIEWS = ['sample', 'waterfall', 'glyphs', 'details']
-const VIEW_ICONS = { sample: 'align-left', waterfall: 'text-size', glyphs: 'layout-grid', details: 'info-circle' }
+const VIEWS = ['sample', 'waterfall', 'glyphs']
+const VIEW_ICONS = { sample: 'align-left', waterfall: 'text-size', glyphs: 'layout-grid' }
 // backgrounds and the text drawn on them; the theme's own follows it
 const LOOKS = {
   theme: { background: 'var(--bg)', foreground: 'var(--text)' },
@@ -28,7 +27,10 @@ const WATERFALL = [120, 96, 72, 60, 48, 42, 36, 32, 28, 24, 21, 18, 16, 14, 12, 
 const SIZE = { min: 12, max: 160 }
 const FONT_STEPS = [12, 16, 20, 24, 32, 40, 48, 64, 80, 96, 120, 160]
 
-const prefs = computed(() => ({ view: 'sample', size: 40, look: 'theme', ...S.ui.fontViewer }))
+const prefs = computed(() => {
+  const p = { view: 'sample', size: 40, look: 'theme', ...S.ui.fontViewer }
+  return VIEWS.includes(p.view) ? p : { ...p, view: 'sample' }
+})
 const setPref = (k, v) => {
   S.ui.fontViewer = { ...prefs.value, [k]: v }
   saveUi()
@@ -67,7 +69,7 @@ onBeforeUnmount(() => {
   if (S.viewerTools?.frame === 'font') S.viewerTools = null
 })
 
-const look = computed(() => (prefs.value.view !== 'details' && LOOKS[prefs.value.look]) || LOOKS.theme)
+const look = computed(() => LOOKS[prefs.value.look] || LOOKS.theme)
 const rtl = computed(() => RTL.has(cur.value?.info.primary))
 /** How the font is written at `px`, with the variable axes as set. */
 const fontStyle = (px) => {
@@ -134,50 +136,6 @@ watch([() => prefs.value.view, cur], () => {
   if (prefs.value.view === 'glyphs' && cur.value && picked.value === null) pick(chars.value.find((cp) => cp > 0x20) ?? chars.value[0] ?? 0x41)
 }, { immediate: true })
 onBeforeUnmount(() => ro?.disconnect())
-
-// ------------------------------------------------------------ details
-const detailRows = computed(() => {
-  const i = cur.value?.info
-  if (!i) return []
-  const n = i.names || {}
-  const d = (k) => t(`formats.font.details.${k}`)
-  const axesText = (i.axes || []).filter((a) => !a.hidden).map((a) => t('formats.font.details.axisRange', { name: a.name, min: +a.min.toFixed(2), max: +a.max.toFixed(2) })).join(', ')
-  const webHref = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u.trim()) ? u.trim() : null)
-  return [
-    { label: d('family'), value: i.family },
-    { label: d('style'), value: i.style },
-    { label: d('fullName'), value: n.full },
-    { label: d('postscriptName'), value: n.postscript, mono: true },
-    { label: d('version'), value: i.version },
-    { label: d('designer'), value: n.designer, href: webHref(n.designerUrl) },
-    { label: d('foundry'), value: n.foundry, href: webHref(n.vendorUrl) },
-    { label: d('license'), value: i.license, href: webHref(n.licenseUrl) },
-    { label: d('copyright'), value: n.copyright },
-    { label: d('trademark'), value: n.trademark },
-    { label: d('format'), value: i.format },
-    { label: d('outlines'), value: i.outlines },
-    { label: d('faces'), value: i.faces > 1 ? i.faces.toLocaleString() : null, mono: true },
-    { label: d('glyphs'), value: i.glyphs.toLocaleString(), mono: true },
-    { label: d('characters'), value: i.characters.toLocaleString(), mono: true },
-    { label: d('scripts'), value: i.scripts.join(', ') },
-    { label: d('category'), value: i.category },
-    { label: d('weight'), value: String(i.weight), mono: true },
-    { label: d('width'), value: i.width },
-    { label: d('italic'), value: i.italic ? d('yes') : d('no') },
-    { label: d('variableAxes'), value: axesText || null },
-    { label: d('namedStyles'), value: i.instances?.length ? i.instances.map((x) => x.name).join(', ') : null },
-    { label: d('features'), value: i.features.length ? i.features.join(' ') : null, mono: true },
-    { label: d('colorGlyphs'), value: i.color.length ? i.color.join(', ') : null },
-    { label: d('embedding'), value: i.embedding },
-    { label: d('vendorId'), value: i.vendor, mono: true },
-    { label: d('unitsPerEm'), value: String(i.unitsPerEm), mono: true },
-  ].filter((r) => r.value)
-})
-const longTexts = computed(() => {
-  const n = cur.value?.info.names || {}
-  return [[t('formats.font.details.description'), n.description], [t('formats.font.details.licenseText'), n.license]].filter(([, text]) => text)
-})
-const openUrl = (url) => call('open_url', { url }).catch(() => {})
 
 // ------------------------------------------------------------ the toolbar
 function onTool(id) {
@@ -251,7 +209,7 @@ onMounted(() => nextTick(() => grid.value && (scroll.value = grid.value.scrollTo
           <div class="fall-line" :dir="rtl ? 'rtl' : undefined" :style="fontStyle(px)">{{ lineText }}</div>
         </div>
       </template>
-      <template v-else-if="prefs.view === 'glyphs'">
+      <template v-else>
         <div class="glyph-detail" dir="ltr">
           <div v-if="picked !== null" class="glyph-big" :style="fontStyle()">{{ String.fromCodePoint(picked) }}</div>
           <div v-if="picked !== null" class="glyph-facts">
@@ -268,19 +226,6 @@ onMounted(() => nextTick(() => grid.value && (scroll.value = grid.value.scrollTo
             </div>
           </div>
         </div>
-      </template>
-      <template v-else>
-        <div class="props">
-          <div v-for="r in detailRows" :key="r.label" class="kv">
-            <span>{{ r.label }}</span>
-            <a v-if="r.href" :class="{ mono: r.mono }" :href="r.href" :title="r.href" @click.prevent="openUrl(r.href)" @auxclick.middle.prevent="openUrl(r.href)" @dragstart.prevent>{{ r.value }}</a>
-            <span v-else :class="{ mono: r.mono }" :title="r.value">{{ r.value }}</span>
-          </div>
-        </div>
-        <template v-for="[label, text] in longTexts" :key="label">
-          <h3>{{ label }}</h3>
-          <div class="long">{{ text }}</div>
-        </template>
       </template>
     </div>
   </div>
@@ -317,13 +262,4 @@ onMounted(() => nextTick(() => grid.value && (scroll.value = grid.value.scrollTo
 .glyph .ch { line-height: 1.1; }
 .glyph .cp { font-size: 0.63rem; font-variant-numeric: tabular-nums; opacity: 0.45; }
 
-.details { max-width: 62.94rem; }
-.props { display: flex; flex-direction: column; gap: calc(0.42rem * var(--g)); }
-.kv { display: flex; justify-content: space-between; gap: calc(1.12rem * var(--g)); }
-.kv > :first-child { flex: none; white-space: nowrap; }
-.kv > :last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); text-align: right; }
-.kv a { color: var(--accent); text-decoration: none; }
-.mono { font-variant-numeric: tabular-nums; }
-.details h3 { margin: calc(1.68rem * var(--g)) 0 calc(0.56rem * var(--g)); }
-.details .long { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-muted); line-height: 1.5; }
 </style>

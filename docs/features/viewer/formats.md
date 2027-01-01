@@ -23,7 +23,7 @@ The built-in format families are listed in **Settings › Plugins** and are alwa
 | **Design projects** | `xd`, `cdr`, `skp`, `dwg`, `clip`, `af`, `afpub`, `afdesign`, `afphoto`, `indd`, `indt`, `idml`, `prd`, `fig`, `sketch`, `pxd`, `skt`, `graffle`, `mindnode`, `xmind`, `eddx`, `emmx`, `ps`, `vectorcraft` | Default system app (thumbnail shown in viewer) |
 | **Books** | `pdf`, `epub`, `fb2`, `fbz`, `mobi`, `azw3`, `azw`, `prc`, `cbz`, `cb7` | Reader |
 | **Archives** | `zip`, `rar`, `7z`, `tar`, `gz`, `tgz`, `xz` | Default system app |
-| **Fonts** | `ttf`, `otf`, `ttc`, `otc`, `woff`, `woff2`, `dfont` | Built-in Font viewer (Sample text, Waterfall, Glyphs and Details) |
+| **Fonts** | `ttf`, `otf`, `ttc`, `otc`, `woff`, `woff2`, `dfont` | Built-in Font viewer (Sample text, Waterfall and Glyphs) |
 | **3D models** | `glb`, `gltf`, `obj`, `stl`, `3mf`, `ply`, `fbx`, `3ds`, `dae`, `ifc` | 3D viewer for `stl`, `3mf`, `obj`, `glb`, `gltf` and `ply`; default app for others |
 | **3D scenes** | `blend`, `c4d` | Default system app |
 

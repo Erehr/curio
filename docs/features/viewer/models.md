@@ -35,14 +35,13 @@ Control viewport overlays from the viewer toolbar or single-key shortcuts (custo
 | **Floor grid** | ++g++ | Toggles the reference floor grid beneath the model |
 | **Edges** | ++e++ | Toggles wireframe edge overlay over faces |
 | **Textures** | ++t++ | Toggles material image textures on or off |
-| **Details** | ++i++ | Toggles the on-canvas geometry readout |
 | **Next shading** | ++s++ | Cycles **Materials**, **Plain**, **Normals** and **Wireframe** |
 
 The **Appearance** popover also adjusts lighting, background and shading preferences.
 
 ## Geometry
 
-Curio reads each supported mesh in the background and populates the **3D model** widget, a **Triangles** sort option and a **Textured models** preset in the **Filter bar**:
+Curio reads each supported mesh in the background and populates the **Model** widget, a **Triangles** sort option and a **Textured models** preset in the **Filter bar**:
 
 | Field | Type | Notes |
 |---|---|---|

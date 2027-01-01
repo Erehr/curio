@@ -644,10 +644,10 @@ fn font_file(s: &Session, id: i64) -> R<crate::core::metadata::fonts::source::Fi
     crate::core::metadata::fonts::source::FileSource::open(Path::new(&a.abs_path))
 }
 
-/// Everything about one face of a font item: names, style, category, scripts, axes, features and the characters as ranges, with the names of a collection's faces.
+/// What the viewer and thumbnails need of one face of a font item: its name, main script, axes and the characters as ranges, with the names of a collection's faces.
 pub(crate) fn font_describe(s: &Session, id: i64, face: usize) -> R<serde_json::Value> {
     use crate::core::metadata::fonts::facts;
-    let f = facts::read(font_file(s, id)?, face, true)?;
+    let f = facts::read(font_file(s, id)?, face)?;
     let mut v = f.describe();
     v["face"] = serde_json::json!(face);
     v["faceNames"] = serde_json::json!(if f.faces > 1 { facts::face_names(font_file(s, id)?)? } else { vec![] });

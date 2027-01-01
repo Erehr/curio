@@ -75,9 +75,9 @@ On macOS, `Ctrl` shortcuts map to `Cmd` (`⌘`) and `Alt` shortcuts map to `Opti
 
 Plugin and specialized viewer shortcuts work only while that viewer is open and take priority over global grid shortcuts:
 
-- **Fonts viewer**: ++s++ (Sample text), ++w++ (Waterfall), ++y++ (Glyphs), ++i++ (Details).
+- **Fonts viewer**: ++s++ (Sample text), ++w++ (Waterfall), ++y++ (Glyphs).
 - **Reader viewer**: ++b++ (Bookmark), ++bracket-left++ / ++bracket-right++ (Previous / next bookmark), ++shift+bracket-left++ / ++shift+bracket-right++ (Previous / next chapter), ++slash++ (Search), ++d++ (Double page), ++c++ (Continuous), ++m++ (Right to left), ++w++ (Fit), ++g++ (Page grid), ++s++ (Grid style), ++k++ (Next theme), ++equal++ / ++minus++ / ++0++ (Text size / zoom).
-- **3D models viewer**: ++f++ (Fit), ++g++ (Floor grid), ++e++ (Edges), ++t++ (Textures), ++i++ (Details), ++s++ (Next shading).
+- **3D models viewer**: ++f++ (Fit), ++g++ (Floor grid), ++e++ (Edges), ++t++ (Textures), ++s++ (Next shading).
 
 ## Tools
 

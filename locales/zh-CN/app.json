@@ -3364,8 +3364,7 @@
       "views": {
         "sample": "样本文本",
         "waterfall": "阶梯字号",
-        "glyphs": "字形",
-        "details": "详细信息"
+        "glyphs": "字形"
       },
       "looks": {
         "theme": "主题",
@@ -3383,40 +3382,6 @@
       },
       "copy": "复制",
       "glyphName": "字形 {name}",
-      "details": {
-        "family": "字体族",
-        "style": "样式",
-        "fullName": "全名",
-        "postscriptName": "PostScript 名称",
-        "version": "版本",
-        "designer": "设计师",
-        "foundry": "字体厂商",
-        "license": "许可证",
-        "copyright": "版权",
-        "trademark": "商标",
-        "format": "格式",
-        "outlines": "字形轮廓",
-        "faces": "字体款式",
-        "glyphs": "字形",
-        "characters": "字符",
-        "scripts": "文字系统",
-        "category": "类别",
-        "weight": "字重",
-        "width": "宽度",
-        "italic": "斜体",
-        "variableAxes": "可变轴",
-        "namedStyles": "命名样式",
-        "features": "字体特性",
-        "colorGlyphs": "彩色字形",
-        "embedding": "嵌入",
-        "vendorId": "厂商 ID",
-        "unitsPerEm": "每 em 的单位数",
-        "yes": "是",
-        "no": "否",
-        "axisRange": "{name}：{min} 至 {max}",
-        "description": "描述",
-        "licenseText": "许可证文本"
-      },
       "problem": "此字体无法显示：{error}"
     },
     "json": {
@@ -3713,15 +3678,13 @@
           "sample": "样本文本",
           "waterfall": "阶梯字号",
           "glyphs": "字形",
-          "details": "详细信息",
           "face": "字体款式",
           "look": "外观"
         },
         "viewerKeys": {
           "sample": "样本文本",
           "waterfall": "阶梯字号",
-          "glyphs": "字形",
-          "details": "详细信息"
+          "glyphs": "字形"
         },
         "columns": {
           "sample": "字体样本"
@@ -3823,7 +3786,6 @@
           "grid": "地面网格",
           "edges": "边线",
           "textures": "纹理",
-          "details": "详细信息",
           "look": "外观"
         },
         "viewerKeys": {
@@ -3831,7 +3793,6 @@
           "grid": "地面网格",
           "edges": "边线",
           "textures": "纹理",
-          "details": "详细信息",
           "shading": "下一个着色模式"
         },
         "screens": {
@@ -3840,7 +3801,7 @@
         "widgets": {
           "curio": {
             "models": {
-              "info": "3D 模型"
+              "info": "模型"
             }
           }
         },
@@ -4793,7 +4754,6 @@
       "grid": "地面网格",
       "edges": "边线",
       "textures": "纹理",
-      "details": "详细信息",
       "appearance": "外观",
       "shading": "着色",
       "light": "光照",
@@ -4805,18 +4765,6 @@
       "plain": "纯色",
       "normals": "法线",
       "wireframe": "线框"
-    },
-    "details": {
-      "materials": "材质",
-      "meshes": "网格",
-      "missingTextures": "缺少纹理",
-      "size": "大小",
-      "surfaceArea": "表面面积",
-      "textures": "纹理",
-      "triangles": "三角面数",
-      "vertices": "顶点",
-      "volume": "体积",
-      "measuring": "正在测量"
     },
     "loading": "正在加载模型",
     "tooLarge": "模型过大（{size}）。查看器只能打开不超过 512 MB 的文件。",

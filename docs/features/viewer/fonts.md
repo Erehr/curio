@@ -18,12 +18,11 @@ Legacy PostScript Type 1 (`.pfb`, `.pfa`), Windows bitmap fonts (`.fon`, `.fnt`)
 
 ## Specimen
 
-Opening a font switches to the **Fonts** viewer screen, which has its own layout and the **Font** Inspector widget. Switch between four views from the toolbar or keyboard shortcuts:
+Opening a font switches to the **Fonts** viewer screen, which has its own layout and the **Font** Inspector widget. Switch between three views from the toolbar or keyboard shortcuts:
 
 - **Sample text** (++s++): Shows the family and style header, an editable title (1.8x size), a synced sample line and an editable body paragraph. Right-to-left layout applies automatically for RTL scripts.
 - **Waterfall** (++w++): Renders the active sample line across 16 fixed sizes from 120 px down to 10 px (`120`, `96`, `72`, `60`, `48`, `42`, `36`, `32`, `28`, `24`, `21`, `18`, `16`, `14`, `12`, `10`).
 - **Glyphs** (++y++): Shows every character of the font in a grid. Click any cell to inspect a 120 px preview, Unicode code point, PostScript glyph name and a **Copy** button.
-- **Details** (++i++): Lists full font metadata, including family, style, PostScript name, version, clickable designer and license URLs, format and glyph counts. It also shows scripts, category, weight, width, variable axes, named styles, OpenType features, color glyph tables, embedding rights and license text.
 
 Additional Font viewer toolbar controls:
 

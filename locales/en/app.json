@@ -3536,8 +3536,7 @@
       "views": {
         "sample": "Sample text",
         "waterfall": "Waterfall",
-        "glyphs": "Glyphs",
-        "details": "Details"
+        "glyphs": "Glyphs"
       },
       "looks": {
         "theme": "Theme",
@@ -3555,40 +3554,6 @@
       },
       "copy": "Copy",
       "glyphName": "Glyph {name}",
-      "details": {
-        "family": "Family",
-        "style": "Style",
-        "fullName": "Full name",
-        "postscriptName": "PostScript name",
-        "version": "Version",
-        "designer": "Designer",
-        "foundry": "Foundry",
-        "license": "License",
-        "copyright": "Copyright",
-        "trademark": "Trademark",
-        "format": "Format",
-        "outlines": "Outlines",
-        "faces": "Faces",
-        "glyphs": "Glyphs",
-        "characters": "Characters",
-        "scripts": "Scripts",
-        "category": "Category",
-        "weight": "Weight",
-        "width": "Width",
-        "italic": "Italic",
-        "variableAxes": "Variable axes",
-        "namedStyles": "Named styles",
-        "features": "Features",
-        "colorGlyphs": "Color glyphs",
-        "embedding": "Embedding",
-        "vendorId": "Vendor ID",
-        "unitsPerEm": "Units per em",
-        "yes": "Yes",
-        "no": "No",
-        "axisRange": "{name} {min} to {max}",
-        "description": "Description",
-        "licenseText": "License text"
-      },
       "problem": "This font can't be shown: {error}"
     },
     "json": {
@@ -3885,15 +3850,13 @@
           "sample": "Sample text",
           "waterfall": "Waterfall",
           "glyphs": "Glyphs",
-          "details": "Details",
           "face": "Face",
           "look": "Appearance"
         },
         "viewerKeys": {
           "sample": "Sample text",
           "waterfall": "Waterfall",
-          "glyphs": "Glyphs",
-          "details": "Details"
+          "glyphs": "Glyphs"
         },
         "columns": {
           "sample": "Font sample"
@@ -3995,7 +3958,6 @@
           "grid": "Floor grid",
           "edges": "Edges",
           "textures": "Textures",
-          "details": "Details",
           "look": "Appearance"
         },
         "viewerKeys": {
@@ -4003,7 +3965,6 @@
           "grid": "Floor grid",
           "edges": "Edges",
           "textures": "Textures",
-          "details": "Details",
           "shading": "Next shading"
         },
         "screens": {
@@ -4012,7 +3973,7 @@
         "widgets": {
           "curio": {
             "models": {
-              "info": "3D model"
+              "info": "Model"
             }
           }
         },
@@ -4980,7 +4941,6 @@
       "grid": "Floor grid",
       "edges": "Edges",
       "textures": "Textures",
-      "details": "Details",
       "appearance": "Appearance",
       "shading": "Shading",
       "light": "Light",
@@ -4992,18 +4952,6 @@
       "plain": "Plain",
       "normals": "Normals",
       "wireframe": "Wireframe"
-    },
-    "details": {
-      "materials": "Materials",
-      "meshes": "Meshes",
-      "missingTextures": "Missing textures",
-      "size": "Size",
-      "surfaceArea": "Surface area",
-      "textures": "Textures",
-      "triangles": "Triangles",
-      "vertices": "Vertices",
-      "volume": "Volume",
-      "measuring": "Measuring"
     },
     "loading": "Loading model",
     "tooLarge": "This model is too large to show here ({size}); the viewer opens files up to 512 MB.",

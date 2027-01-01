@@ -10,7 +10,6 @@ use crate::core::metadata::fonts::source::Source;
 use crate::core::metadata::fonts::{classify, license, scripts};
 
 const BASE_TABLES: [&Tag; 9] = [b"head", b"hhea", b"maxp", b"OS/2", b"name", b"cmap", b"post", b"fvar", b"hmtx"];
-const LAYOUT_TABLES: [&Tag; 2] = [b"GSUB", b"GPOS"];
 const OUTLINE_TABLES: [&Tag; 4] = [b"glyf", b"loca", b"CFF ", b"CFF2"];
 /// Outlines are read for the shape test only from fonts this small; a font made for Latin is far smaller.
 const MAX_OUTLINES: u64 = 4 << 20;
@@ -39,7 +38,6 @@ pub(crate) struct Facts {
     pub(super) container: Container,
     pub(crate) faces: usize,
     pub(super) names: Names,
-    pub(super) os2: Option<Os2>,
     pub(super) weight: u16,
     pub(super) width: u16,
     pub(super) italic: bool,
@@ -50,10 +48,6 @@ pub(crate) struct Facts {
     pub(super) instances: Vec<Instance>,
     pub(super) glyphs: u16,
     pub(super) chars: Vec<u32>,
-    pub(super) monospaced: bool,
-    pub(super) units_per_em: u16,
-    pub(super) features: Vec<String>,
-    pub(super) tags: Vec<Tag>,
 }
 
 fn raw<'a>(t: &'a Tables, tag: &Tag) -> Option<&'a [u8]> {
@@ -172,17 +166,14 @@ fn foot(face: &Face) -> Option<f32> {
     }
 }
 
-/// What one face of a font file says of itself. `layout` reads its OpenType features too, for the viewer.
-pub(crate) fn read<S: Source>(src: S, face_no: usize, layout: bool) -> Result<Facts, String> {
+/// What one face of a font file says of itself.
+pub(crate) fn read<S: Source>(src: S, face_no: usize) -> Result<Facts, String> {
     let mut font = Font::open(src)?;
     let faces = font.faces();
     if face_no >= faces {
         return Err("The file has no such face".into());
     }
-    let mut want: Vec<Tag> = BASE_TABLES.iter().map(|t| **t).collect();
-    if layout {
-        want.extend(LAYOUT_TABLES.iter().map(|t| **t));
-    }
+    let want: Vec<Tag> = BASE_TABLES.iter().map(|t| **t).collect();
     let tables = font.tables(face_no, &want)?;
     let face = face_of(&tables)?;
     let names = Names::parse(raw(&tables, b"name").unwrap_or_default());
@@ -218,21 +209,10 @@ pub(crate) fn read<S: Source>(src: S, face_no: usize, layout: bool) -> Result<Fa
     }
     let axes = axes(&face, &names);
     let instances = instances(raw(&tables, b"fvar"), &names);
-    let mut features: Vec<String> = Vec::new();
-    for t in [face.tables().gsub, face.tables().gpos].into_iter().flatten() {
-        for f in t.features {
-            let tag = String::from_utf8_lossy(&f.tag.to_bytes()).trim().to_string();
-            if !features.contains(&tag) {
-                features.push(tag);
-            }
-        }
-    }
-    features.sort();
     let weight = os2::css_weight(os2.as_ref().map(|o| o.weight).unwrap_or(400), names.style().unwrap_or_default());
     let width = os2.as_ref().map(|o| o.width).filter(|w| (1..=9).contains(w)).unwrap_or(5);
     let glyphs = face.number_of_glyphs();
-    let units_per_em = face.units_per_em();
-    Ok(Facts { container: font.container, faces, names, os2, weight, width, italic, class, scripts: found, primary, axes, instances, glyphs, chars, monospaced: fixed_pitch || class == Some(classify::MONO), units_per_em, features, tags: font.tags(face_no) })
+    Ok(Facts { container: font.container, faces, names, weight, width, italic, class, scripts: found, primary, axes, instances, glyphs, chars })
 }
 
 impl Facts {
@@ -242,39 +222,6 @@ impl Facts {
 
     pub(super) fn version(&self) -> Option<String> {
         self.names.get(names::VERSION).map(names::short_version).filter(|v| !v.is_empty())
-    }
-
-    pub(super) fn outlines(&self) -> &'static str {
-        let has = |t: &Tag| self.tags.contains(t);
-        if has(b"CFF2") {
-            "CFF2"
-        } else if has(b"CFF ") {
-            "CFF"
-        } else if has(b"glyf") {
-            "TrueType"
-        } else if has(b"sbix") || has(b"CBDT") || has(b"EBDT") {
-            "Bitmap"
-        } else {
-            "None"
-        }
-    }
-
-    /// The kinds of colour glyphs it has.
-    pub(super) fn color(&self) -> Vec<&'static str> {
-        [(b"COLR", "COLR"), (b"SVG ", "SVG"), (b"sbix", "sbix"), (b"CBDT", "CBDT")].iter().filter(|(t, _)| self.tags.contains(*t)).map(|(_, n)| *n).collect()
-    }
-
-    pub(super) fn format(&self) -> String {
-        let cff = self.outlines().starts_with("CFF");
-        match self.container {
-            Container::Sfnt if cff => "OpenType (CFF)".into(),
-            Container::Sfnt => "TrueType".into(),
-            Container::Collection if cff => "OpenType collection".into(),
-            Container::Collection => "TrueType collection".into(),
-            Container::Woff => "WOFF".into(),
-            Container::Woff2 => "WOFF2".into(),
-            Container::Dfont => "Mac dfont".into(),
-        }
     }
 
     /// The fields Curio keeps, as the extractor answers them.
@@ -309,33 +256,8 @@ impl Facts {
         m
     }
 
-    /// Everything the plugin's pages show: names, style, scripts, axes, features and the characters as ranges.
+    /// What the viewer and thumbnails draw it with: its name, main script, axes and the characters as ranges.
     pub(crate) fn describe(&self) -> Value {
-        let mut names = Map::new();
-        for (key, id) in [
-            ("family", names::FAMILY),
-            ("style", names::SUBFAMILY),
-            ("typographicFamily", names::TYPOGRAPHIC_FAMILY),
-            ("typographicStyle", names::TYPOGRAPHIC_SUBFAMILY),
-            ("full", names::FULL),
-            ("postscript", names::POSTSCRIPT),
-            ("unique", names::UNIQUE),
-            ("version", names::VERSION),
-            ("copyright", names::COPYRIGHT),
-            ("trademark", names::TRADEMARK),
-            ("foundry", names::MANUFACTURER),
-            ("designer", names::DESIGNER),
-            ("description", names::DESCRIPTION),
-            ("vendorUrl", names::VENDOR_URL),
-            ("designerUrl", names::DESIGNER_URL),
-            ("license", names::LICENSE),
-            ("licenseUrl", names::LICENSE_URL),
-            ("sample", names::SAMPLE),
-        ] {
-            if let Some(v) = self.names.get(id) {
-                names.insert(key.into(), json!(v));
-            }
-        }
         let mut ranges: Vec<[u32; 2]> = Vec::new();
         for &c in &self.chars {
             match ranges.last_mut() {
@@ -352,31 +274,13 @@ impl Facts {
         };
         json!({
             "container": container,
-            "format": self.format(),
             "faces": self.faces,
             "family": self.names.family(),
             "style": self.names.style(),
-            "names": names,
-            "version": self.version(),
-            "license": self.license(),
-            "weight": self.weight,
-            "width": os2::width_name(self.width),
-            "italic": self.italic,
-            "category": self.class,
-            "scripts": self.scripts,
             "primary": self.primary,
             "axes": self.axes.iter().map(|a| json!({ "tag": a.tag, "name": a.name, "min": a.min, "default": a.default, "max": a.max, "hidden": a.hidden })).collect::<Vec<_>>(),
             "instances": self.instances.iter().map(|i| json!({ "name": i.name, "coords": i.coords })).collect::<Vec<_>>(),
-            "glyphs": self.glyphs,
-            "characters": self.chars.len(),
             "ranges": ranges,
-            "features": self.features,
-            "outlines": self.outlines(),
-            "color": self.color(),
-            "monospaced": self.monospaced,
-            "unitsPerEm": self.units_per_em,
-            "embedding": self.os2.as_ref().map(|o| o.embedding()),
-            "vendor": self.os2.as_ref().map(|o| o.vendor.clone()).filter(|v| !v.is_empty()),
         })
     }
 }
