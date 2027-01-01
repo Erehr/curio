@@ -142,7 +142,8 @@ const groups = computed(() => {
 .slot.part-row { display: block; flex: none; }
 .zone.panel > .zone-sec > .slot.part-row { margin: 0 calc(-1 * var(--pane-pad)); }
 .zone.row-zone { height: round(3.36rem * var(--row), 1px); flex-wrap: nowrap; padding: 0 var(--pane-pad); min-width: 0; }
-.rail .zone.row-zone { flex-direction: column; align-items: center; gap: calc(0.28rem * var(--g)); height: auto; padding: calc(0.7rem * var(--g)) 0 calc(0.42rem * var(--g)); }
+/* its first button is level with the toolbar's, whatever its height */
+.rail .zone.row-zone { flex-direction: column; align-items: center; gap: calc(0.28rem * var(--g)); height: auto; padding: calc((round(3.36rem * var(--row), 1px) - round(var(--rail-btn, 1.96rem), 1px)) / 2) 0 calc(0.42rem * var(--g)); }
 .rail .row-zone .part-spacer { display: none; }
 /* widgets that start a sidebar away from the window's top edge get room above them */
 .zone.library.panel > .zone-sec.top:not(:has(> .slot:first-child.part-row)):not(:has(> .pin-empty)) { padding-top: calc(0.7rem * var(--g)); }

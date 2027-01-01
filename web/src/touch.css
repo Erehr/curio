@@ -2,7 +2,8 @@
 @media (pointer: coarse) {
   .m-row, .p-select-option, .p-row { min-height: 2.6rem; }
   .icon-btn:not(.mini, .small) { min-width: round(2.6rem, 1px); }
-  .rail .icon-btn { width: round(2.6rem, 1px); height: round(2.6rem, 1px); }
+  .rail { --rail-btn: 2.6rem; }
+  .rail .icon-btn { width: round(var(--rail-btn), 1px); height: round(var(--rail-btn), 1px); }
   /* a finger opens and closes a branch anywhere before its name */
   .item.tree > .caret::before { content: ''; position: absolute; inset: 0 -1.95rem 0 -20rem; }
   .item.tree > .caret > .ico { transform: scale(1.4); }
