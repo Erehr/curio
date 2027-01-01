@@ -66,4 +66,4 @@ The position is stored privately, so turning pages doesn't cause library change 
 | **Published** (`published`) | Date | Publication date |
 | **Genre** (`genre`) | Multiple choice | Displayed in the **Genres** widget |
 
-The **Genres**, **Reading**, **Book** and **Series** widgets show these fields on the Reader screen and can be added to any other in the layout editor.
+The **Genres**, **Reading**, **Book** and **Series** widgets show these fields on the Reader screen and can be added to any other in the layout editor. The **Series** widget lists the series by number, then publication date, then title.

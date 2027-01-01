@@ -6,6 +6,12 @@ import { thumbUrl } from '../platform/fileUrls.js'
 const LIMIT = 500
 const quote = (s) => `"${String(s).replace(/["\\]/g, '\\$&')}"`
 
+// what a row without a number or date has in their place, so it comes after those with one
+const NO_NUMBER = Infinity
+const NO_DATE = '\uffff'
+/** By number in the series, then date, then name. Two rows without a number subtract to NaN, which goes on to the date as 0 does. */
+const inOrder = (a, b) => a.index - b.index || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || a.title.localeCompare(b.title, undefined, { numeric: true })
+
 export const seriesState = reactive({ name: '', ver: -1, rows: [] })
 const seriesTick = ref(0)
 let seq = 0
@@ -45,11 +51,14 @@ async function fetchSeries(name, ver) {
         uid: it.id,
         thumb,
         num: f.series_index != null ? String(f.series_index) : '',
+        index: f.series_index != null ? Number(f.series_index) : NO_NUMBER,
+        // a video's date comes from a plugin
+        date: f.published || f.released || NO_DATE,
         title: f.title || it.name || '',
         readState: f.read_state || '',
         progress: Number(f.read_progress) || 0,
       }
-    })
+    }).sort(inOrder)
     seriesState.name = name
     seriesState.ver = ver
     seriesState.rows = list
