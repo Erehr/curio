@@ -37,7 +37,10 @@ const usable = (id) => {
   const info = widgetInfo(id, S.contrib, S.sidebar.fields, S.actions)
   return info && (!info.uses || S.can[info.uses])
 }
-const entries = computed(() => list.value.map((id, i) => ({ id, i })).filter((e) => (S.customize || !isPin(e.id)) && usable(e.id)))
+// beside a phone's grid the toolbar's first button opens the whole Library, which has these, and the library's own icon switches it too
+const WHOLE_ONLY = ['b.libswitch', 'b.library']
+const spare = (id) => S.phone && props.mode === 'rail' && WHOLE_ONLY.includes(baseOf(id))
+const entries = computed(() => list.value.map((id, i) => ({ id, i })).filter((e) => (S.customize || !isPin(e.id)) && usable(e.id) && !spare(e.id)))
 // a sidebar: a pinned top, a middle that scrolls and a pinned bottom
 const sections = computed(() => {
   if (props.mode === 'bar' || !PANELS.includes(props.name) || (dock.value && dock.value !== 'column')) return null
