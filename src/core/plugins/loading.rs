@@ -148,7 +148,7 @@ pub fn builtin_plugins() -> Vec<Plugin> {
         let id = crate::core::formats::plugin_id(f);
         let (author, widgets) = match f.id {
             "image" => ("", vec![widget("exif.camera", "Camera", "camera", "image", &["camera", "lens", "iso", "aperture", "shutter", "focal_length", "taken_at", "artist", "copyright", "gps_lat", "gps_lon", "gps_alt"])]),
-            "audio" => ("lofty (MIT or Apache-2.0)", vec![widget("audio.tags", "Audio", "music", "audio", &["title", "artist", "album", "album_artist", "track", "disc", "year", "composer"]), widget("audio.album", "Album", "disc", "audio", &[])]),
+            "audio" => ("lofty (MIT or Apache-2.0)", vec![widget("audio.tags", "Audio", "music", "audio", &["title", "artist", "album", "album_artist", "track", "disc", "year", "composer", "audio_identifiers"]), widget("audio.album", "Album", "disc", "audio", &[])]),
             "video" => ("", vec![widget("video.info", "Video", "movie", "video", &["title", "artist", "actors", "studio", "director", "series", "season", "series_index", "released", "video_identifiers", "taken_at", "gps_lat", "gps_lon", "gps_alt"])]),
             _ => ("", vec![]),
         };

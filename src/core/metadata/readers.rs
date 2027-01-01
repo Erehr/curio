@@ -136,7 +136,7 @@ impl Reader {
 
 const EXIF_KEYS: &[&str] = &["camera", "lens", "iso", "aperture", "shutter", "focal_length", "taken_at", "artist", "copyright", "gps_lat", "gps_lon", "gps_alt"];
 const PICTURE_EXTS: &[&str] = &["png", "jpg", "jpeg", "jfif", "tif", "tiff", "webp", "heic", "heif", "avif", "dng", "nef", "cr2", "arw"];
-const SONG_KEYS: &[&str] = &["artist", "album", "title", "album_artist", "composer", "track", "disc", "year", "genre"];
+const SONG_KEYS: &[&str] = &["artist", "album", "title", "album_artist", "composer", "track", "disc", "year", "genre", "audio_identifiers"];
 const SOUND_KEYS: &[&str] = &["audio_codec", "channels", "sample_rate", "bit_rate"];
 const FONT_KEYS: &[&str] = &["font_family", "font_style", "font_weight", "font_width", "font_class", "font_scripts", "font_axes", "glyphs", "font_faces", "designer", "foundry", "font_version", "font_license"];
 const VIDEO_KEYS: &[&str] = &["title", "artist", "director", "released", "video_codec", "audio_codec", "frame_rate", "bit_rate", "channels", "sample_rate"];
@@ -149,7 +149,7 @@ const MODEL_KEYS: &[&str] = &["model_triangles", "model_width", "model_depth", "
 // A reader's version goes up when what it reads from the same file changes; each library then reads that reader's files again once.
 const EXIF_VERSION: u32 = 2;
 const ADDRESS_VERSION: u32 = 1;
-const SONG_VERSION: u32 = 1;
+const SONG_VERSION: u32 = 2;
 const SOUND_VERSION: u32 = 1;
 const VIDEO_VERSION: u32 = 3;
 const RECORDED_VERSION: u32 = 1;

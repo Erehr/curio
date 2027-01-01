@@ -3493,6 +3493,10 @@
           },
           "composer": {
             "label": "作曲家"
+          },
+          "audio_identifiers": {
+            "label": "音频标识符",
+            "description": "例如 musicbrainz:6b9a509f-6907-4a6e-9345-2f12da09ba4b"
           }
         }
       },

@@ -14,7 +14,7 @@ pub(super) fn probe_meta(path: &Path) -> Option<lofty::file::TaggedFile> {
     read_with_cover(path, false)
 }
 
-/// Artist, album, album artist, title, track, disc, year, genre and composer as field values.
+/// Artist, album, album artist, title, track, disc, year, genre, composer and MusicBrainz's ids as field values.
 pub fn fields(path: &Path) -> Vec<(String, RawValue)> {
     probe_meta(path).map(|f| fields_from(&f)).unwrap_or_default()
 }
@@ -32,6 +32,10 @@ pub(super) fn fields_from(f: &lofty::file::TaggedFile) -> Vec<(String, RawValue)
     text("title", tag.title());
     text("album_artist", tag.get_string(ItemKey::AlbumArtist).map(Into::into));
     text("composer", tag.get_string(ItemKey::Composer).map(Into::into));
+    // the ids programs such as Picard write; anything else there is none
+    let id = |scheme: &str, key: ItemKey| tag.get_string(key).map(str::trim).filter(|v| uuid::Uuid::try_parse(v).is_ok()).map(|v| format!("{scheme}:{}", v.to_lowercase()));
+    let ids: Vec<String> = [id("musicbrainz", ItemKey::MusicBrainzRecordingId), id("musicbrainz-release", ItemKey::MusicBrainzReleaseId)].into_iter().flatten().collect();
+    text("audio_identifiers", (!ids.is_empty()).then(|| ids.join(", ").into()));
     if let Some(t) = tag.track() {
         out.push(("track".into(), RawValue::Num(t as f64)));
     }

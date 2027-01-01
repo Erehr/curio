@@ -95,6 +95,13 @@ pub fn builtin_schemas() -> Vec<FieldDef> {
         mk("disc", "Disc", FieldType::Integer, AUDIO_OWNER, "row", ""),
         mk("year", "Year", FieldType::Integer, AUDIO_OWNER, "row", ""),
         mk("composer", "Composer", FieldType::Text, AUDIO_OWNER, "row", ""),
+        {
+            let mut f = mk("audio_identifiers", "Audio identifiers", FieldType::Text, AUDIO_OWNER, "row", "Such as musicbrainz:6b9a509f-6907-4a6e-9345-2f12da09ba4b");
+            f.filter_kind = "none".into();
+            f.links.insert("musicbrainz".into(), FieldLink { label: "MusicBrainz".into(), url: "https://musicbrainz.org/recording/{value}".into() });
+            f.links.insert("musicbrainz-release".into(), FieldLink { label: "MusicBrainz album".into(), url: "https://musicbrainz.org/release/{value}".into() });
+            f
+        },
         mk("genre", "Genre", FieldType::MultiSelect, AUDIO_OWNER, "chips", ""),
     ];
     // some are only offered, kept once switched on in Settings › Fields

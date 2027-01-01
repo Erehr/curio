@@ -51,6 +51,7 @@ Four built-in readers extract audio and video metadata:
 
 - **Audio tags**: Reads embedded tags across `mp3`, `wav`, `flac`, `ogg`, `oga`, `opus`, `aac`, `m4a`, `aiff`, `aif` and `wma`, also without FFmpeg:
     - Extracts `title` (**Title**), `artist` (**Artist**), `album` (**Album**), `album_artist` (**Album artist**), `composer` (**Composer**), `track` (**Track**), `disc` (**Disc**), `year` (**Year**) and `genre` (**Genre**, multi-value; splits `/` and `;` separators and strips numeric ID3 genre codes such as `(17)`).
+    - Extracts `audio_identifiers` (**Audio identifiers**) from the MusicBrainz ids that programs such as Picard write.
     - Uses embedded cover art (front cover first, then any embedded picture, or `cover`, `folder`, `front` or `albumart` images beside the file) as the asset's thumbnail.
 - **Audio encoding**: Reads audio container properties, including distinguishing AAC and ALAC inside `.m4a`:
     - Extracts `audio_codec` (**Audio codec**), `bit_rate` (**Bit rate (kb/s)**), `channels` (**Channels**) and `sample_rate` (**Sample rate (Hz)**).

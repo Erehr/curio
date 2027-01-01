@@ -3665,6 +3665,10 @@
           },
           "composer": {
             "label": "Composer"
+          },
+          "audio_identifiers": {
+            "label": "Audio identifiers",
+            "description": "Such as musicbrainz:6b9a509f-6907-4a6e-9345-2f12da09ba4b"
           }
         }
       },
