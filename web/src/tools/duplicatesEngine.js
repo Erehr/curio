@@ -151,7 +151,7 @@ export const SORTS = [
   { value: 'space', order: (a, b) => freed(b).bytes - freed(a).bytes || b.members.length - a.members.length },
   { value: 'copies', order: (a, b) => b.members.length - a.members.length || freed(b).bytes - freed(a).bytes },
   { value: 'alike', order: (a, b) => likeness(a) - likeness(b) },
-  { value: 'name', order: (a, b) => (a.members[a.keep].item?.name || '').localeCompare(b.members[b.keep].item?.name || '') },
+  { value: 'name', order: (a, b) => (a.members[a.keep].item?.name || '').localeCompare(b.members[b.keep].item?.name || '', undefined, { sensitivity: 'base', numeric: true }) },
 ]
 
 export function dateText(ms) {

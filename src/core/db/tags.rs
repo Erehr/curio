@@ -101,7 +101,7 @@ impl Db {
     pub fn asset_tags(&self, id: AssetId) -> DbResult<Vec<Tag>> {
         let mut st = self
             .conn
-            .prepare("SELECT t.id, t.name, t.color FROM asset_tags x JOIN tags t ON t.id = x.tag_id WHERE x.asset_id = ? ORDER BY t.name COLLATE NOCASE")
+            .prepare("SELECT t.id, t.name, t.color FROM asset_tags x JOIN tags t ON t.id = x.tag_id WHERE x.asset_id = ? ORDER BY t.name COLLATE NAME_ORDER")
             .map_err(e)?;
         let rows = st
             .query_map([id], |r| Ok(Tag { id: r.get(0)?, name: r.get(1)?, color: r.get(2)?, group_ids: vec![], count: 0, starred: false }))
@@ -113,7 +113,7 @@ impl Db {
         let mut out: std::collections::HashMap<AssetId, Vec<Tag>> = std::collections::HashMap::new();
         for chunk in ids.chunks(900) {
             let ph = vec!["?"; chunk.len()].join(",");
-            let sql = format!("SELECT x.asset_id, t.id, t.name, t.color FROM asset_tags x JOIN tags t ON t.id = x.tag_id WHERE x.asset_id IN ({ph}) ORDER BY x.asset_id, t.name COLLATE NOCASE");
+            let sql = format!("SELECT x.asset_id, t.id, t.name, t.color FROM asset_tags x JOIN tags t ON t.id = x.tag_id WHERE x.asset_id IN ({ph}) ORDER BY x.asset_id, t.name COLLATE NAME_ORDER");
             let mut st = self.conn.prepare(&sql).map_err(e)?;
             let rows = st.query_map(rusqlite::params_from_iter(chunk.iter()), |r| Ok((r.get::<_, AssetId>(0)?, Tag { id: r.get(1)?, name: r.get(2)?, color: r.get(3)?, group_ids: vec![], count: 0, starred: false }))).map_err(e)?;
             for (aid, tag) in rows.flatten() {
@@ -126,7 +126,7 @@ impl Db {
     pub fn tags(&self) -> DbResult<Vec<Tag>> {
         let mut st = self
             .conn
-            .prepare("SELECT t.id, t.name, t.color, t.starred FROM tags t ORDER BY t.name COLLATE NOCASE")
+            .prepare("SELECT t.id, t.name, t.color, t.starred FROM tags t ORDER BY t.name COLLATE NAME_ORDER")
             .map_err(e)?;
         let rows = st
             .query_map([], |r| Ok(Tag { id: r.get(0)?, name: r.get(1)?, color: r.get(2)?, group_ids: vec![], count: 0, starred: r.get::<_, i64>(3)? != 0 }))

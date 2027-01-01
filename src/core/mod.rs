@@ -16,6 +16,7 @@ pub mod import;
 pub mod media;
 pub mod metadata;
 pub mod model;
+pub(crate) mod natural;
 pub mod plugins;
 pub mod query;
 pub(crate) mod remote;

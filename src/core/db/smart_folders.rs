@@ -100,7 +100,7 @@ impl Db {
         }
         self.conn.execute("UPDATE smart_folders SET parent_id = ? WHERE id = ?", params![parent, id]).map_err(e)?;
         let mut list: Vec<i64> = {
-            let mut st = self.conn.prepare("SELECT id FROM smart_folders WHERE parent_id IS ? AND id <> ? ORDER BY sort_order, name COLLATE NOCASE").map_err(e)?;
+            let mut st = self.conn.prepare("SELECT id FROM smart_folders WHERE parent_id IS ? AND id <> ? ORDER BY sort_order, name COLLATE NAME_ORDER").map_err(e)?;
             let rows = st.query_map(params![parent, id], |r| r.get(0)).map_err(e)?;
             rows.filter_map(|r| r.ok()).collect()
         };
@@ -144,7 +144,7 @@ impl Db {
     pub fn smart_folders(&self) -> DbResult<Vec<SmartFolder>> {
         let mut st = self
             .conn
-            .prepare("SELECT id, name, query, sort, icon, group_by, group_min, parent_id, sort_order, auto_tags, uid_text(uid) FROM smart_folders ORDER BY sort_order, name COLLATE NOCASE")
+            .prepare("SELECT id, name, query, sort, icon, group_by, group_min, parent_id, sort_order, auto_tags, uid_text(uid) FROM smart_folders ORDER BY sort_order, name COLLATE NAME_ORDER")
             .map_err(e)?;
         let rows = st
             .query_map([], |r| {
@@ -347,7 +347,7 @@ impl Db {
                 continue;
             }
             let kids: Vec<(i64, String)> = {
-                let mut st = self.conn.prepare_cached("SELECT id, name FROM smart_folders WHERE parent_id = ? ORDER BY sort_order, name COLLATE NOCASE").map_err(e)?;
+                let mut st = self.conn.prepare_cached("SELECT id, name FROM smart_folders WHERE parent_id = ? ORDER BY sort_order, name COLLATE NAME_ORDER").map_err(e)?;
                 let rows = st.query_map([pid], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?;
                 rows.collect::<Result<_, _>>().map_err(e)?
             };
@@ -425,7 +425,7 @@ impl Db {
                 Ok(rows.filter_map(|r| r.ok()).collect())
             }
             "tag" => {
-                let mut st = self.conn.prepare(&format!("SELECT t.name, count(DISTINCT x.asset_id) FROM assets a {} JOIN asset_tags x ON x.asset_id = a.id JOIN tags t ON t.id = x.tag_id WHERE ({}) GROUP BY t.id HAVING count(DISTINCT x.asset_id) >= ? ORDER BY 2 DESC, t.name COLLATE NOCASE LIMIT {MAX_BUCKETS}", plan.joins, plan.filter)).map_err(e)?;
+                let mut st = self.conn.prepare(&format!("SELECT t.name, count(DISTINCT x.asset_id) FROM assets a {} JOIN asset_tags x ON x.asset_id = a.id JOIN tags t ON t.id = x.tag_id WHERE ({}) GROUP BY t.id HAVING count(DISTINCT x.asset_id) >= ? ORDER BY 2 DESC, t.name COLLATE NAME_ORDER LIMIT {MAX_BUCKETS}", plan.joins, plan.filter)).map_err(e)?;
                 let rows = st.query_map(rusqlite::params_from_iter(with_min.iter()), |r| {
                     let v: String = r.get(0)?;
                     Ok(SmartBucket { value: v.clone(), label: v, count: r.get(1)? })
@@ -442,7 +442,7 @@ impl Db {
                     "SELECT CASE WHEN fv.text_value IS NOT NULL THEN fv.text_value ELSE CAST(fv.num_value AS TEXT) END AS k, count(DISTINCT fv.asset_id)
                      FROM assets a {} JOIN field_values fv ON fv.asset_id = a.id
                      WHERE ({}) AND fv.field_id = ? AND (COALESCE(fv.text_value, '') <> '' OR fv.num_value IS NOT NULL)
-                     GROUP BY k HAVING count(DISTINCT fv.asset_id) >= ? ORDER BY 2 DESC, k COLLATE NOCASE LIMIT {MAX_BUCKETS}",
+                     GROUP BY k HAVING count(DISTINCT fv.asset_id) >= ? ORDER BY 2 DESC, k COLLATE NAME_ORDER LIMIT {MAX_BUCKETS}",
                     plan.joins, plan.filter
                 )).map_err(e)?;
                 let rows = st.query_map(rusqlite::params_from_iter(params.iter()), |r| {

@@ -9,6 +9,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Condvar, LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
+use crate::core::natural::natural_cmp;
+
 /// What one entry may hold before it is refused; the declared size can lie, so reads stop there too.
 pub const ENTRY_LIMIT: u64 = 256 << 20;
 const PICTURES: &[&str] = &["jpg", "jpeg", "png", "webp", "gif", "bmp", "avif", "jxl", "tif", "tiff"];
@@ -39,42 +41,6 @@ pub struct Look {
     pub width: u32,
     pub height: u32,
     pub animated: bool,
-}
-
-/// `page2` before `page10`: runs of digits compare as numbers, the rest without case.
-pub fn natural_cmp(a: &str, b: &str) -> Ordering {
-    let (mut x, mut y) = (a.chars().peekable(), b.chars().peekable());
-    loop {
-        match (x.peek().copied(), y.peek().copied()) {
-            (None, None) => return a.cmp(b),
-            (None, _) => return Ordering::Less,
-            (_, None) => return Ordering::Greater,
-            (Some(c), Some(d)) if c.is_ascii_digit() && d.is_ascii_digit() => {
-                let take = |it: &mut std::iter::Peekable<std::str::Chars>| {
-                    let mut s = String::new();
-                    while let Some(c) = it.peek().copied().filter(char::is_ascii_digit) {
-                        s.push(c);
-                        it.next();
-                    }
-                    s
-                };
-                let (m, n) = (take(&mut x), take(&mut y));
-                let (mt, nt) = (m.trim_start_matches('0'), n.trim_start_matches('0'));
-                let o = mt.len().cmp(&nt.len()).then_with(|| mt.cmp(nt));
-                if o != Ordering::Equal {
-                    return o;
-                }
-            }
-            (Some(c), Some(d)) => {
-                let o = c.to_lowercase().cmp(d.to_lowercase());
-                if o != Ordering::Equal {
-                    return o;
-                }
-                x.next();
-                y.next();
-            }
-        }
-    }
 }
 
 /// Reading order of paths, folder by folder, each name compared naturally: `Chapter 2 (b)/1.jpg` comes after `Chapter 2/9.jpg`, where comparing whole paths would put the space before the slash.

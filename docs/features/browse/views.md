@@ -44,7 +44,7 @@ In **List** view, right-click the table header or open the column picker to show
 
 Open **Sort by** in the **Display** popover or click a List column header to sort ascending or descending:
 
-- **Standard properties**: Date added, Date modified, Date created, Name, Extension, File size, Rating, Dimensions, Duration and Random. Folders carrying a saved manual order (such as imported Eagle folders) also show **Manual** while that order is active.
+- **Standard properties**: Date added, Date modified, Date created, Name, Extension, File size, Rating, Dimensions, Duration and Random. Names and text sort without regard to case or accents, and numbers in them by value (`page 2` before `page 10`). Folders carrying a saved manual order (such as imported Eagle folders) also show **Manual** while that order is active.
 - **Custom fields**: Any sortable indexed custom or plugin field. Sorting by a primary field with a paired secondary field (such as **Series** and **Number in series**) breaks ties ascending by the secondary field. Paired secondary fields do not appear separately in **Sort by** or **Group by**.
 
 ## Grouping

@@ -53,7 +53,7 @@ const shown = computed(() => {
     list = list.filter((t) => fuzzy(t.name, term) || t.group_ids?.some((g) => fuzzy(tagTree.value.path(g), term)))
   }
   const by = view.value.sort
-  const name = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+  const name = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true })
   return [...list].sort(by === 'za' ? (a, b) => name(b, a) : by === 'high' ? (a, b) => b.count - a.count || name(a, b) : by === 'low' ? (a, b) => a.count - b.count || name(a, b) : name)
 })
 const sections = computed(() => {

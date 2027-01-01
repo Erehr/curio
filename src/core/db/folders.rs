@@ -8,6 +8,7 @@ use crate::core::db::Db;
 use std::collections::HashMap;
 use rusqlite::{params, OptionalExtension};
 use crate::core::model::*;
+use crate::core::natural::natural_cmp;
 
 impl Db {
     /// A sibling of another name, ignoring case, since each folder is a directory in the store.
@@ -189,7 +190,7 @@ impl Db {
         let mut list: Vec<i64> = {
             let mut st = self
                 .conn
-                .prepare("SELECT id FROM folders WHERE parent_id IS ? AND id <> ? ORDER BY sort_order, name COLLATE NOCASE")
+                .prepare("SELECT id FROM folders WHERE parent_id IS ? AND id <> ? ORDER BY sort_order, name COLLATE NAME_ORDER")
                 .map_err(e)?;
             let rows = st.query_map(rusqlite::params![parent, id], |r| r.get(0)).map_err(e)?;
             rows.filter_map(|r| r.ok()).collect()
@@ -369,7 +370,7 @@ impl Db {
     pub fn folders(&self) -> DbResult<Vec<Folder>> {
         let mut st = self
             .conn
-            .prepare("SELECT f.id, uid_text(f.uid), f.parent_id, f.name, f.color, f.sort_order, f.icon, f.auto_tags, f.created_at, f.cover_ver, f.dir_missing FROM folders f ORDER BY f.sort_order, f.name COLLATE NOCASE")
+            .prepare("SELECT f.id, uid_text(f.uid), f.parent_id, f.name, f.color, f.sort_order, f.icon, f.auto_tags, f.created_at, f.cover_ver, f.dir_missing FROM folders f ORDER BY f.sort_order, f.name COLLATE NAME_ORDER")
             .map_err(e)?;
         let rows = st
             .query_map([], |r| {
@@ -464,7 +465,7 @@ impl Db {
         for p in parents {
             let mut kids: Vec<&Folder> = all.iter().filter(|f| f.parent_id == p).collect();
             kids.sort_by(|a, b| {
-                let by_name = a.name.to_lowercase().cmp(&b.name.to_lowercase());
+                let by_name = natural_cmp(&a.name, &b.name);
                 let order = if by_count { a.count.cmp(&b.count) } else { by_name };
                 let order = if descending { order.reverse() } else { order };
                 // equal counts stay A to Z either way

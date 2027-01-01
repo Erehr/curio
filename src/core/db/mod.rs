@@ -573,6 +573,7 @@ pub(super) fn palette_from_value(v: ValueRef<'_>) -> Vec<PaletteColor> {
 }
 
 fn register_functions(conn: &Connection) -> rusqlite::Result<()> {
+    conn.create_collation("NAME_ORDER", crate::core::natural::collate)?;
     let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
     conn.create_scalar_function("fold_path", 1, flags, |ctx| Ok(fold_path(&ctx.get::<String>(0)?)))?;
     conn.create_scalar_function("fold_text", 1, flags, |ctx| Ok(ctx.get::<Option<String>>(0)?.map(|s| crate::core::query::compile::fold_text(&s))))?;

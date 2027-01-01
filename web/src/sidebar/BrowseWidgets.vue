@@ -491,7 +491,7 @@ function rootRowItems(r) {
 // ---------------------------------------------------------------- tags
 // a longer list than this ends in a row that opens the Tags view
 const TAGS_SHOWN = 100
-const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true })
 /** The most used of these tags and the one in view, by name. */
 function someTags(list) {
   const used = list.filter((t) => t.count > 0).sort((a, b) => b.count - a.count)

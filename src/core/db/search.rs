@@ -10,6 +10,7 @@ use crate::core::db::Db;
 use rusqlite::types::Value;
 use rusqlite::{params, params_from_iter, OptionalExtension};
 use crate::core::model::*;
+use crate::core::natural::natural_cmp;
 use crate::core::query::{self, fields::FieldCatalog};
 
 pub(super) struct SearchPlan {
@@ -72,36 +73,6 @@ fn date_group_sql(col: &str, unset: &str, d: &DateBounds, select_params: &mut Ve
          ELSE CAST(COALESCE(strftime('%Y', ({col} + ?) / 1000.0, 'unixepoch'), '0') AS INTEGER) END"
     );
     (key, null_expr, rank)
-}
-
-/// NOCASE sorts `Ö` between `É` and `é`, so a group written both ways can come in two pieces: the later ones move behind the first.
-fn join_split_groups(rows: &mut Vec<(AssetId, f32)>, groups: &mut Vec<GroupSpan>) {
-    let mut order: Vec<Vec<usize>> = Vec::with_capacity(groups.len());
-    let mut at: std::collections::HashMap<&str, usize> = std::collections::HashMap::with_capacity(groups.len());
-    for (i, g) in groups.iter().enumerate() {
-        let n = *at.entry(&g.key).or_insert(order.len());
-        if n == order.len() {
-            order.push(vec![]);
-        }
-        order[n].push(i);
-    }
-    if order.len() == groups.len() {
-        return;
-    }
-    let mut joined = Vec::with_capacity(rows.len());
-    let mut out = Vec::with_capacity(order.len());
-    for pieces in order {
-        let mut g = groups[pieces[0]].clone();
-        g.start = joined.len() as u32;
-        for i in pieces {
-            let (start, n) = (groups[i].start as usize, groups[i].count as usize);
-            joined.extend_from_slice(&rows[start..start + n]);
-        }
-        g.count = joined.len() as u32 - g.start;
-        out.push(g);
-    }
-    *rows = joined;
-    *groups = out;
 }
 
 fn group_sql(db: &Db, scope: &Scope, group: &GroupBy, include_subfolders: bool, cat: &FieldCatalog) -> Option<GroupSql> {
@@ -407,8 +378,8 @@ fn sort_sql(sort: &Sort, cat: &FieldCatalog) -> SortSql {
         SortKey::Manual | SortKey::Imported => plain(format!("a.added_at {dir}")),
         SortKey::Modified => plain(format!("a.mtime {dir}")),
         SortKey::Created => plain(format!("a.ctime {dir}")),
-        SortKey::Name => plain(format!("a.name COLLATE NOCASE {dir}")),
-        SortKey::Ext => plain(format!("a.ext {dir}, a.name COLLATE NOCASE")),
+        SortKey::Name => plain(format!("a.name COLLATE NAME_ORDER {dir}")),
+        SortKey::Ext => plain(format!("a.ext {dir}, a.name COLLATE NAME_ORDER")),
         SortKey::Size => plain(format!("a.size {dir}")),
         SortKey::Resolution => plain(format!("(COALESCE(a.width,0) * COALESCE(a.height,0)) {dir}")),
         SortKey::Rating => plain(format!("a.rating {dir}")),
@@ -417,18 +388,18 @@ fn sort_sql(sort: &Sort, cat: &FieldCatalog) -> SortSql {
         SortKey::Field(k) => match cat.custom(k) {
             Some(f) if f.sorts() => {
                 let col = if f.ftype.is_numeric() { "num_value" } else { "text_value" };
-                let nocase = if f.ftype.is_numeric() { "" } else { " COLLATE NOCASE" };
+                let collate = if f.ftype.is_numeric() { "" } else { " COLLATE NAME_ORDER" };
                 let mut extra_join = String::from(" LEFT JOIN field_values _sfv ON _sfv.asset_id = a.id AND _sfv.field_id = ? AND _sfv.idx = 0");
                 let mut join_params = vec![Value::Integer(f.id)];
                 // NULLs last regardless of direction
-                let mut order = format!("_sfv.{col} IS NULL, _sfv.{col}{nocase} {dir}");
+                let mut order = format!("_sfv.{col} IS NULL, _sfv.{col}{collate} {dir}");
                 // a field paired with this one (such as series_index with series) orders items within ties
                 if let Some(p) = cat.by_key.values().find(|p| p.pair.as_deref() == Some(f.key.as_str()) && p.sorts()) {
                     let pcol = if p.ftype.is_numeric() { "num_value" } else { "text_value" };
-                    let pnocase = if p.ftype.is_numeric() { "" } else { " COLLATE NOCASE" };
+                    let pcollate = if p.ftype.is_numeric() { "" } else { " COLLATE NAME_ORDER" };
                     extra_join.push_str(" LEFT JOIN field_values _sfv2 ON _sfv2.asset_id = a.id AND _sfv2.field_id = ? AND _sfv2.idx = 0");
                     join_params.push(Value::Integer(p.id));
-                    order.push_str(&format!(", _sfv2.{pcol} IS NULL, _sfv2.{pcol}{pnocase} ASC"));
+                    order.push_str(&format!(", _sfv2.{pcol} IS NULL, _sfv2.{pcol}{pcollate} ASC"));
                 }
                 SortSql { extra_join, join_params, order }
             }
@@ -537,7 +508,7 @@ impl Db {
             None => sort_sql(sort, cat),
         };
         let gdir = if group.descending { "DESC" } else { "ASC" };
-        let collate = if gs.nocase { " COLLATE NOCASE" } else { "" };
+        let collate = if gs.nocase { " COLLATE NAME_ORDER" } else { "" };
         // extra joins precede plan.joins so positional params follow select -> group join -> sort join -> plan without interleaving
         let sql = format!(
             "SELECT a.id, {SHOWN_ASPECT}, {} AS _gk, {} AS _gn, {} AS _gr, a.size, a.kind FROM assets a{}{}{} WHERE {} ORDER BY _gn ASC, _gr{collate} {gdir}, _gk{collate} ASC, {}, a.added_at DESC, a.id",
@@ -578,9 +549,6 @@ impl Db {
                 groups.push(GroupSpan { key: cmp, kind: kind.to_string(), val: val.to_string(), start: idx, count: 1 });
             }
         }
-        if gs.nocase && groups.iter().any(|g| !g.key.is_ascii()) {
-            join_split_groups(&mut rows, &mut groups);
-        }
         Ok((rows, groups, totals.finish()))
     }
 
@@ -597,7 +565,7 @@ impl Db {
             kid_sets.push((path.clone(), ids));
         }
         kid_sets.sort_by(|a, b| {
-            let ord = a.0.to_lowercase().cmp(&b.0.to_lowercase());
+            let ord = natural_cmp(&a.0, &b.0);
             if descending { ord.reverse() } else { ord }
         });
         let mut rows = Vec::with_capacity(base.len());
@@ -845,7 +813,7 @@ impl Db {
         let shared = |table: &str, key: &str, names: &str| -> DbResult<Vec<serde_json::Value>> {
             let sql = format!(
                 "SELECT n.id, n.name FROM {table} x JOIN temp.sel s ON s.id = x.asset_id JOIN {names} n ON n.id = x.{key}
-                 GROUP BY n.id HAVING count(*) = ?1 ORDER BY n.name COLLATE NOCASE"
+                 GROUP BY n.id HAVING count(*) = ?1 ORDER BY n.name COLLATE NAME_ORDER"
             );
             let mut st = self.conn.prepare(&sql).map_err(e)?;
             let rows = st.query_map([n], |r| Ok(serde_json::json!({"id": r.get::<_, i64>(0)?, "name": r.get::<_, String>(1)?}))).map_err(e)?;
@@ -953,7 +921,7 @@ impl Db {
         let sql = if numeric {
             "SELECT v.num_value, count(DISTINCT v.asset_id) FROM field_values v JOIN temp.sel s ON s.id = v.asset_id WHERE v.field_id = ?1 AND v.num_value IS NOT NULL GROUP BY v.num_value ORDER BY 2 DESC, 1 LIMIT ?2"
         } else {
-            "SELECT v.text_value, count(DISTINCT v.asset_id) FROM field_values v JOIN temp.sel s ON s.id = v.asset_id WHERE v.field_id = ?1 AND v.text_value <> '' AND length(v.text_value) <= ?3 GROUP BY v.text_value COLLATE NOCASE ORDER BY 2 DESC, 1 COLLATE NOCASE LIMIT ?2"
+            "SELECT v.text_value, count(DISTINCT v.asset_id) FROM field_values v JOIN temp.sel s ON s.id = v.asset_id WHERE v.field_id = ?1 AND v.text_value <> '' AND length(v.text_value) <= ?3 GROUP BY v.text_value COLLATE NOCASE ORDER BY 2 DESC, 1 COLLATE NAME_ORDER LIMIT ?2"
         };
         let mut st = self.conn.prepare(sql).map_err(e)?;
         let row = |r: &rusqlite::Row| -> rusqlite::Result<serde_json::Value> {
