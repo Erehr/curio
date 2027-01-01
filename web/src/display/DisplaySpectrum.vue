@@ -536,6 +536,8 @@ defineExpose({
 watch(() => S.scrollTo, (v) => {
   if (v == null) return
   S.scrollTo = null
+  const i = v.id ? S.results.ids.indexOf(v.id) : -1
+  if (i >= 0) return void (S.revealAt = i)
   const [cx, cy] = spectrumCenter(V.layout)
   V.x = cx
   V.y = cy

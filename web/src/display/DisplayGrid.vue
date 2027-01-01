@@ -11,7 +11,7 @@ import { cardLine, titleOf } from './cardInfo.js'
 import { filterQuery } from '../filters/query.js'
 import { tagTint } from '../tags/tags.js'
 import { S } from '../app/state.js'
-import { ensureItems, ensureCells } from '../library/results.js'
+import { ensureItems, ensureCells, indexOf } from '../library/results.js'
 import { selectOnly, toggleSelect, selectRange, clearSelection, loadDetail, selectAll, selectSpan } from '../library/selection.js'
 import { openViewer } from '../viewer/session.js'
 import { unreadable } from '../library/navigation.js'
@@ -433,16 +433,17 @@ onMounted(async () => {
   // back from the viewer: the same place in the same list, or the last item viewed in the middle when it has scrolled out of sight
   const back = kept
   kept = null
-  const fresh = S.scrollTo != null
+  const fresh = S.scrollTo
   S.scrollTo = null
-  if (!sc || fresh || !back || back.scope !== S.scope) return
+  if (fresh?.id) return land(fresh)
+  if (!sc || fresh != null || !back || back.scope !== S.scope) return
   width.value = sc.clientWidth
   height.value = sc.clientHeight
   await nextTick()
   sc.scrollTop = back.top
   sc.scrollLeft = back.left
   const i = S.focus
-  if (i == null) return
+  if (i == null || !back.viewer) return
   await ensureExpanded(i)
   const L0 = layoutRef.value
   if (!L0 || L0.y[i] == null || L0.h[i] <= 0) return
@@ -454,7 +455,7 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(raf)
   ro?.disconnect()
   clearTimeout(landTimer)
-  kept = S.viewer && scroller.value ? { scope: S.scope, top: scroller.value.scrollTop, left: scroller.value.scrollLeft } : null
+  kept = scroller.value ? { scope: S.scope, viewer: !!S.viewer, top: scroller.value.scrollTop, left: scroller.value.scrollLeft } : null
 })
 // an item shown in its folder: in the middle, once the cards are laid out
 watch(() => [S.revealAt, layoutRef.value], async ([i]) => {
@@ -481,11 +482,27 @@ watch(() => S.viewer, async (v, was) => {
     if (y0 < sc.scrollTop || y0 + L0.h[i] > sc.scrollTop + sc.clientHeight) sc.scrollTop = y0 + L0.h[i] / 2 - sc.clientHeight / 2
   }
 })
+/** Back where a view was left: its item at the same height, or as far down if it is gone. */
+async function land({ id, i, y, top = 0 }) {
+  await nextTick()
+  const sc = scroller.value
+  if (!sc) return
+  if (width.value !== sc.clientWidth) {
+    measure()
+    await nextTick()
+  }
+  const at = S.results.ids[i] === id ? i : indexOf(id)
+  const L0 = layoutRef.value
+  if (at != null && y == null) S.revealAt = at
+  else sc.scrollTop = at != null && L0?.h[at] > 0 ? L0.y[at] + itemsTop.value - y : top
+  scrollTop.value = sc.scrollTop
+}
 watch(
   () => S.scrollTo,
   (v) => {
     if (v == null) return
-    if (scroller.value) {
+    if (v.id) land(v)
+    else if (scroller.value) {
       scroller.value.scrollTop = v
       scrollTop.value = scroller.value.scrollTop
     }

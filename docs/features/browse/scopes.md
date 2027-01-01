@@ -36,7 +36,7 @@ Both keep their own order: **Sort by** shows it and can't be changed, and **Grou
 
 ## History
 
-- **History navigation**: Use the toolbar **Back** (++alt+left++) and **Forward** (++alt+right++) buttons, or the mouse side buttons. Configure side buttons in **Settings › Controls › Mouse side buttons** as *Back / forward*, *Previous / next item* or *Nothing*. When the viewer is open, **Back** returns to the grid before stepping through earlier views.
+- **History navigation**: Use the toolbar **Back** (++alt+left++) and **Forward** (++alt+right++) buttons, or the mouse side buttons. Configure side buttons in **Settings › Controls › Mouse side buttons** as *Back / forward*, *Previous / next item* or *Nothing*. When the viewer is open, **Back** returns to the grid before stepping through earlier views. Each step returns to the view as it was left, with its search, filters and scroll position, while a locked filter stays as it is. The last 100 steps are kept until another library is opened or Curio is closed.
 - **Breadcrumbs**: The toolbar breadcrumb shows the path to the active folder, smart folder or location directory. Click any parent segment to jump to that level.
 
 ## Selection

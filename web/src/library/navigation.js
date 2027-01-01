@@ -1,5 +1,5 @@
 // Where the window is: the scope, filters set from an item, and going back and forward.
-import { markRaw } from 'vue'
+import { markRaw, toRaw } from 'vue'
 import { call } from '../platform/ipc.js'
 import { S, emptyFilters } from '../app/state.js'
 import { t } from '../shared/i18n.js'
@@ -7,24 +7,24 @@ import { toast } from '../app/notify.js'
 import { clearSelection, selectOnly, stopPicking } from './selection.js'
 import { filterKindOf, filtersPage, viewOf } from '../filters/query.js'
 import { fieldName, quote } from '../filters/smartRules.js'
-import { indexOf, requestSearch, searched } from './results.js'
+import { indexOf, landAt, requestSearch, searched } from './results.js'
 
 const PLACE = 'curio.place'
 const WITH_UID = { folder: 'folders', smart: 'smart', tagGroup: 'tagGroups' }
 
-/** The item shown nearest to the middle of the window, which may be the gap between two. */
+/** The card of the item shown nearest to the middle of the window, which may be the gap between two. */
 function inTheMiddle() {
   const [x, y] = [innerWidth / 2, innerHeight / 2]
   const away = (r) => Math.hypot(Math.max(r.left - x, x - r.right, 0), Math.max(r.top - y, y - r.bottom, 0))
-  const all = [...document.querySelectorAll('[data-item]')].map((el) => ({ id: Number(el.dataset.item), away: away(el.getBoundingClientRect()) }))
-  return all.reduce((best, one) => (best && best.away <= one.away ? best : one), null)?.id
+  const all = [...document.querySelectorAll('[data-item]')].map((el) => ({ el, away: away(el.getBoundingClientRect()) }))
+  return all.reduce((best, one) => (best && best.away <= one.away ? best : one), null)?.el
 }
 
 /** Notes what the window shows, for a page that starts anew on the same library, or in `storage` for an app that is begun again. Its ids may mean other items then, so by those that stay. */
 export function notePlace(storage = sessionStorage) {
   const { kind, id, ids } = S.scope
   const uid = S.sidebar[WITH_UID[kind]]?.find((x) => x.id === id)?.uid
-  const item = S.items.get(S.viewer?.id ?? inTheMiddle())?.uid
+  const item = S.items.get(S.viewer?.id ?? Number(inTheMiddle()?.dataset.item))?.uid
   storage.setItem(PLACE, JSON.stringify({ library: S.startup.current, scope: uid || (!id && !ids) ? { kind, uid } : null, search: S.search, filters: S.filters, item, open: !!S.viewer }))
 }
 /** What `notePlace` noted of this library, once. */
@@ -124,15 +124,37 @@ export function resetFilters() {
 /** The key of the View plugin on show, by its page or by the items it listed in the grid; null for the library's own views. */
 export const shownView = () => (S.view.startsWith('view:') ? S.view : S.view === 'grid' && S.scope.kind === 'listed' ? S.scope.path : null)
 
-/** What is on show, for Back and Forward; `tags` is what the Tags view over it lists. */
-const shownNow = () => (S.view === 'tags' ? { ...S.scope, tags: S.tagPlace } : { ...S.scope })
-function leaveScope() {
-  S.back.push(shownNow())
+/** What is on show, for Back and Forward, with its search, its filters and how far it is scrolled; `tags` is what the Tags view over it lists. */
+function shownNow() {
+  const now = { ...S.scope, search: S.search, filters: JSON.parse(JSON.stringify(toRaw(S.filters))) }
+  return S.view === 'tags' ? { ...now, tags: S.tagPlace, at: document.querySelector('.tagsview .cols')?.scrollTop, under } : { ...now, at: scrolledTo() }
+}
+/** How far the results under the Tags view are scrolled. */
+let under = null
+/** How far the results are scrolled, by an item in sight as their cards may have another size by then; nothing at the top. */
+function scrolledTo() {
+  if (S.viewer) return { id: S.viewer.id, i: S.viewer.index }
+  const el = inTheMiddle()
+  if (!el) return null
+  const at = { id: Number(el.dataset.item), i: Number(el.dataset.at) }
+  const scroller = el.closest('.scroller')
+  // the Spectrum moves both ways, and shows the item in the middle again
+  if (!scroller) return at
+  return scroller.scrollTop > 0 ? { ...at, y: el.getBoundingClientRect().top - scroller.getBoundingClientRect().top, top: scroller.scrollTop } : null
+}
+/** How many steps Back and Forward each keep, as a library can stay open for weeks. */
+const STEPS = 100
+function keepStep(list, step) {
+  list.push(step)
+  if (list.length > STEPS) list.shift()
+}
+function leaveScope(was = shownNow()) {
+  keepStep(S.back, was)
   S.fwd = []
 }
-function showList(key) {
+function showList(key, was) {
   // the page and the lists of one view take each other's place, and Back leads out of them all, except from a page with items of its own
-  if (shownView() !== key || S.scope.view === key || (S.view === key && !filtersPage())) leaveScope()
+  if (shownView() !== key || S.scope.view === key || (S.view === key && !filtersPage())) leaveScope(was)
   const { ids, title } = S.viewLists[key]
   S.scope = { kind: 'listed', id: 0, ids, path: key, title }
   S.view = 'grid'
@@ -150,6 +172,7 @@ export function showView(key, startOver = true) {
   const on = shownView() === key
   if (on && startOver && S.viewer) return void (S.viewer = null)
   leaveSide()
+  const was = shownNow()
   // filters picked on its page are for the list to come
   if (!S.filterLock && (startOver || !on)) {
     resetFilters()
@@ -160,11 +183,11 @@ export function showView(key, startOver = true) {
     return listInView(key, null)
   }
   S.viewer = null
-  if (S.viewLists[key]) return showList(key)
+  if (S.viewLists[key]) return showList(key, was)
   S.view = key
   if (!filtersPage()) return
   if (!on) {
-    leaveScope()
+    leaveScope(was)
     S.scope = pageScope(key)
   }
   requestSearch()
@@ -213,6 +236,7 @@ function startClean(keep = S.filterLock) {
 /** The Tags view, at all tags or a group's. */
 export function showTags(place = 'all') {
   leaveSide()
+  if (S.view !== 'tags') under = scrolledTo()
   S.tagPlace = place
   S.view = 'tags'
   S.viewer = null
@@ -313,17 +337,27 @@ const sideSelOf = (scope) => (scope.ids && scope.kind !== 'listed' ? { kind: sco
 const viewKeyOf = (scope) => scope.view ?? (scope.kind === 'listed' ? scope.path : null)
 
 /** Shows a view been to before; the one left goes to `to`. A View plugin's page and what was listed from it share their search and filters. */
-function showAgain({ tags, ...scope }, to) {
+function showAgain({ tags, at, under: below, search, filters, ...scope }, to) {
   const shared = viewKeyOf(scope) != null && viewKeyOf(scope) === viewKeyOf(S.scope)
-  to.push(shownNow())
+  keepStep(to, shownNow())
   S.scope = scope
   if (scope.view) delete S.viewLists[scope.view]
   else if (scope.kind === 'listed') S.viewLists[scope.path] = { ids: scope.ids, title: scope.title }
   S.sideKey = null
   S.sideSel = sideSelOf(scope)
-  startClean(S.filterLock || shared)
+  const keep = S.filterLock || shared
+  startClean(keep)
+  if (!keep) {
+    S.search = search
+    Object.assign(S.filters, filters)
+  }
+  landAt(tags == null ? at : below)
   // a group removed since gives way to all tags
-  if (tags != null) showTags(typeof tags === 'number' && !S.sidebar.tagGroups.some((g) => g.id === tags) ? 'all' : tags)
+  if (tags != null) {
+    showTags(typeof tags === 'number' && !S.sidebar.tagGroups.some((g) => g.id === tags) ? 'all' : tags)
+    S.tagTop = at || null
+    under = below
+  }
 }
 
 export function goBack() {

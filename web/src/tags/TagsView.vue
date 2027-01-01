@@ -218,6 +218,11 @@ function escape(e) {
   selected.value = new Set()
 }
 onMounted(() => window.addEventListener('keydown', escape, true))
+watch([() => S.tagTop, cols], ([top, el]) => {
+  if (top == null || !el) return
+  S.tagTop = null
+  el.scrollTop = top
+}, { flush: 'post', immediate: true })
 onBeforeUnmount(() => {
   bandOff?.()
   window.removeEventListener('keydown', escape, true)

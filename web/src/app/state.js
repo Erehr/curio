@@ -155,6 +155,7 @@ export const S = reactive({
   libraries: [],
   drag: null,
   toasts: [],
+  // how far down the results scroll next, in pixels or to the place navigation.js noted of a view
   scrollTo: null,
   // an index the grid scrolls into the middle once its cards are laid out
   revealAt: null,
@@ -166,6 +167,7 @@ export const S = reactive({
   // what the API asks the person at this window (app/ApiAsk.vue)
   apiAsk: null,
   // sidebar selection: several folders, smart folders or locations
+  tagTop: null, // how far down the Tags view scrolls next
   tagPlace: 'all', // what the Tags view lists: 'all', 'none', 'starred' or a group's id
   sideSel: { kind: null, ids: [], anchor: null },
   sideFocus: false,

@@ -173,6 +173,15 @@ async function followGroups(r) {
   }
 }
 
+// where the next results of a view been to before are scrolled to
+let landing = null
+/** Has the results of the view now asked for shown where they were left. */
+export const landAt = (at) => (landing = at && { scope: S.scope, at })
+function land(scope) {
+  if (landing?.scope === scope) S.scrollTo = landing.at
+  landing = null
+}
+
 async function doSearch() {
   searchQueued = false
   searchImmediate = false
@@ -216,15 +225,16 @@ async function doSearch() {
     // subfolders and scroll position switch with the results, so the old folder's layout never jumps before the new one arrives
     const scopeChanged = S.resultsScope != null && !sameScope(S.resultsScope, scope)
     S.resultsScope = scope
-    if (scopeChanged) S.scrollTo = 0
+    if (scopeChanged && landing?.scope !== scope) S.scrollTo = 0
     // an edit that left the list as it was (a folder renamed, moved or recoloured) redraws nothing
-    if (sameResults(S.results, r)) return
+    if (sameResults(S.results, r)) return land(scope)
     await followGroups(r)
     if (seq !== searchSeq) return
     const old = S.results
     const anchored = S.anchor == null ? null : old.ids[S.anchor]
     S.results = markRaw(r)
     S.resultsVer++
+    land(scope)
     // an item on show that an edit took off the list (rated in a view of the unrated, say) stays on show and selected, so the viewer doesn't close under the person
     const away = S.viewer && indexOf(S.viewer.id) == null ? S.viewer.id : null
     // the selection keeps what is still listed: one pass that stops once all are found, no set of every result
