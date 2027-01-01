@@ -1,6 +1,6 @@
 # Metadata
 
-Curio ships with six built-in metadata readers covering photos, fonts, audio tags, audio encoding, video encoding and web shortcuts. Plugins can add more. All of them run in the background.
+Curio ships with built-in metadata readers covering photos, fonts, audio, videos, books, 3D models and web shortcuts. Plugins can add more. All of them run in the background.
 
 ## Camera & EXIF
 
@@ -47,13 +47,16 @@ Curio's built-in EXIF reader does **not** convert embedded IPTC keywords, XMP su
 
 ## Audio & video
 
-Three built-in readers extract audio and video metadata:
+Four built-in readers extract audio and video metadata:
 
 - **Audio tags**: Reads embedded tags across `mp3`, `wav`, `flac`, `ogg`, `oga`, `opus`, `aac`, `m4a`, `aiff`, `aif` and `wma`, also without FFmpeg:
     - Extracts `title` (**Title**), `artist` (**Artist**), `album` (**Album**), `album_artist` (**Album artist**), `composer` (**Composer**), `track` (**Track**), `disc` (**Disc**), `year` (**Year**) and `genre` (**Genre**, multi-value; splits `/` and `;` separators and strips numeric ID3 genre codes such as `(17)`).
     - Uses embedded cover art (front cover first, then any embedded picture, or `cover`, `folder`, `front` or `albumart` images beside the file) as the asset's thumbnail.
 - **Audio encoding**: Reads audio container properties, including distinguishing AAC and ALAC inside `.m4a`:
     - Extracts `audio_codec` (**Audio codec**), `bit_rate` (**Bit rate (kb/s)**), `channels` (**Channels**) and `sample_rate` (**Sample rate (Hz)**).
+- **Video recording**: Reads when and where a phone or a camera recorded an `mp4`, `mov`, `m4v` or `3gp`, also without FFmpeg:
+    - Extracts `taken_at` (**Date taken**), `gps_lat` (**Latitude**), `gps_lon` (**Longitude**) and `gps_alt` (**Altitude**), the same fields photos use.
+    - Files that show no sign of a phone or a camera get no date, as theirs is only when a program saved them.
 - **Video encoding**: Probes `mp4`, `mov`, `m4v`, `webm`, `mkv`, `avi`, `wmv`, `mpg`, `mpeg`, `mts`, `m2ts`, `ts`, `flv`, `f4v`, `3gp`, `ogv` and `ogm` using `ffprobe`:
     - Extracts `video_codec` (**Video codec**), `audio_codec` (**Audio codec**), `frame_rate` (**Frame rate**, rounded to 3 decimal places), `bit_rate` (**Bit rate (kb/s)**, computed from file size and duration), `channels` (**Channels**) and `sample_rate` (**Sample rate (Hz)**).
     - Normalizes codec names across readers (`avc`, `avc1` and `h264` become `H.264`; `hevc`, `hvc1` and `h265` become `H.265`; `mp4a` becomes `AAC`) so filters list each codec once.

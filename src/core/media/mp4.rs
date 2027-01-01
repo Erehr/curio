@@ -38,6 +38,80 @@ pub(crate) fn keyframes(path: &Path) -> Option<Vec<f64>> {
     }).collect()
 }
 
+/// When and where a phone or a camera recorded a video.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Recorded {
+    /// the clock on the wall: `2024-05-01 14:33:21`
+    pub at: Option<String>,
+    /// latitude, longitude and metres above the sea
+    pub place: Option<(f64, f64, Option<f64>)>,
+}
+
+/// Brands and boxes that only cameras write: Sony, Canon, Nikon, Panasonic, Fujifilm, GoPro, Samsung.
+const CAMERA_BRANDS: &[&[u8; 4]] = &[b"XAVC", b"CAEP", b"niko", b"pana"];
+const CAMERA_BOXES: &[&[u8; 4]] = &[b"CNTH", b"NCDT", b"PANA", b"MVTG", b"GPMF", b"FIRM", b"smta", b"\xa9mak", b"\xa9mod"];
+/// From 1904, where the dates of these files begin, to 1970.
+const EPOCH_1904: i64 = 2_082_844_800;
+
+/// The date inside is when the file was written, so it counts only with something else in it from a phone or a camera: a clip saved by another program has its own.
+pub(crate) fn recorded(path: &Path) -> Option<Recorded> {
+    let mut f = File::open(path).ok()?;
+    let file_len = f.metadata().ok()?.len();
+    let mut head = [0u8; 12];
+    f.read_exact(&mut head).ok()?;
+    let moov = read_moov(&mut f, file_len)?;
+    let udta = find_box(&moov, b"udta").unwrap_or_default();
+    // phones write them in `moov` itself, FFmpeg a level below
+    let notes: Vec<(String, String)> = [&moov, udta].into_iter().filter_map(|b| find_box(b, b"meta")).flat_map(notes).collect();
+    let note = |key: &str| notes.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str());
+    // a length and a language come before the text
+    let xyz = find_box(udta, b"\xa9xyz").and_then(|b| std::str::from_utf8(b.get(4..)?).ok());
+    let place = note("com.apple.quicktime.location.ISO6709").or(xyz).and_then(place).or_else(|| find_box(udta, b"loci").and_then(located));
+    let at = note("com.apple.quicktime.creationdate").and_then(|s| Some(s.get(..19)?.replace('T', " "))).filter(|s| crate::core::query::compile::parse_date_ms(s).is_some());
+    let camera = || place.is_some() || notes.iter().any(|(k, _)| k.starts_with("com.android.") || k == "com.apple.quicktime.model") || CAMERA_BRANDS.iter().any(|b| head[8..] == b[..]) || boxes(udta).any(|(k, _)| CAMERA_BOXES.contains(&&k));
+    let at = at.or_else(|| find_box(&moov, b"mvhd").filter(|_| camera()).and_then(written));
+    Some(Recorded { at, place })
+}
+
+/// The date in `mvhd`, as the clock here showed it.
+fn written(mvhd: &[u8]) -> Option<String> {
+    let secs = if *mvhd.first()? == 1 { i64::from_be_bytes(mvhd.get(4..12)?.try_into().ok()?) } else { i64::from(be32(mvhd.get(4..8)?)) };
+    let at = chrono::DateTime::from_timestamp(secs.checked_sub(EPOCH_1904)?, 0)?;
+    // a camera whose clock was never set begins in 1904, 1970 or the year it was made
+    let possible = at.timestamp() > 631_152_000 && at <= chrono::Utc::now() + chrono::Duration::days(1);
+    possible.then(|| at.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M:%S").to_string())
+}
+
+/// The named texts in a `meta`, as phones write them: a list of names in `keys`, and values in `ilst` numbered by it.
+fn notes(meta: &[u8]) -> Vec<(String, String)> {
+    // MP4 has a version before what is in `meta`, QuickTime doesn't
+    let meta = if meta.get(4..8) == Some(b"hdlr") { meta } else { meta.get(4..).unwrap_or_default() };
+    let (Some(keys), Some(ilst)) = (find_box(meta, b"keys").and_then(|k| k.get(8..)), find_box(meta, b"ilst")) else { return vec![] };
+    let names: Vec<String> = boxes(keys).map(|(_, name)| String::from_utf8_lossy(name).into_owned()).collect();
+    let text = |b| find_box(b, b"data").and_then(|d| d.get(8..)).and_then(|t| std::str::from_utf8(t).ok());
+    boxes(ilst).filter_map(|(n, b)| Some((names.get((be32(&n) as usize).checked_sub(1)?)?.clone(), text(b).unwrap_or_default().to_string()))).collect()
+}
+
+/// A place as ISO 6709 has it in degrees, `+52.2297+021.0122+110.000/`.
+fn place(s: &str) -> Option<(f64, f64, Option<f64>)> {
+    let s = s.split('/').next()?;
+    let signs: Vec<usize> = s.match_indices(['+', '-']).map(|(i, _)| i).chain([s.len()]).collect();
+    let mut parts = signs.windows(2).map(|w| s[w[0]..w[1]].trim());
+    let (lat, lon) = (parts.next()?, parts.next()?);
+    // more digits are degrees and minutes written together
+    let degrees = |v: &str, digits: usize| v[1..].split('.').next().filter(|w| w.len() <= digits).and_then(|_| v.parse::<f64>().ok());
+    Some((degrees(lat, 2)?, degrees(lon, 3)?, parts.next().and_then(|a| a.parse().ok())))
+}
+
+/// A place as 3GP has it: a version, a language, a name that ends in 0, what the place is to the video, and three numbers of 16 bits before and after the point.
+fn located(loci: &[u8]) -> Option<(f64, f64, Option<f64>)> {
+    let name = loci.get(6..)?;
+    let at = name.get(name.iter().position(|b| *b == 0)? + 2..)?;
+    let n = |i: usize| at.get(i..i + 4).map(|b| f64::from(be32(b) as i32) / 65536.0);
+    // the height is always there, as 0 where it isn't known
+    Some((n(4)?, n(0)?, n(8).filter(|m| *m != 0.0)))
+}
+
 /// The first cover among the tags of an MP4, a JPEG or PNG.
 #[cfg(target_os = "android")]
 pub(crate) fn cover(path: &Path) -> Option<Vec<u8>> {

@@ -4035,6 +4035,21 @@
           }
         },
         "fields": {
+          "taken_at": {
+            "label": "Date taken"
+          },
+          "gps_lat": {
+            "label": "Latitude",
+            "description": "Degrees, south negative"
+          },
+          "gps_lon": {
+            "label": "Longitude",
+            "description": "Degrees, west negative"
+          },
+          "gps_alt": {
+            "label": "Altitude",
+            "description": "Metres above sea level"
+          },
           "artist": {
             "label": "Artist"
           },
@@ -4192,6 +4207,10 @@
         "unreadable": "{count} file couldn't be read: {list}. | {count} files couldn't be read: {list}.",
         "unreadableMore": "{list} and more"
       },
+      "mark": "Not duplicates",
+      "markHint": "Later scans leave these assets apart.",
+      "markOne": "Not a duplicate of the others",
+      "marked": "Marked as not duplicates",
       "outcome": {
         "moved": "Moved {count} duplicate to the trash. | Moved {count} duplicates to the trash.",
         "reason": "{count} item: {why} | {count} items: {why}",
@@ -4207,10 +4226,6 @@
         "looks": "Image {percent} similar",
         "covers": "Thumbnail {percent} similar",
         "video": "Video {percent} similar",
-      "mark": "Not duplicates",
-      "markHint": "Later scans leave these assets apart.",
-      "markOne": "Not a duplicate of the others",
-      "marked": "Marked as not duplicates",
         "sound": "Audio {percent} similar",
         "archive": "{percent} shared files"
       },

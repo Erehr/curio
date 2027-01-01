@@ -46,6 +46,10 @@ pub fn builtin_schemas() -> Vec<FieldDef> {
         mk("bit_rate", "Bit rate (kb/s)", FieldType::Integer, VIDEO_OWNER, "row", "For the whole file"),
         mk("channels", "Channels", FieldType::Integer, VIDEO_OWNER, "row", "1 mono, 2 stereo, 6 surround"),
         mk("sample_rate", "Sample rate (Hz)", FieldType::Integer, VIDEO_OWNER, "row", ""),
+        mk("taken_at", "Date taken", FieldType::DateTime, VIDEO_OWNER, "row", ""),
+        mk("gps_lat", "Latitude", FieldType::Float, VIDEO_OWNER, "row", "Degrees, south negative"),
+        mk("gps_lon", "Longitude", FieldType::Float, VIDEO_OWNER, "row", "Degrees, west negative"),
+        mk("gps_alt", "Altitude", FieldType::Float, VIDEO_OWNER, "row", "Metres above sea level"),
         mk("audio_codec", "Audio codec", FieldType::Text, AUDIO_OWNER, "row", ""),
         mk("bit_rate", "Bit rate (kb/s)", FieldType::Integer, AUDIO_OWNER, "row", ""),
         mk("channels", "Channels", FieldType::Integer, AUDIO_OWNER, "row", ""),
@@ -500,15 +504,20 @@ pub(crate) fn exif_fields(path: &Path) -> Vec<(String, RawValue)> {
         out.push(("copyright".into(), RawValue::text(c)));
     }
     if let (Some(lat), Some(lon)) = (gps_degrees(get(exif::Tag::GPSLatitude), get(exif::Tag::GPSLatitudeRef), "S"), gps_degrees(get(exif::Tag::GPSLongitude), get(exif::Tag::GPSLongitudeRef), "W")) {
-        // 0,0 is what cameras without a fix write
-        if (lat != 0.0 || lon != 0.0) && lat.abs() <= 90.0 && lon.abs() <= 180.0 {
-            out.push(("gps_lat".into(), RawValue::Num((lat * 1e6).round() / 1e6)));
-            out.push(("gps_lon".into(), RawValue::Num((lon * 1e6).round() / 1e6)));
-            if let Some(alt) = rational(exif::Tag::GPSAltitude).filter(|a| a.is_finite()) {
-                let below = get(exif::Tag::GPSAltitudeRef).and_then(|f| f.value.get_uint(0)) == Some(1);
-                out.push(("gps_alt".into(), RawValue::Num(((if below { -alt } else { alt }) * 10.0).round() / 10.0)));
-            }
-        }
+        let below = get(exif::Tag::GPSAltitudeRef).and_then(|f| f.value.get_uint(0)) == Some(1);
+        out.extend(place_fields(lat, lon, rational(exif::Tag::GPSAltitude).map(|alt| if below { -alt } else { alt })));
+    }
+    out
+}
+
+pub(super) fn place_fields(lat: f64, lon: f64, alt: Option<f64>) -> Vec<(String, RawValue)> {
+    // 0,0 is what cameras without a fix write
+    if (lat == 0.0 && lon == 0.0) || lat.abs() > 90.0 || lon.abs() > 180.0 {
+        return vec![];
+    }
+    let mut out = vec![("gps_lat".into(), RawValue::Num((lat * 1e6).round() / 1e6)), ("gps_lon".into(), RawValue::Num((lon * 1e6).round() / 1e6))];
+    if let Some(alt) = alt.filter(|a| a.is_finite()) {
+        out.push(("gps_alt".into(), RawValue::Num((alt * 10.0).round() / 10.0)));
     }
     out
 }

@@ -140,6 +140,8 @@ const SONG_KEYS: &[&str] = &["artist", "album", "title", "album_artist", "compos
 const SOUND_KEYS: &[&str] = &["audio_codec", "channels", "sample_rate", "bit_rate"];
 const FONT_KEYS: &[&str] = &["font_family", "font_style", "font_weight", "font_width", "font_italic", "font_class", "font_scripts", "font_axes", "glyphs", "font_faces", "designer", "foundry", "font_version", "font_license"];
 const VIDEO_KEYS: &[&str] = &["artist", "video_codec", "audio_codec", "frame_rate", "bit_rate", "channels", "sample_rate"];
+const RECORDED_EXTS: &[&str] = &["mp4", "mov", "m4v", "3gp"];
+const RECORDED_KEYS: &[&str] = &["taken_at", "gps_lat", "gps_lon", "gps_alt"];
 const COMIC_KEYS: &[&str] = &["pages", "title", "author", "series", "series_index", "published", "publisher", "language", "genre"];
 const BOOK_KEYS: &[&str] = &["pages", "words", "title", "author", "series", "series_index", "published", "publisher", "language", "isbn", "identifiers", "genre"];
 const MODEL_KEYS: &[&str] = &["model_triangles", "model_width", "model_depth", "model_height", "model_unit", "model_textured", "model_vertices", "model_objects"];
@@ -150,6 +152,7 @@ const ADDRESS_VERSION: u32 = 1;
 const SONG_VERSION: u32 = 1;
 const SOUND_VERSION: u32 = 1;
 const VIDEO_VERSION: u32 = 2;
+const RECORDED_VERSION: u32 = 1;
 const FONTS_VERSION: u32 = 1;
 const COMICS_VERSION: u32 = 2;
 const BOOKS_VERSION: u32 = 2;
@@ -213,6 +216,16 @@ fn video(path: &Path, f: &FileInfo, c: &mut Cache) -> Outcome {
     }
 }
 
+/// When and where a video was recorded.
+fn recorded(path: &Path, _: &FileInfo, _: &mut Cache) -> Outcome {
+    let r = crate::core::media::mp4::recorded(path).unwrap_or_default();
+    let mut out: Values = r.at.map(|at| ("taken_at".to_string(), RawValue::text(at))).into_iter().collect();
+    if let Some((lat, lon, alt)) = r.place {
+        out.extend(extract::place_fields(lat, lon, alt));
+    }
+    Outcome::Read(out)
+}
+
 /// A font file's first face.
 fn font(path: &Path, _: &FileInfo, _: &mut Cache) -> Outcome {
     use crate::core::metadata::fonts::{facts, source::FileSource};
@@ -259,6 +272,7 @@ pub fn builtin() -> Vec<Reader> {
         builtin_reader("models", MODEL_OWNER, model3d::VIEWER_EXTS, MODEL_KEYS, MODELS_VERSION, model),
         builtin_reader("tags", AUDIO_OWNER, audio::FAMILY.exts, SONG_KEYS, SONG_VERSION, song),
         builtin_reader("encoding", AUDIO_OWNER, audio::FAMILY.exts, SOUND_KEYS, SOUND_VERSION, sound),
+        builtin_reader("recorded", VIDEO_OWNER, RECORDED_EXTS, RECORDED_KEYS, RECORDED_VERSION, recorded),
         builtin_reader("encoding", VIDEO_OWNER, video_family::FAMILY.exts, VIDEO_KEYS, VIDEO_VERSION, video),
     ];
     v.last_mut().unwrap().ffprobe = true;
