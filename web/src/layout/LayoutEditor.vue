@@ -55,7 +55,7 @@ onMounted(async () => {
   const list = await call('plugin_list').then(localizePlugins).catch(() => [])
   pluginNames.value = Object.fromEntries(list.map((x) => [x.id, x.name]))
 })
-const fits = computed(() => all.value.filter((p) => fitsScreen(p, currentScreen())))
+const fits = computed(() => all.value.filter((p) => fitsScreen(p, currentScreen(), S.contrib)))
 const showOptions = computed(() => {
   const types = [{ value: 'all', label: t('layout.editor.allWidgets') }, ...GROUPS.filter((id) => fits.value.some((p) => p.group === id)).map((id) => ({ value: id, label: t(`layout.groups.${id}`) }))]
   const plugins = [...new Set(fits.value.map(originOf))].filter((o) => o !== 'curio').map((o) => ({ value: `plugin:${o}`, label: pluginNames.value[o] || o })).sort((a, b) => a.label.localeCompare(b.label))

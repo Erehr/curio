@@ -286,7 +286,7 @@ export function screenDefaults(screen, main, phone = null) {
 }
 
 /** Whether a widget belongs on a screen: viewer controls and widgets for selected items on the items' screens, the rest where nothing is selected. */
-export function fitsScreen(p, screen) {
+export function fitsScreen(p, screen, contrib = null) {
   const items = isItemScreen(screen)
   if (p.tags) return screen === 'tags' || screen === 'main'
   if (p.id === 'search') return !items
@@ -294,8 +294,17 @@ export function fitsScreen(p, screen) {
   if (p.tool) return screen.startsWith(`${p.tool.plugin}/`)
   if (p.group === 'viewer') return items
   if (p.when === 'none') return !items
-  if (p.when) return items
+  if (p.when) return items && madeFor(p.plugin?.kinds, screen, contrib)
   return true
+}
+const MEDIA = ['image', 'video', 'audio']
+/** Whether a widget for these kinds of files has anything to show on an item screen. */
+function madeFor(kinds, screen, contrib) {
+  if (!kinds?.length) return true
+  if (MEDIA.includes(screen)) return kinds.includes(screen)
+  if (screen === 'other') return kinds.some((k) => !MEDIA.includes(k))
+  const shown = (contrib?.viewers || []).filter((v) => screenKey(v) === screen).flatMap((v) => v.kinds || [])
+  return !shown.length || kinds.some((k) => shown.includes(k))
 }
 
 /** The pinned top always comes before the pinned bottom. */
