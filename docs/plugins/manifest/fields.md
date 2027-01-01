@@ -40,7 +40,7 @@ Optional Inspector display formatting hint: `"language"` (display ISO language c
 
 ## fields[].widget {#fields-widget}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge curio-badge--muted">Default: "" ("row")</span></div>
-Inspector presentation: `"row"` (single line, default when empty), `"block"` (multi-line text box), `"code"` (monospace multi-line text box) or `"chips"` (clickable pill chips for unpaired `multi_select` fields).
+Inspector presentation: `"row"` (single line, default when empty; several values take a row each), `"list"` (several values in one row, separated by commas), `"block"` (multi-line text box), `"code"` (monospace multi-line text box) or `"chips"` (clickable pill chips for unpaired `multi_select` fields).
 
 ## fields[].link {#fields-link}
 <div class="curio-meta"><span class="curio-badge">string | null</span><span class="curio-badge curio-badge--muted">Default: null</span></div>

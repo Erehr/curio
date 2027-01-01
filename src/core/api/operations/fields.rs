@@ -95,7 +95,7 @@ pub(super) struct FieldDefine {
     default_value: Option<String>,
     #[serde(default)]
     format: Option<String>,
-    /// row (default), block, code or chips.
+    /// row (default), list (several values in one row), block, code or chips.
     #[serde(default)]
     widget: Option<String>,
     /// Optional http(s) URL template with `{value}` for opening an identifier externally.

@@ -475,7 +475,7 @@ pub struct FieldDef {
     pub validation: Validation,
     #[serde(default)]
     pub format: String,
-    /// Presentation: "row" (default), "block", "code" or "chips".
+    /// Presentation: "row" (default), "list" (several values in one row), "block", "code" or "chips".
     #[serde(default)]
     pub widget: String,
     /// Optional http(s) URL template with `{value}` for opening an identifier externally.

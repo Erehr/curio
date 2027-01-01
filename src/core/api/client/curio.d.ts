@@ -1778,7 +1778,7 @@ declare namespace Curio {
     /** Optional per-value display metadata (`value -> { label }`). */
     values?: Record<string, { label?: string }>;
     visible?: boolean;
-    /** row (default), block, code or chips. */
+    /** row (default), list (several values in one row), block, code or chips. */
     widget?: string;
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
     library?: string;

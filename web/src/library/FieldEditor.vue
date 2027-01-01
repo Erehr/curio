@@ -51,7 +51,7 @@ function display(field, vals, formatted = false) {
   return vals
     .map((v) => {
       switch (field.type) {
-        case 'boolean': return v.num ? 'true' : 'false'
+        case 'boolean': return formatted ? t(v.num ? 'filters.value.yes' : 'filters.value.no') : v.num ? 'true' : 'false'
         case 'integer': return v.num != null ? (formatted ? formatFieldText(field, Math.round(v.num)) : String(Math.round(v.num))) : ''
         case 'float': return v.num != null ? String(+v.num.toFixed(6)) : ''
         case 'date': case 'datetime': {
@@ -112,15 +112,15 @@ const linkHref = (raw) => {
 }
 const pairedField = computed(() => (f.value ? S.sidebar.fields.find((g) => g.pair === f.value.key) : null))
 const pairHash = computed(() => f.value?.type !== 'multi_select' && ['integer', 'float'].includes(pairedField.value?.type))
-// one row per value, each found by itself
-const roRows2 = computed(() => props.values.map((v, i) => {
+// one row per value, each found by itself, unless the field lists them in one
+const roRows2 = computed(() => (f.value?.widget === 'list' && !props.suffixes?.length ? [{ label: display(f.value, props.values, true), href: '' }] : props.values.map((v, i) => {
   const raw = display(f.value, [v], false)
   const shown = display(f.value, [v], true)
   const value = ['integer', 'float', 'boolean'].includes(f.value?.type) ? v.num : v.text
   const s = props.suffixes?.[i]
   const href = f.value?.type === 'url' ? (raw || '') : linkHref(raw)
   return { value, label: s ? (pairHash.value ? `${shown} #${s}` : `${shown} (${s})`) : shown, href }
-}).filter((r) => r.label))
+})).filter((r) => r.label))
 const keyedRows = computed(() => {
   if (!hasLinks.value) return []
   const map = f.value.links
@@ -191,7 +191,7 @@ const inlineAddon = computed(() => !props.noLabel && labelMode.value === 'inline
         <div v-for="(r, i) in roRows2" :key="i" class="ro-row" v-tooltip="off ? { value: $t('inspector.field.notIndexed'), showDelay: 800 } : undefined">
           <span class="ro-name">{{ rowLabel }}</span>
           <a v-if="r.href" class="ro-val ro-link" :href="r.href" draggable="false" @click.prevent.stop="openUrl(r.href)" @mousedown.middle.prevent @auxclick.prevent @dragstart.prevent>{{ r.label }}</a>
-          <span v-else class="ro-val">{{ r.label }}</span>
+          <span v-else class="ro-val" :class="{ wrap: f.widget === 'list' }">{{ r.label }}</span>
         </div>
       </template>
     </template>
@@ -244,6 +244,7 @@ const inlineAddon = computed(() => !props.noLabel && labelMode.value === 'inline
 /* read-only values look as Properties' rows do: the name in the text's colour, the value muted in the fixed-width font */
 .ro-name { flex: none; margin-right: calc(0.7rem * var(--g)); color: var(--text); white-space: nowrap; }
 .ro-val { flex: 0 1 auto; margin-left: auto; min-width: 0; text-align: right; color: var(--text-muted); font-variant-numeric: tabular-nums; font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ro-val.wrap { white-space: normal; }
 .ro-link { color: var(--accent); text-decoration: none; cursor: pointer; }
 .ro-link:hover { text-decoration: underline; }
 .lab.ro .name { color: var(--text); font-size: 1rem; }
