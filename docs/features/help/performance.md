@@ -16,7 +16,7 @@ Each kind of work has a queue of its own:
 ## Workers
 
 - Reopening a library loads the database right away and displays cached thumbnails without waiting for a full disk scan.
-- Background scans and thumbnailing resume automatically. Adjust **Thumbnail workers** and maintenance timing in **Settings › General › Background work**.
+- Background scans and thumbnailing resume automatically. The default number of **Thumbnail workers** follows the processor, with more of them where every location of the library is on an SSD. Adjust it and maintenance timing in **Settings › General › Background work**.
 - Collapsed **Group by** sections and off-screen rows in virtualized Grid and List views skip layout and thumbnail loading until scrolled into view.
 
 ## Jobs

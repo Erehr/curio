@@ -372,6 +372,44 @@ pub fn volume_hint(path: &Path) -> Option<&'static str> {
     (kind == DRIVE_REMOVABLE).then_some("removable")
 }
 
+/// Whether the drive holding `path` reads anywhere at once, as an SSD does and a hard disk doesn't; nothing where the system doesn't say.
+#[cfg(windows)]
+pub fn solid_state(path: &Path) -> Option<bool> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::{Owned, PCWSTR};
+    use windows::Win32::Storage::FileSystem::{CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
+    use windows::Win32::System::Ioctl::{PropertyStandardQuery, StorageDeviceSeekPenaltyProperty, DEVICE_SEEK_PENALTY_DESCRIPTOR, IOCTL_STORAGE_QUERY_PROPERTY, STORAGE_PROPERTY_QUERY};
+    use windows::Win32::System::IO::DeviceIoControl;
+    let volume = volume_of(path);
+    if volume.len() != 2 {
+        return None;
+    }
+    let device: Vec<u16> = std::ffi::OsStr::new(&format!(r"\\.\{volume}")).encode_wide().chain(Some(0)).collect();
+    let query = STORAGE_PROPERTY_QUERY { PropertyId: StorageDeviceSeekPenaltyProperty, QueryType: PropertyStandardQuery, ..Default::default() };
+    let mut says = DEVICE_SEEK_PENALTY_DESCRIPTOR::default();
+    unsafe {
+        // asking needs no right to read the drive, which only an administrator has
+        let drive = Owned::new(CreateFileW(PCWSTR(device.as_ptr()), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None).ok()?);
+        DeviceIoControl(*drive, IOCTL_STORAGE_QUERY_PROPERTY, Some(&query as *const _ as _), size_of_val(&query) as u32, Some(&mut says as *mut _ as _), size_of_val(&says) as u32, None, None).ok()?;
+    }
+    Some(!says.IncursSeekPenalty)
+}
+
+#[cfg(target_os = "linux")]
+pub fn solid_state(path: &Path) -> Option<bool> {
+    use std::os::unix::fs::MetadataExt;
+    let dev = fs::metadata(path).ok()?.dev();
+    let device = fs::canonicalize(format!("/sys/dev/block/{}:{}", libc::major(dev), libc::minor(dev))).ok()?;
+    // a partition leaves this to the drive it is on, the folder above
+    let turns = [device.as_path(), device.parent()?].into_iter().find_map(|d| fs::read_to_string(d.join("queue/rotational")).ok())?;
+    Some(turns.trim() == "0")
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+pub fn solid_state(_: &Path) -> Option<bool> {
+    None
+}
+
 /// Bytes free for this user on the drive holding `path`.
 #[cfg(windows)]
 pub fn free_space(path: &Path) -> Option<u64> {

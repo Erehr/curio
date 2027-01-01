@@ -3,7 +3,9 @@
 use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use crate::core::db::Db;
 use crate::core::library::paths::LibraryPaths;
+use crate::core::system::filesystem::{solid_state, volume_of};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum HashPolicy {
@@ -66,6 +68,16 @@ fn default_cache_limit_mb() -> u64 {
 
 fn default_thumb_workers() -> usize {
     std::thread::available_parallelism().map(|n| n.get().saturating_sub(1).clamp(1, 6)).unwrap_or(2)
+}
+
+/// More threads than `default_thumb_workers` where every file is on an SSD, with a quarter of the processor left to the rest.
+fn workers_for(db: &Db) -> usize {
+    let usual = default_thumb_workers();
+    let places: std::collections::HashMap<String, PathBuf> = db.roots().unwrap_or_default().into_iter().filter(|r| r.enabled).map(|r| PathBuf::from(r.path)).map(|p| (volume_of(&p), p)).collect();
+    if places.is_empty() || places.values().any(|p| solid_state(p) != Some(true)) {
+        return usual;
+    }
+    std::thread::available_parallelism().map_or(usual, |n| (n.get() * 3 / 4).clamp(usual, 12))
 }
 
 fn default_watch_folders() -> bool {
@@ -137,6 +149,14 @@ impl LibrarySettings {
         read(map, "import_clash", &mut s.import_clash);
         read(map, "raw_pairs", &mut s.raw_pairs);
         s
+    }
+
+    /// Sets what isn't stored in `map` and depends on the drives of the library.
+    pub fn fit(mut self, map: &Map<String, Value>, db: &Db) -> Self {
+        if !map.contains_key("thumb_workers") {
+            self.thumb_workers = workers_for(db);
+        }
+        self
     }
 
     /// Where the backups of the library at `paths` go.

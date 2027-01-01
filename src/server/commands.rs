@@ -275,7 +275,9 @@ pub(super) fn settings(wanted: &str, change: Option<&str>) -> R<i32> {
     let l = library(wanted)?;
     let shown = |s: &LibrarySettings| serde_json::to_string_pretty(s).map_err(|e| e.to_string());
     let Some(change) = change else {
-        println!("{}", shown(&LibrarySettings::parse_stored(backup_folder(&l)?.0.meta_get("settings").as_deref()).1)?);
+        let db = backup_folder(&l)?.0;
+        let (raw, stored) = LibrarySettings::parse_stored(db.meta_get("settings").as_deref());
+        println!("{}", shown(&stored.fit(&raw, &db))?);
         return Ok(0);
     };
     let mut patch: Map<String, Value> = serde_json::from_str(change).map_err(|e| format!("The settings aren't a JSON object: {e}"))?;
@@ -311,7 +313,7 @@ pub(super) fn settings(wanted: &str, change: Option<&str>) -> R<i32> {
             *new = old.clone().into_iter().chain(std::mem::take(new)).collect();
         }
         all.extend(patch);
-        let new = LibrarySettings::from_map(&all);
+        let new = LibrarySettings::from_map(&all).fit(&all, &db);
         db.meta_set("settings", &Value::Object(all).to_string())?;
         // chosen here, so they need no one's leave on this computer
         auto_import::allow(&new.auto_import.watches.iter().map(auto_import::fingerprint).collect::<Vec<_>>());

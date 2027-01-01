@@ -462,6 +462,7 @@ impl Library {
             crate::core::import::managed_root(db, &paths)?;
             Ok((library_id, openings))
         })?;
+        let settings = settings.fit(&settings_raw, &db);
 
         let entries = Entries::of(&paths.managed);
         if entries == Entries::Copied {
@@ -607,7 +608,11 @@ impl Library {
         for (k, v) in patch {
             raw.insert(k, v);
         }
-        *self.ctx.settings.write() = LibrarySettings::from_map(&raw);
+        let mut new = LibrarySettings::from_map(&raw);
+        if !raw.contains_key("thumb_workers") {
+            new.thumb_workers = self.ctx.settings.read().thumb_workers;
+        }
+        *self.ctx.settings.write() = new;
         let json = serde_json::to_string(&*raw).unwrap_or_default();
         drop(raw);
         self.write(move |db, _| {
