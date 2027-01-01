@@ -14,7 +14,7 @@ import AudioWaveform from './AudioWaveform.vue'
 // Scrubbing defaults to clicking/dragging the bottom progress bar; Settings › Preview › Scrubbing can switch to sliding across the card.
 // Audio: plays, its waveform fills the card and pressing skips there; a button pauses, and that is
 // remembered too. Both use the player's volume.
-// whole: the clip is shown whole over the dimmed picture of the card, which has another shape
+// whole: the clip is shown whole on a card of another shape, in place of its picture
 // compact: a list row's small picture, with the clip or waveform and its progress only, its buttons and text left out
 const props = defineProps({ item: Object, compact: Boolean, whole: Boolean, reveal: { type: Boolean, default: true } })
 const root = ref()
@@ -404,7 +404,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="root" class="hover-player" data-drag-skip :class="{ audio: isAudio, compact, whole, warming: !reveal }" :style="over" @pointermove="move" @pointerleave="hover = null" @pointerdown="press">
-    <div v-if="whole && shown && !isAudio" class="dim" />
+    <div v-if="whole && shown && !isAudio" class="matte" />
     <template v-if="src && !ytFailed">
       <audio v-if="isAudio" ref="el" :src="src" :autoplay="audioPlays" @loadedmetadata="setUp" @seeked="seeked" @ended="ended" />
       <iframe v-else-if="isYoutube" ref="ytEl" :src="src" class="clip yt-clip" :class="{ ready: shown }" :style="ytScale" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media" @load="ytLoaded" />
@@ -462,6 +462,7 @@ onBeforeUnmount(() => {
 .mute { position: absolute; right: 0.42rem; bottom: 0.49rem; width: round(1.68rem, 1px); height: round(1.68rem, 1px); display: flex; align-items: center; justify-content: center; border: 0; border-radius: calc(5px * var(--r)); background: rgba(0, 0, 0, 0.6); color: #fff; cursor: pointer; }
 .mute.raised { bottom: 1.26rem; }
 .mute:hover { background: rgba(0, 0, 0, 0.85); }
+.matte { position: absolute; inset: 0; background: #000; }
 .dim { position: absolute; inset: 0; background: rgba(15, 16, 18, 0.72); }
 .audio-wave { position: absolute; left: 0; top: 10%; width: 100%; height: 68%; }
 .now { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--accent); pointer-events: none; }

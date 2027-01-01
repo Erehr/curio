@@ -9,7 +9,7 @@ Curio includes five layouts for browsing results:
 | Layout | Geometry | Best for |
 |---|---|---|
 | **Grid** | Uniform fixed-ratio cards with optional captions below each thumbnail. Thumbnails fill their tiles. | Mixed media, folders and icon sets. |
-| **Masonry** | Vertical columns that preserve each asset's aspect ratio, including custom covers, covers embedded in videos and book or comic covers. Hovering over a video with a cover of another shape plays it whole over the dimmed cover. | Mixed portrait and landscape art, photos, posters and ebooks. |
+| **Masonry** | Vertical columns that preserve each asset's aspect ratio, including custom covers, covers embedded in videos and book or comic covers. Resting the pointer on a video with a cover of another shape plays it whole, on black, in place of the cover. | Mixed portrait and landscape art, photos, posters and ebooks. |
 | **Justified** | Horizontal rows scaled so each row fills the full width while keeping each asset's aspect ratio. | Photo galleries and reference boards. |
 | **List** | Virtualized table rows with sortable, resizable and reorderable columns, including custom fields and font previews. | Comparing dimensions, file sizes, dates, extensions and metadata. |
 | **Spectrum** | 2D radial color map arranging assets by dominant hue and lightness. | Color exploration. See [Explore colors with Spectrum](spectrum.md). |
