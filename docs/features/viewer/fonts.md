@@ -59,10 +59,9 @@ Scanning fonts populates typographic fields in the library index. Fields marked 
 | Field | Default | Source |
 |---|---|---|
 | **Font family** (`font_family`) | Off | Typographic family, falling back to family name |
-| **Font style** (`font_style`) | On | Typographic style, falling back to style name (`Regular`, `Bold Italic`) |
+| **Font style** (`font_style`) | On | Typographic style, falling back to style name (`Regular`, `Bold Italic`). Says **Italic** too when only the font's flags do |
 | **Font weight** (`font_weight`) | On | CSS weight `100–900` (corrects fonts reporting `250` for Thin or ExtraLight) |
 | **Font width** (`font_width`) | On | `Ultra condensed` through `Ultra expanded` |
-| **Italic** (`font_italic`) | On | Italic or oblique flags or style name |
 | **Font category** (`font_class`) | On | Detected category (Serif, Sans serif, Slab serif, Monospace, Display, Handwriting, Symbol) |
 | **Scripts** (`font_scripts`) | On | Detected writing systems |
 | **Variable axes** (`font_axes`) | On | Axis names (`Weight`, `Width`, `Slant`, `Italic`, `Optical size` or custom) |
@@ -78,7 +77,7 @@ Enabled font fields appear in the Inspector's **Font** widget, the **Filter bar*
 ```text
 font_class = Serif AND font_scripts = Cyrillic AND font_weight >= 600
 font_axes IS NOT EMPTY
-font_weight = 700 AND font_italic = true
+font_weight = 700 AND font_style CONTAINS italic
 ```
 
 ## Glyphs & scripts

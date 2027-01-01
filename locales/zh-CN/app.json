@@ -3627,9 +3627,6 @@
           "font_width": {
             "label": "字体宽度"
           },
-          "font_italic": {
-            "label": "斜体"
-          },
           "font_class": {
             "label": "字体类别",
             "description": "根据字体本身的数据和名称判断，无法确定时留空"

@@ -412,7 +412,9 @@ impl Library {
             db.refold_placement_keys()?;
             db.meta_set("placement_keys_folded", "1")?;
         }
-        db.drop_legacy_imported_id()?;
+        // the Eagle import's own ids, and what the font style says already
+        db.drop_retired_field("imported_id", "import")?;
+        db.drop_retired_field("font_italic", crate::core::metadata::extract::FONT_OWNER)?;
         // a restored backup's file work was recorded against the files as they were then
         if !known_here || restored {
             let (why, whence) = if restored { (SET_ASIDE_RESTORED, "before the backup was restored") } else { (SET_ASIDE_NEW, "where this library came from") };

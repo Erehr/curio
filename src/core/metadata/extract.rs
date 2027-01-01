@@ -110,7 +110,6 @@ pub fn builtin_schemas() -> Vec<FieldDef> {
         font("font_style", "Font style", FieldType::Text, "", "The style within its family, such as Bold Italic", &[], true, ""),
         font("font_weight", "Font weight", FieldType::Integer, "", "100 (thin) to 900 (black); 400 is regular, 700 bold", &[], true, "list"),
         font("font_width", "Font width", FieldType::SingleSelect, "", "", &["Ultra condensed", "Extra condensed", "Condensed", "Semi condensed", "Normal", "Semi expanded", "Expanded", "Extra expanded", "Ultra expanded"], true, ""),
-        font("font_italic", "Italic", FieldType::Boolean, "", "", &[], true, ""),
         font("font_class", "Font category", FieldType::SingleSelect, "", "Worked out from the font's own data and name; empty when neither tells", &crate::core::metadata::fonts::classify::ALL, true, ""),
         font("font_scripts", "Scripts", FieldType::MultiSelect, "chips", "Writing systems the font has the letters for", &crate::core::metadata::fonts::scripts::all(), true, ""),
         font("font_axes", "Variable axes", FieldType::MultiSelect, "chips", "What a variable font can change, such as its weight or width", &[], true, ""),

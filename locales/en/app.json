@@ -3799,9 +3799,6 @@
           "font_width": {
             "label": "Font width"
           },
-          "font_italic": {
-            "label": "Italic"
-          },
           "font_class": {
             "label": "Font category",
             "description": "Worked out from the font's own data and name; empty when neither tells"

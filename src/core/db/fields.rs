@@ -333,9 +333,9 @@ impl Db {
         Ok(changed)
     }
 
-    /// Removes the retired Eagle `imported_id` custom field and its values from older libraries.
-    pub fn drop_legacy_imported_id(&self) -> DbResult<usize> {
-        let Some(id) = self.conn.query_row("SELECT id FROM fields WHERE key = 'imported_id' AND owner = 'import'", [], |r| r.get::<_, i64>(0)).optional().map_err(e)? else {
+    /// Removes a field Curio no longer has and its values from older libraries.
+    pub fn drop_retired_field(&self, key: &str, owner: &str) -> DbResult<usize> {
+        let Some(id) = self.conn.query_row("SELECT id FROM fields WHERE key = ? AND owner = ?", [key, owner], |r| r.get::<_, i64>(0)).optional().map_err(e)? else {
             return Ok(0);
         };
         self.name_saved_refs()?;

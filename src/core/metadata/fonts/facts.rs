@@ -220,6 +220,16 @@ impl Facts {
         license::name(self.names.get(names::LICENSE), self.names.get(names::LICENSE_URL))
     }
 
+    /// Its style, which says that it is italic also where only the font's flags do.
+    pub(super) fn style(&self) -> Option<String> {
+        let style = self.names.style().unwrap_or_default().trim();
+        let said = style.to_lowercase();
+        if !self.italic || said.contains("italic") || said.contains("oblique") {
+            return (!style.is_empty()).then(|| style.to_string());
+        }
+        Some(if style.is_empty() || said == "regular" { "Italic".into() } else { format!("{style} Italic") })
+    }
+
     pub(super) fn version(&self) -> Option<String> {
         self.names.get(names::VERSION).map(names::short_version).filter(|v| !v.is_empty())
     }
@@ -233,7 +243,7 @@ impl Facts {
             }
         };
         text("font_family", self.names.family());
-        text("font_style", self.names.style());
+        text("font_style", self.style().as_deref());
         text("designer", self.names.get(names::DESIGNER));
         text("foundry", self.names.get(names::MANUFACTURER));
         text("font_version", self.version().as_deref());
@@ -241,7 +251,6 @@ impl Facts {
         text("font_class", self.class);
         m.insert("font_weight".into(), json!(self.weight));
         m.insert("font_width".into(), json!(os2::width_name(self.width)));
-        m.insert("font_italic".into(), json!(self.italic));
         m.insert("glyphs".into(), json!(self.glyphs));
         if !self.scripts.is_empty() {
             m.insert("font_scripts".into(), json!(self.scripts));
@@ -276,7 +285,7 @@ impl Facts {
             "container": container,
             "faces": self.faces,
             "family": self.names.family(),
-            "style": self.names.style(),
+            "style": self.style(),
             "primary": self.primary,
             "axes": self.axes.iter().map(|a| json!({ "tag": a.tag, "name": a.name, "min": a.min, "default": a.default, "max": a.max, "hidden": a.hidden })).collect::<Vec<_>>(),
             "instances": self.instances.iter().map(|i| json!({ "name": i.name, "coords": i.coords })).collect::<Vec<_>>(),

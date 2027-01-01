@@ -74,7 +74,6 @@ The built-in font reader inspects the first face of `ttf`, `otf`, `ttc`, `otc`, 
 | **Font style** (`font_style`) | Text | Style within the family (such as `Bold Italic`) |
 | **Font weight** (`font_weight`) | Whole number (List filter) | `100` (thin) to `900` (black); `400` regular, `700` bold |
 | **Font width** (`font_width`) | Single choice | 9 options from `Ultra condensed` to `Ultra expanded` |
-| **Italic** (`font_italic`) | Yes / No | Whether the face is italic |
 | **Font category** (`font_class`) | Single choice | `Sans serif`, `Serif`, `Slab serif`, `Monospace`, `Handwriting`, `Display` or `Symbol` (inferred from font tables, name clues and glyph proportions) |
 | **Scripts** (`font_scripts`) | Multiple choice | Writing systems supported by the font's glyphs |
 | **Variable axes** (`font_axes`) | Multiple choice | Variable font axes such as weight or width |
