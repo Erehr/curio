@@ -400,7 +400,7 @@ Create a single-use loopback URL that a plugin page can `PUT` binary file bytes 
   <span class="curio-badge">MCP: item_setThumbnail</span>
 </div>
 
-Assign a custom thumbnail cover to one or more items from a local image file or base64 image bytes (updates cached aspect ratio and palette automatically).
+Assign a custom thumbnail cover to one or more items from a local image file or base64 image bytes (updates the palette and the card's shape automatically; videos and images keep their own `aspect`).
 
 **Parameters**
 

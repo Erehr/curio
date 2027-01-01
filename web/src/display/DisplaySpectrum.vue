@@ -23,7 +23,7 @@ import { cardRoom, clampSize } from './cardSize.js'
 import { buildSpectrum, foldersIn, pointAt, pointsIn, stepSpectrum, unpackLayout } from './spectrumLayout.js'
 import { spectrumView as V, showSpectrum, spectrumCenter, resetSpectrum } from './spectrumView.js'
 import { coverPic, coverColor, ensureSubCovers, retryEmptyCovers, subCoversVer, renameSubfolder, useSubfolders } from './groupLabels.js'
-import { useHoverPlay } from './useHoverPlay.js'
+import { coverShaped, useHoverPlay } from './useHoverPlay.js'
 import { useTouch } from './useTouch.js'
 
 // The Spectrum view: pictures on a disc by hue and lightness (spectrumLayout.js). The middle button moves about, and the wheel zooms about the pointer.
@@ -621,8 +621,8 @@ onBeforeUnmount(() => {
 
       <div v-for="v in visible" :key="v.id" :data-item="v.id" :data-at="v.i" :data-drop="groupTarget(v.item)" class="cell" :class="{ sel: selSet.has(v.id), focus: focusedId === v.id && selSet.size > 1, explicit: v.item?.explicit }" :style="cellStyle(v)"
            @click="click($event, v.i, v.id)" @dblclick="dbl($event, v.i, v.id)" @pointerdown="pressCell($event, v.i, v.id)" @contextmenu.prevent="context($event, v.i, v.id)" @mouseenter="touch.byTouch() || enter($event, v.item)" @mouseleave="leave(v.item)">
-        <img v-if="v.item && cellSrc(v.item)" :src="cellSrc(v.item)" :class="{ svg: isDirectSvg(v.item) }" draggable="false" decoding="async" />
-        <HoverPlayer v-if="hoverMounted(v.item)" :key="v.id" :item="hoverItem(v.item)" :reveal="hoverPlayable(v.item)" />
+        <img v-if="v.item && cellSrc(v.item)" :src="cellSrc(v.item)" :class="{ svg: isDirectSvg(v.item), whole: playing(v.item) && coverShaped(v.item) }" draggable="false" decoding="async" />
+        <HoverPlayer v-if="hoverMounted(v.item)" :key="v.id" :item="hoverItem(v.item)" :reveal="hoverPlayable(v.item)" :whole="coverShaped(v.item)" />
       </div>
     </div>
     <div v-if="band" class="band" :style="{ left: band.x + 'px', top: band.y + 'px', width: band.w + 'px', height: band.h + 'px' }" />
@@ -654,6 +654,7 @@ onBeforeUnmount(() => {
 .sub-bar-count { flex: none; font-size: 0.78rem; opacity: 0.8; }
 .cell { position: absolute; border-radius: calc(4px * var(--r)); overflow: hidden; contain: layout style; }
 .cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cell img.whole { object-fit: contain; }
 .cell img.svg { object-fit: contain; padding: 12%; box-sizing: border-box; }
 .cell.explicit { overflow: hidden; }
 .cell.explicit > img, .cell.explicit :deep(video) { filter: blur(10px); transform: scale(1.06); }

@@ -459,6 +459,12 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         catch_up: &[],
         sql: "ALTER TABLE tag_groups ADD COLUMN parent_id INTEGER REFERENCES tag_groups(id) ON DELETE SET NULL;",
     },
+    // the shape of a cover that stands in for an image's or video's own picture, null without one. An older version changes covers without it, so all are measured again (`library::thumbnailing::measure_covers`)
+    Migration {
+        floor: Floor::Keep,
+        catch_up: &[CatchUp::Sql("UPDATE assets SET cover_aspect = NULL WHERE cover_aspect IS NOT NULL; DELETE FROM meta WHERE key = 'covers_measured';")],
+        sql: "ALTER TABLE assets ADD COLUMN cover_aspect REAL;",
+    },
 ];
 
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;

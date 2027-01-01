@@ -28,7 +28,7 @@ Any asset (including videos, documents, archives, links and 3D models) can use a
 
 - **More › Thumbnail from file** (++ctrl+shift+t++): Choose a PNG, JPEG or WebP image to replace the asset's thumbnail.
 - **More › Thumbnail from clipboard**: Paste an image from the clipboard as the asset's thumbnail.
-- Custom covers update the cached aspect ratio immediately so Masonry and Justified views reshape to fit. Choose **More › Refresh thumbnail** to revert to Curio's generated thumbnail.
+- In Masonry, Justified and Spectrum views, cards take the shape of their custom cover. Videos and images keep their own shape for the **Shape** filter and the `aspect` query field. Choose **More › Refresh thumbnail** to revert to Curio's generated thumbnail.
 
 ## Refresh
 

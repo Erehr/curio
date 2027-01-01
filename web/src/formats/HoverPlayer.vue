@@ -14,8 +14,9 @@ import AudioWaveform from './AudioWaveform.vue'
 // Scrubbing defaults to clicking/dragging the bottom progress bar; Settings › Preview › Scrubbing can switch to sliding across the card.
 // Audio: plays, its waveform fills the card and pressing skips there; a button pauses, and that is
 // remembered too. Both use the player's volume.
+// whole: the clip is shown whole over the dimmed picture of the card, which has another shape
 // compact: a list row's small picture, with the clip or waveform and its progress only, its buttons and text left out
-const props = defineProps({ item: Object, compact: Boolean, reveal: { type: Boolean, default: true } })
+const props = defineProps({ item: Object, compact: Boolean, whole: Boolean, reveal: { type: Boolean, default: true } })
 const root = ref()
 const el = ref()
 const ytEl = ref()
@@ -402,7 +403,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="hover-player" data-drag-skip :class="{ audio: isAudio, compact, warming: !reveal }" :style="over" @pointermove="move" @pointerleave="hover = null" @pointerdown="press">
+  <div ref="root" class="hover-player" data-drag-skip :class="{ audio: isAudio, compact, whole, warming: !reveal }" :style="over" @pointermove="move" @pointerleave="hover = null" @pointerdown="press">
+    <div v-if="whole && shown && !isAudio" class="dim" />
     <template v-if="src && !ytFailed">
       <audio v-if="isAudio" ref="el" :src="src" :autoplay="audioPlays" @loadedmetadata="setUp" @seeked="seeked" @ended="ended" />
       <iframe v-else-if="isYoutube" ref="ytEl" :src="src" class="clip yt-clip" :class="{ ready: shown }" :style="ytScale" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media" @load="ytLoaded" />
@@ -443,7 +445,7 @@ onBeforeUnmount(() => {
 .clip.ready { opacity: 1; }
 .yt-clip { inset: auto; left: 50%; top: 50%; border: 0; pointer-events: none; background: #000; transform-origin: center center; }
 .compact { border-radius: calc(3px * var(--r)); }
-.compact .clip { object-fit: contain; }
+.compact .clip, .whole .clip { object-fit: contain; }
 .compact .audio-wave { top: 15%; height: 70%; }
 .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 0.21rem; background: rgba(255, 255, 255, 0.25); }
 .bar-hit { position: absolute; left: 0; right: 0; bottom: 0; height: round(1.19rem, 1px); padding: 0 0.42rem 0.35rem; display: flex; align-items: flex-end; cursor: pointer; background: linear-gradient(transparent, rgba(0, 0, 0, 0.45)); }

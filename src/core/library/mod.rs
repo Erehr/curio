@@ -95,7 +95,7 @@ enum WriterJob {
     Run(WriteFn),
     /// An edit whose caller waits; told the outcome once the transaction is committed or rolled back.
     RunThen(WriteFn, DoneFn),
-    ThumbDone { id: AssetId, ver: i64, uid: String, ok: bool, dims: Option<(i64, i64)>, aspect: Option<f64>, palette: Vec<PaletteColor>, look: Option<crate::core::duplicates::fingerprints::Look>, duration: Option<f64>, title: Option<String>, opening: bool },
+    ThumbDone { id: AssetId, ver: i64, uid: String, ok: bool, dims: Option<(i64, i64)>, aspect: Option<f64>, palette: Vec<PaletteColor>, look: Option<crate::core::duplicates::fingerprints::Look>, duration: Option<f64>, title: Option<String>, opening: bool, cover: Option<f64> },
     /// Waits for FFmpeg to be found.
     ThumbWaiting { id: AssetId, ver: i64 },
     /// Left to a plugin's thumbnail page.

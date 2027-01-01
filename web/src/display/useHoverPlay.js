@@ -8,6 +8,12 @@ import { isAnimated, kindOf, preconnectYoutube } from '../formats/index.js'
 const DWELL_MS = 250
 const YT_WARM_MS = 80
 
+// by how much of itself a cover's shape differs from its file's, more than sizes rounded to whole pixels do
+const OTHER_SHAPE = 0.02
+
+/** Whether an item's card has the shape of a cover, in which what plays fits whole rather than filling it. */
+export const coverShaped = (it) => it.width > 0 && it.height > 0 && it.aspect > 0 && Math.abs(it.width / it.height / it.aspect - 1) > OTHER_SHAPE
+
 export function useHoverPlay({ text = false } = {}) {
   const hoverId = ref(null)
   const warmId = ref(null)

@@ -249,6 +249,7 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
         if let Err(e) = db.refresh_statistics() {
             logging::warn(&format!("refreshing statistics: {e}"));
         }
+        crate::core::library::thumbnailing::measure_covers(db, &ctx, &shutdown);
         reconcile_store(db, &ctx, &self_tx, None, unsettled_tries, &shutdown);
         if let Err(e) = db.drop_empty_loose_roots() {
             logging::error(&format!("removing unused locations: {e}"));

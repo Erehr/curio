@@ -235,6 +235,7 @@ pub struct ItemSummary {
     pub kind: AssetKind,
     pub width: Option<i64>,
     pub height: Option<i64>,
+    /// of the picture it shows, which may be a cover shaped unlike `width` and `height`
     pub aspect: f32,
     pub size: i64,
     pub rating: i64,

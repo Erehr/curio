@@ -12,6 +12,9 @@ use std::collections::{HashMap, HashSet};
 /// The items whose thumbnail nobody has looked at yet: an earlier version wrote it, or it came without a word about it (`library::thumbnailing`). The words of the index `idx_assets_unsettled`.
 pub(crate) const UNSETTLED: &str = "thumb_state = 1 AND settled_ver IS NOT thumb_ver";
 
+/// By how much of itself a thumbnail's shape differs from its file's when it shows something else, more than sizes rounded to whole pixels do.
+const OTHER_SHAPE: f64 = 0.02;
+
 /// What an item's thumbnail is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Origin {
@@ -90,14 +93,35 @@ impl Db {
     pub(crate) fn keep_shown(&self, paths: &LibraryPaths, id: AssetId, uid: &str, ver: i64, bytes: &[u8]) -> DbResult<()> {
         self.write_artwork(paths, uid, ver, bytes)?;
         self.conn.prepare_cached("UPDATE assets SET artwork_ver = ? WHERE id = ?").map_err(e)?.execute(params![ver, id]).map_err(e)?;
-        Ok(())
+        self.set_cover_aspect(id, thumbs::aspect_of_bytes(bytes))
     }
 
     /// Lets go of the picture chosen for an item.
     pub(crate) fn drop_picture(&self, paths: &LibraryPaths, id: AssetId, uid: &str) -> DbResult<()> {
-        self.conn.prepare_cached("UPDATE assets SET artwork_ver = 0 WHERE id = ?").map_err(e)?.execute([id]).map_err(e)?;
+        self.conn.prepare_cached("UPDATE assets SET artwork_ver = 0, cover_aspect = NULL WHERE id = ?").map_err(e)?.execute([id]).map_err(e)?;
         self.let_go(thumbs::versions(&paths.artwork, uid).into_iter().map(|(_, p)| p).collect());
         Ok(())
+    }
+
+    /// Notes the shape of the cover an image or video shows, which its card takes, or that it shows its own picture. Other kinds have no shape but their cover's, in `aspect`.
+    pub(crate) fn set_cover_aspect(&self, id: AssetId, aspect: Option<f64>) -> DbResult<()> {
+        self.conn.prepare_cached("UPDATE assets SET cover_aspect = CASE WHEN kind IN ('image', 'video') THEN ? END WHERE id = ?").map_err(e)?.execute(params![aspect, id]).map_err(e)?;
+        Ok(())
+    }
+
+    /// Notes the shape of a thumbnail that may be a cover: one shaped as the image or video itself counts as its own picture.
+    pub(crate) fn note_thumb_aspect(&self, id: AssetId, aspect: f64) -> DbResult<()> {
+        let own: f64 = self.conn.query_row("SELECT aspect FROM assets WHERE id = ?", [id], |r| r.get(0)).map_err(e)?;
+        self.set_cover_aspect(id, Some(aspect).filter(|a| (a / own.max(0.001) - 1.0).abs() > OTHER_SHAPE))
+    }
+
+    /// Images and videos that may show a cover: id, uid, version and whether it was chosen for certain.
+    pub(crate) fn maybe_covered(&self) -> DbResult<Vec<(AssetId, String, i64, bool)>> {
+        let sql = "SELECT id, uid_text(uid), thumb_ver, ifnull(artwork_ver, 0) > 0 FROM assets
+                   WHERE thumb_state = 1 AND cover_aspect IS NULL AND (kind = 'image' AND thumb_ver > 0 AND artwork_ver IS NOT 0 OR kind = 'video' AND (artwork_ver > 0 OR opening_ver IS NOT thumb_ver))";
+        let mut st = self.conn.prepare(sql).map_err(e)?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).map_err(e)?;
+        rows.collect::<Result<_, _>>().map_err(e)
     }
 
     /// The picture kept as chosen for the item, or folder, `uid`.

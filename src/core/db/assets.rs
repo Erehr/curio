@@ -25,6 +25,9 @@ macro_rules! source_url {
 /// The address of asset `a`. A grouped link leads to its own, which is kept with what it had as an item.
 pub(crate) const SOURCE_URL: &str = source_url!();
 
+/// The shape of the picture asset `a` shows, for its card: its cover's, or its own.
+pub(crate) const SHOWN_ASPECT: &str = "COALESCE(a.cover_aspect, a.aspect)";
+
 const ASSET_COLS: &str = concat!("a.id, uid_text(a.uid), a.root_id, a.rel_path, a.name, a.ext, a.mime, a.kind, a.size, \
     a.width, a.height, a.aspect, a.duration, a.ctime, a.mtime, a.added_at, a.modified_at, a.rating, a.annotation, ", source_url!(), ", \
     a.palette, a.quick_hash, a.content_hash, a.status, a.deleted, a.thumb_state, a.thumb_ver, r.path, \
@@ -528,7 +531,7 @@ impl Db {
             let mut st = self
                 .conn
                 .prepare(&format!(
-                    "SELECT a.id, uid_text(a.uid), a.name, a.ext, a.kind, a.width, a.height, a.aspect, a.size,
+                    "SELECT a.id, uid_text(a.uid), a.name, a.ext, a.kind, a.width, a.height, {SHOWN_ASPECT}, a.size,
                             a.rating, a.status, a.thumb_state, a.thumb_ver, a.mtime, COALESCE(a.animated, 0),
                             (SELECT group_concat(t.name, ', ') FROM (SELECT t.name FROM asset_tags x JOIN tags t ON t.id = x.tag_id
                                WHERE x.asset_id = a.id LIMIT 4) t),

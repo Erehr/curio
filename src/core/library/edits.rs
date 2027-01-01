@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 
 use crate::core::db::{Db, DbResult};
 use crate::core::library::paths::LibraryPaths;
-use crate::core::library::{changes::Aspect, changes::Changed, LibEvent, Library, changes::Parts};
+use crate::core::library::{changes::Changed, LibEvent, Library, changes::Parts};
 use crate::core::system::logging;
 use crate::core::model::AssetId;
 use crate::core::said::Said;
@@ -226,7 +226,7 @@ pub fn custom_thumbnail(db: &Db, paths: &LibraryPaths, ids: &[AssetId], t: &Cust
                 .map_err(|e| e.to_string())?;
         }
     }
-    Ok(Changed::shown(ids, Aspect::Thumbnail))
+    Ok(Changed::reshaped(ids))
 }
 
 /// Make items' thumbnails from their files again, dropping pictures chosen for them.
@@ -235,7 +235,7 @@ pub fn automatic_thumbnail(db: &Db, paths: &LibraryPaths, ids: &[AssetId]) -> Db
     for (id, uid) in db.uids(ids)? {
         db.drop_picture(paths, id, &uid)?;
     }
-    Ok(Changed::shown(ids, Aspect::Thumbnail))
+    Ok(Changed::reshaped(ids))
 }
 
 /// Saves a custom 512px cover image for `id`: the one to keep, and the copy in the thumbnail cache the window shows.

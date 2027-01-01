@@ -41,7 +41,7 @@ import FontSample from '../formats/FontSample.vue'
 import { cardRoom, clampSize, SIZE_MAX, SIZE_MIN } from './cardSize.js'
 import { allColumns, activeCardFields, fmtDay, fmtDate, listRowHeight, sortedBy } from './listColumns.js'
 import { sectionTitle, coverPic, ensureSubCovers, retryEmptyCovers, renameSubfolder, useSubfolders } from './groupLabels.js'
-import { useHoverPlay } from './useHoverPlay.js'
+import { coverShaped, useHoverPlay } from './useHoverPlay.js'
 import { useTouch } from './useTouch.js'
 import { t } from '../shared/i18n.js'
 
@@ -683,6 +683,8 @@ function loadFailed(src) {
   if (n < RELOAD_MS.length) setTimeout(() => unloadable.delete(src), RELOAD_MS[n])
 }
 const shown = (src) => (src && !unloadable.has(src) ? src : null)
+// Grid's tiles have one shape for all, which everything fills
+const playsWhole = (it) => lay.value.layout !== 'grid' && coverShaped(it)
 const cellSrc = (it) => shown(playing(it) ? originalUrl(it.id, it.thumb_ver ?? 0) : thumb(it))
 // a list row's picture plays only from the middle of the Size slider up, where it is big enough to show anything
 const listPlays = computed(() => lay.value.size >= (SIZE_MIN + SIZE_MAX) / 2)
@@ -931,10 +933,10 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
                  @click="click($event, v.i, v.id)" @dblclick="dbl($event, v.i, v.id)" @pointerdown="down($event, v.i, v.id)" @contextmenu.prevent="ctx($event, v.i, v.id)" @mouseenter="enter($event, v.item)" @mouseleave="leave(v.item)">
               <div class="img" :class="{ explicit: v.item?.explicit }" :style="{ height: `calc(100% - ${layoutRef.below?.[v.i] ?? caption}px)` }">
                 <template v-if="v.item">
-                  <img v-if="v.pic && cellSrc(v.item)" :src="cellSrc(v.item)" :class="{ svg: isDirectSvg(v.item) }" draggable="false" loading="eager" @error="loadFailed(cellSrc(v.item))" />
+                  <img v-if="v.pic && cellSrc(v.item)" :src="cellSrc(v.item)" :class="{ svg: isDirectSvg(v.item), whole: playing(v.item) && playsWhole(v.item) }" draggable="false" loading="eager" @error="loadFailed(cellSrc(v.item))" />
                   <pre v-else-if="hoverId === v.id && snippet(v.item)" class="snip">{{ snippet(v.item) }}</pre>
                   <div v-else-if="!cellSrc(v.item)" class="ph"><AppIcon :name="KIND_ICON[v.item.kind] || 'file'" :size="Math.min(48, Math.max(20, lay.size / 5))" /><span>{{ v.item.ext.toUpperCase() }}</span></div>
-                  <HoverPlayer v-if="hoverMounted(v.item)" :key="v.id" :item="hoverItem(v.item)" :reveal="hoverPlayable(v.item)" />
+                  <HoverPlayer v-if="hoverMounted(v.item)" :key="v.id" :item="hoverItem(v.item)" :reveal="hoverPlayable(v.item)" :whole="playsWhole(v.item)" />
                   <span v-if="v.item.parts && !hoverPlayable(v.item)" class="badge pbadge" v-tooltip="$t('grid.badges.parts', { count: v.item.parts })">{{ partBadge(v.item) }}</span>
                   <span v-if="badgeShown(lay) && !playing(v.item) && !hoverPlayable(v.item)" class="badge">{{ v.item.ext.toUpperCase() }}</span>
                   <span v-if="v.item.status !== 'Ok'" class="status" :class="v.item.status === 'Offline' ? 'off' : 'miss'" v-tooltip="v.item.status === 'Offline' ? $t('grid.badges.offline') : $t('grid.badges.missing')"><AppIcon name="alert-triangle" :size="13" /></span>
@@ -991,6 +993,7 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
 .cell { position: absolute; border-radius: calc(6px * var(--r)); contain: layout style; }
 .cell .img { position: relative; width: 100%; border-radius: calc(5px * var(--r)); overflow: hidden; background: var(--grid-item); display: flex; align-items: center; justify-content: center; }
 .cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cell img.whole { object-fit: contain; }
 .cell img.svg { object-fit: contain; padding: 12%; box-sizing: border-box; }
 .img.explicit > img, .img.explicit :deep(video), .lpic.explicit > img, .lpic.explicit :deep(video) { filter: blur(10px); transform: scale(1.06); }
 .gray img { filter: grayscale(1); }

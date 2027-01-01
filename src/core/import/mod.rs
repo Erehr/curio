@@ -173,6 +173,11 @@ pub(crate) fn apply_transferred_thumb(db: &Db, paths: &LibraryPaths, id: AssetId
     if let Some(d) = t.duration {
         db.set_duration(id, d)?;
     }
+    if !t.custom && t.opening != Some(true) {
+        if let Some(a) = crate::core::thumbs::aspect_of_bytes(&t.bytes) {
+            db.note_thumb_aspect(id, a)?;
+        }
+    }
     if t.dims.is_none() {
         if let Some(a) = t.aspect.filter(|a| a.is_finite() && *a > 0.0) {
             db.conn.execute("UPDATE assets SET aspect = ? WHERE id = ? AND kind NOT IN ('image', 'video')", rusqlite::params![a, id]).map_err(|e| e.to_string())?;

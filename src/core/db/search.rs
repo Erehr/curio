@@ -1,5 +1,6 @@
 //! The main query: a search, its scope and sort, as SQL.
 
+use crate::core::db::assets::SHOWN_ASPECT;
 use crate::core::db::IN_TRASH;
 use crate::core::db::ITEMS;
 use crate::core::db::UNCATEGORIZED;
@@ -485,7 +486,7 @@ impl Db {
         params.extend(plan.params);
         let limit = limit.map(|n| format!(" LIMIT {n}")).unwrap_or_default();
         // items that tie, as those without a value of the field sorted by, stay newest first as the default view has them
-        let sql = format!("SELECT a.id, a.aspect FROM assets a{}{} WHERE {} ORDER BY {}, a.added_at DESC, a.id{limit}", sort_sql.extra_join, plan.joins, plan.filter, sort_sql.order);
+        let sql = format!("SELECT a.id, {SHOWN_ASPECT} FROM assets a{}{} WHERE {} ORDER BY {}, a.added_at DESC, a.id{limit}", sort_sql.extra_join, plan.joins, plan.filter, sort_sql.order);
         let mut st = self.conn.prepare(&sql).map_err(e)?;
         let rows = st.query_map(params_from_iter(params.iter()), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, f64>(1)? as f32))).map_err(e)?;
         Ok(rows.filter_map(|r| r.ok()).collect())
@@ -501,7 +502,7 @@ impl Db {
         let mut params = Vec::with_capacity(sort_sql.join_params.len() + plan.params.len());
         params.extend(sort_sql.join_params);
         params.extend(plan.params);
-        let sql = format!("SELECT a.id, a.aspect, a.size, a.kind FROM assets a{}{} WHERE {} ORDER BY {}, a.added_at DESC, a.id", sort_sql.extra_join, plan.joins, plan.filter, sort_sql.order);
+        let sql = format!("SELECT a.id, {SHOWN_ASPECT}, a.size, a.kind FROM assets a{}{} WHERE {} ORDER BY {}, a.added_at DESC, a.id", sort_sql.extra_join, plan.joins, plan.filter, sort_sql.order);
         let mut st = self.conn.prepare(&sql).map_err(e)?;
         let mut q = st.query(params_from_iter(params.iter())).map_err(e)?;
         let mut rows = Vec::new();
@@ -539,7 +540,7 @@ impl Db {
         let collate = if gs.nocase { " COLLATE NOCASE" } else { "" };
         // extra joins precede plan.joins so positional params follow select -> group join -> sort join -> plan without interleaving
         let sql = format!(
-            "SELECT a.id, a.aspect, {} AS _gk, {} AS _gn, {} AS _gr, a.size, a.kind FROM assets a{}{}{} WHERE {} ORDER BY _gn ASC, _gr{collate} {gdir}, _gk{collate} ASC, {}, a.added_at DESC, a.id",
+            "SELECT a.id, {SHOWN_ASPECT}, {} AS _gk, {} AS _gn, {} AS _gr, a.size, a.kind FROM assets a{}{}{} WHERE {} ORDER BY _gn ASC, _gr{collate} {gdir}, _gk{collate} ASC, {}, a.added_at DESC, a.id",
             gs.select_key, gs.select_null, gs.select_rank, gs.extra_join, sort_sql.extra_join, plan.joins, plan.filter, sort_sql.order
         );
         let mut params = Vec::with_capacity(gs.select_params.len() + gs.join_params.len() + sort_sql.join_params.len() + plan.params.len());

@@ -54,7 +54,7 @@ impl std::fmt::Debug for HandlerReport {
 #[derive(Default)]
 pub struct ThumbResult {
     pub dims: Option<(i64, i64)>,
-    /// aspect ratio of the generated thumbnail, for non-visual items (books, comics, PDFs, links) that carry no pixel dimensions of their own
+    /// aspect ratio of the generated thumbnail, for non-visual items (books, comics, PDFs, links) that carry no pixel dimensions of their own, and for a video's `cover`
     pub aspect: Option<f64>,
     pub palette: Vec<PaletteColor>,
     pub look: Option<crate::core::duplicates::fingerprints::Look>,
@@ -172,6 +172,20 @@ pub fn artwork(artwork_dir: &Path, uid: &str, ver: Option<i64>) -> Option<PathBu
             Some(artwork_dir.join(&key[key.len() - 2..]).join(format!("{key}.img"))).filter(|p| p.is_file())
         }
     }
+}
+
+/// The aspect ratio of an encoded thumbnail or chosen picture, by its header alone.
+pub fn aspect_of_bytes(bytes: &[u8]) -> Option<f64> {
+    aspect_read(std::io::Cursor::new(bytes))
+}
+
+pub fn aspect_of_file(path: &Path) -> Option<f64> {
+    aspect_read(std::io::BufReader::new(std::fs::File::open(path).ok()?))
+}
+
+fn aspect_read(from: impl std::io::BufRead + std::io::Seek) -> Option<f64> {
+    let (w, h) = image::ImageReader::new(from).with_guessed_format().ok()?.into_dimensions().ok()?;
+    (w > 0 && h > 0).then(|| w as f64 / h as f64)
 }
 
 /// The thumbnail made from a chosen picture, written to `dest`.
@@ -399,7 +413,7 @@ pub fn generate_with(src: &Path, ext: &str, kind: AssetKind, dest: &Path, handle
     let max = long_side(img.width(), img.height());
     let thumb = crate::core::thumbs::previews::fit_fast(img, max);
     let (tw, th) = thumb.dimensions();
-    if res.dims.is_none() && tw > 0 && th > 0 {
+    if (res.dims.is_none() || res.cover) && tw > 0 && th > 0 {
         res.aspect = Some(tw as f64 / th as f64);
     }
     let (bytes, palette) = encode_thumb(&thumb, res.icc.take().as_deref())?;

@@ -15,7 +15,7 @@ use crate::core::model::*;
 use crate::core::thumbs;
 use crate::core::library::writer::guard;
 use crate::core::library::WriterJob;
-use crate::core::library::changes::{Aspect, Changed};
+use crate::core::library::changes::Changed;
 use crate::core::library::Ctx;
 use crate::core::library::ScanJob;
 use crate::core::library::file_in_motion;
@@ -176,7 +176,7 @@ fn run_thumb(db: &Db, ctx: &Ctx, id: AssetId, shutdown: &AtomicBool) -> (Option<
         .ok();
     let Some(row) = row else { return (None, false) };
     let (ver, uid) = (row.ver, row.uid.clone());
-    guard("a thumbnail", || make_thumb(db, ctx, id, row, shutdown)).unwrap_or((Some(WriterJob::ThumbDone { id, ver, uid, ok: false, dims: None, aspect: None, palette: vec![], look: None, duration: None, title: None, opening: false }), false))
+    guard("a thumbnail", || make_thumb(db, ctx, id, row, shutdown)).unwrap_or((Some(WriterJob::ThumbDone { id, ver, uid, ok: false, dims: None, aspect: None, palette: vec![], look: None, duration: None, title: None, opening: false, cover: None }), false))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -260,10 +260,10 @@ fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow, shutdown: &AtomicB
     // a picture chosen for the item stands in for its file, even one that is missing
     if let Some(chosen) = db.artwork_of(&ctx.paths.artwork, &uid) {
         match thumbs::from_artwork(&chosen, &dest) {
-            // a picture or video keeps its own shape
+            // a picture or video keeps its own shape beside its cover's
             Ok(r) => {
                 let probe = unmeasured(db, id).then(|| crate::core::media::reader::probe(&filesystem::db_to_abs(&root, &rel)).ok()).flatten().unwrap_or_default();
-                return (Some(WriterJob::ThumbDone { id, ver, uid, ok: true, dims: probe.width.zip(probe.height), aspect: r.aspect.filter(|_| !matches!(kind.as_str(), "image" | "video")), palette: r.palette, look: r.look, duration: probe.duration, title: None, opening: false }), false);
+                return (Some(WriterJob::ThumbDone { id, ver, uid, ok: true, dims: probe.width.zip(probe.height), aspect: r.aspect.filter(|_| !matches!(kind.as_str(), "image" | "video")), palette: r.palette, look: r.look, duration: probe.duration, title: None, opening: false, cover: r.aspect }), false);
             }
             Err(e) => logging::warn(&format!("the thumbnail chosen for {rel}: {e}")),
         }
@@ -294,7 +294,7 @@ fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow, shutdown: &AtomicB
             match current {
                 Some((cur_ver, _)) if cur_ver == ver => {
                     thumbs::remove_older(&ctx.paths.thumbs, &uid, ver);
-                    (Some(WriterJob::ThumbDone { id, ver, uid, ok: r.has_thumb, dims: r.dims, aspect: r.aspect, palette: r.palette, look: r.look, duration: r.duration, title: r.title, opening: r.opening && src_id == id }), false)
+                    (Some(WriterJob::ThumbDone { id, ver, uid, ok: r.has_thumb, dims: r.dims, aspect: r.aspect.filter(|_| !r.cover), palette: r.palette, look: r.look, duration: r.duration, title: r.title, opening: r.opening && src_id == id, cover: r.aspect.filter(|_| r.cover) }), false)
                 }
                 Some((_, cur_state)) => {
                     let _ = std::fs::remove_file(&dest);
@@ -318,7 +318,7 @@ fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow, shutdown: &AtomicB
             if e != thumbs::decode::NO_GENERATOR || UNDRAWN.lock().insert(ext) {
                 logging::warn(&format!("thumbnail {}: {e}", src.display()));
             }
-            (Some(WriterJob::ThumbDone { id, ver, uid, ok: false, dims: None, aspect: None, palette: vec![], look: None, duration: None, title: None, opening: false }), false)
+            (Some(WriterJob::ThumbDone { id, ver, uid, ok: false, dims: None, aspect: None, palette: vec![], look: None, duration: None, title: None, opening: false, cover: None }), false)
         }
     }
 }
@@ -332,6 +332,45 @@ pub(super) fn find_old(db: &Db, ctx: &Ctx) {
     let Ok(stay) = db.unsettled_thumbs(&ctx.paths.thumbs) else { return };
     old.retain(|(uid, ver)| thumbs::thumb_here(&ctx.paths.thumbs, uid, *ver).is_some_and(|p| !stay.contains(&p)));
     *ctx.old_thumbs.lock() = old;
+}
+
+/// Measures the covers shown by images and videos once, as chosen pictures and covers in files from before have no shape noted.
+pub(super) fn measure_covers(db: &Db, ctx: &Ctx, shutdown: &AtomicBool) {
+    const DONE: &str = "covers_measured";
+    if db.meta_get(DONE).is_some() {
+        return;
+    }
+    let Ok(rows) = db.maybe_covered() else { return };
+    for some in rows.chunks(200) {
+        if shutdown.load(Ordering::Relaxed) {
+            return;
+        }
+        let measured: Vec<_> = some
+            .iter()
+            .filter_map(|(id, uid, ver, chosen)| {
+                let kept = db.artwork_of(&ctx.paths.artwork, uid);
+                let aspect = thumbs::aspect_of_file(&kept.clone().or_else(|| thumbs::thumb_here(&ctx.paths.thumbs, uid, *ver))?)?;
+                Some((*id, *ver, aspect, *chosen || kept.is_some()))
+            })
+            .collect();
+        ctx.write(move |db, _| {
+            let mut reshaped = vec![];
+            for (id, ver, aspect, chosen) in measured {
+                let now: Option<(i64, bool)> = db.conn.query_row("SELECT thumb_ver, cover_aspect IS NULL FROM assets WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?))).ok();
+                if now != Some((ver, true)) {
+                    continue;
+                }
+                if chosen {
+                    db.set_cover_aspect(id, Some(aspect))?;
+                } else {
+                    db.note_thumb_aspect(id, aspect)?;
+                }
+                reshaped.push(id);
+            }
+            Ok(if reshaped.is_empty() { Changed::default() } else { Changed::reshaped(&reshaped) })
+        });
+    }
+    ctx.write(|db, _| db.meta_set(DONE, "1").map(|_| Changed::default()));
 }
 
 /// Brings a thumbnail to WebP under the same version, as it shows the same. A JPEG would lose quality a second time, so it is drawn from the item's file where that is here and what it shows.
@@ -421,7 +460,8 @@ fn look_at(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow, now: &Path) {
                 db.write_thumb(&ctx.paths, &uid, ver, &t.bytes)?;
                 db.set_thumb_done(id, true, None, Some(&t.palette), Some(&t.look))?;
                 db.settle_thumb(id, opening)?;
-                return Ok(Changed::shown(&[id], Aspect::Thumbnail));
+                db.set_cover_aspect(id, Some(t.aspect).filter(|_| !opening))?;
+                return Ok(Changed::reshaped(&[id]));
             }
         }
         ctx.old_thumbs.lock().push((uid, ver));

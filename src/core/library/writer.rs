@@ -159,7 +159,7 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
                 WriterJob::ThumbPage { id, ver } => {
                     db.set_thumb_page(id, ver)?;
                 }
-                WriterJob::ThumbDone { id, ver, uid, ok, dims, aspect, palette, look, duration, title, opening } => {
+                WriterJob::ThumbDone { id, ver, uid, ok, dims, aspect, palette, look, duration, title, opening, cover } => {
                     let has_attrs = dims.is_some() || duration.is_some() || !palette.is_empty();
                     if !db.set_thumb_done_at(id, ver, ok, dims, if palette.is_empty() { None } else { Some(&palette) }, look.as_ref())? {
                         if ok {
@@ -171,7 +171,8 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
                     if let Some(d) = duration {
                         db.set_duration(id, d)?;
                     }
-                    reshaped |= dims.is_some() || aspect.is_some_and(|a| a.is_finite() && a > 0.0);
+                    db.set_cover_aspect(id, cover)?;
+                    reshaped |= cover.is_some() || dims.is_some() || aspect.is_some_and(|a| a.is_finite() && a > 0.0);
                     if let Some((w, h)) = dims {
                         // images/videos: real dimensions come from the probe or decoded picture, which also shows when an image's are stored on their side
                         db.conn.execute("UPDATE assets SET width = ?1, height = ?2, aspect = ?3 WHERE id = ?4 AND (width IS NULL OR kind <> 'image' OR (width = ?2 AND height = ?1))",
