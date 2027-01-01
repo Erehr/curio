@@ -23,7 +23,7 @@ Configure playback options under **Settings › Preview › Video & audio playba
 
 | Setting | Behavior |
 |---|---|
-| **Play on hover** | Hovering over a video or YouTube link card starts muted preview playback after a brief delay (250 ms). Hovering over an audio card shows its waveform, plays audio and seeks on click. Card mute and hover-play toggles persist app-wide. In List view, hovering a row's picture plays it the same way, without the buttons, once **Size** is at its middle or above. |
+| **Play on hover** | Holding the pointer still on a video or YouTube link card until the preview appears starts muted playback. Moving the pointer before then starts nothing. Resting it on an audio card shows its waveform, plays audio and seeks on click. Card mute and hover-play toggles persist app-wide. In List view, hovering a row's picture plays it the same way, without the buttons, once **Size** is at its middle or above. |
 | **Scrubbing** | Shown when **Play on hover** is enabled. **Progress bar** (default) scrubs only when clicking or dragging the bottom progress bar; **Cursor** scrubs horizontally as the pointer moves across the card. |
 | **Autoplay** | Starts video playback as soon as a video opens (enabled by default). |
 | **Resume playback** | Continues a video where it was left (disabled by default). The position is saved on pausing, stepping away or closing the viewer, on this device only and for the last 200 videos. Stopping in the first 10 seconds or the last 3 clears it, so skimming through videos saves nothing. |

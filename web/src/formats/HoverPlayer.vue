@@ -17,6 +17,8 @@ import AudioWaveform from './AudioWaveform.vue'
 // whole: the clip is shown whole on a card of another shape, in place of its picture
 // compact: a list row's small picture, with the clip or waveform and its progress only, its buttons and text left out
 const props = defineProps({ item: Object, compact: Boolean, whole: Boolean, reveal: { type: Boolean, default: true } })
+// what it plays shows, or never will
+const emit = defineEmits(['started'])
 const root = ref()
 const el = ref()
 const ytEl = ref()
@@ -174,13 +176,15 @@ watch(muted, () => {
   if (isYoutube.value) ytApplyAudio()
 })
 watch(() => props.reveal, (on) => {
-  if (!on || !isYoutube.value) return
+  if (!isYoutube.value) return
   ytApplyAudio()
-  if (ytHeldForReveal) {
+  if (on && ytHeldForReveal) {
     ytHeldForReveal = false
     ytCmd('playVideo')
   }
 })
+
+watch(() => shown.value || isAudio.value || ytFailed.value, (on) => on && emit('started'), { immediate: true })
 
 function sync() {
   const m = el.value
@@ -227,7 +231,7 @@ function seeked() {
 function move(e) {
   const f = pointerFraction(e)
   hover.value = f
-  if (!cursorScrub.value) return
+  if (!cursorScrub.value || !shown.value) return
   if (isYoutube.value) {
     if (!ytReady || !total.value) return
     now.value = Math.round(f * total.value * 100) / 100

@@ -50,7 +50,7 @@ watch([width, height, unit], () => {
 }, { immediate: true })
 
 // ---------------------------------------------------------------- hover playback & subfolders at the center of the disc
-const { playing, hoverPlayable, hoverMounted, enter, leave, stop: stopHover, hoverItem } = useHoverPlay()
+const { playing, hoverPlayable, hoverMounted, started, enter, leave, stop: stopHover, hoverItem } = useHoverPlay()
 const { subs, hasSubs, isPicked, clearPickedSubs, clickSub, goSub, openSub, openSubMenu, removeSub, subMenuItems, subCount } = useSubfolders(lay, subMenu, { scopeSource: () => S.scope, onScopeChange: stopHover })
 const folderPreview = computed(() => S.ui.folderPreview || 'cover')
 watch(subs, (list) => { if (list.length) ensureSubCovers(list) }, { immediate: true })
@@ -622,7 +622,7 @@ onBeforeUnmount(() => {
       <div v-for="v in visible" :key="v.id" :data-item="v.id" :data-at="v.i" :data-drop="groupTarget(v.item)" class="cell" :class="{ sel: selSet.has(v.id), focus: focusedId === v.id && selSet.size > 1, explicit: v.item?.explicit }" :style="cellStyle(v)"
            @click="click($event, v.i, v.id)" @dblclick="dbl($event, v.i, v.id)" @pointerdown="pressCell($event, v.i, v.id)" @contextmenu.prevent="context($event, v.i, v.id)" @mouseenter="touch.byTouch() || enter($event, v.item)" @mouseleave="leave(v.item)">
         <img v-if="v.item && cellSrc(v.item)" :src="cellSrc(v.item)" :class="{ svg: isDirectSvg(v.item), whole: playing(v.item) && coverShaped(v.item) }" draggable="false" decoding="async" />
-        <HoverPlayer v-if="hoverMounted(v.item)" :key="v.id" :item="hoverItem(v.item)" :reveal="hoverPlayable(v.item)" :whole="coverShaped(v.item)" />
+        <HoverPlayer v-if="hoverMounted(v.item)" :key="v.id" :item="hoverItem(v.item)" :reveal="hoverPlayable(v.item)" :whole="coverShaped(v.item)" @started="started" />
       </div>
     </div>
     <div v-if="band" class="band" :style="{ left: band.x + 'px', top: band.y + 'px', width: band.w + 'px', height: band.h + 'px' }" />

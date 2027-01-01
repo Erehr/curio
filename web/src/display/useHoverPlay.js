@@ -3,9 +3,11 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 import { S } from '../app/state.js'
 import { isAnimated, kindOf, preconnectYoutube } from '../formats/index.js'
 
-// Brief dwell delay from entering a card so moving across items never flashes controls or starts media.
-// YouTube embeds pre-warm earlier (still skipping fast sweeps) while staying hidden and muted until the dwell completes.
-const DWELL_MS = 250
+// A card plays once the pointer has rested on it this long and until its clip shows, so moving across items never flashes controls or starts media.
+// YouTube embeds load soon after the pointer enters, moving or not (still skipping fast sweeps), and stay hidden and muted until then.
+const REST_MS = 250
+// less than this is a hand that isn't quite still
+const STILL_PX = 3
 const YT_WARM_MS = 80
 
 // by how much of itself a cover's shape differs from its file's, more than sizes rounded to whole pixels do
@@ -17,18 +19,46 @@ export const coverShaped = (it) => it.width > 0 && it.height > 0 && it.aspect > 
 export function useHoverPlay({ text = false } = {}) {
   const hoverId = ref(null)
   const warmId = ref(null)
-  let pendingId = null
-  let pendingTimer = null
+  // the item under the pointer that has yet to start
+  let waiting = null
+  let restTimer = null
   let warmTimer = null
-  function clearPending() {
-    clearTimeout(pendingTimer)
+  let restX = 0
+  let restY = 0
+  function clearWaiting() {
+    window.removeEventListener('pointermove', moved)
+    clearTimeout(restTimer)
     clearTimeout(warmTimer)
-    pendingTimer = null
-    warmTimer = null
-    pendingId = null
+    waiting = null
+  }
+  function rest(e) {
+    restX = e.clientX
+    restY = e.clientY
+    clearTimeout(restTimer)
+    restTimer = setTimeout(() => {
+      if (S.drag) return clearWaiting()
+      clearTimeout(warmTimer)
+      warmId.value = null
+      hoverId.value = waiting.id
+      // what has no player shows at once
+      if (!canHoverPlay(waiting)) clearWaiting()
+    }, REST_MS)
+  }
+  // the wait starts over wherever the pointer moves on, also while the clip loads
+  function moved(e) {
+    if (Math.hypot(e.clientX - restX, e.clientY - restY) < STILL_PX) return
+    if (hoverId.value === waiting.id) {
+      if (waiting.youtube) warmId.value = waiting.id
+      hoverId.value = null
+    }
+    rest(e)
+  }
+  /** The player shows its clip, which goes on however the pointer moves over the card. */
+  const started = () => {
+    if (waiting && hoverId.value === waiting.id) clearWaiting()
   }
   const stop = () => {
-    clearPending()
+    clearWaiting()
     warmId.value = null
     hoverId.value = null
   }
@@ -39,7 +69,7 @@ export function useHoverPlay({ text = false } = {}) {
   document.addEventListener('visibilitychange', onHide)
   document.documentElement.addEventListener('mouseleave', stop)
   onBeforeUnmount(() => {
-    clearPending()
+    clearWaiting()
     window.removeEventListener('blur', stop)
     document.removeEventListener('visibilitychange', onHide)
     document.documentElement.removeEventListener('mouseleave', stop)
@@ -52,28 +82,21 @@ export function useHoverPlay({ text = false } = {}) {
     if (S.drag) return
     if (!it || it.status !== 'Ok' || e.altKey || !(isAnimated(it) || it.kind === 'video' || it.kind === 'audio' || it.motion || it.youtube || (text && kindOf(it) === 'text'))) return
     if (it.youtube && S.ui.hoverPlay !== false) preconnectYoutube()
-    if (hoverId.value === it.id || pendingId === it.id) return
-    clearPending()
+    if (hoverId.value === it.id || waiting?.id === it.id) return
+    clearWaiting()
     warmId.value = null
-    pendingId = it.id
+    waiting = it
     if (it.youtube && S.ui.hoverPlay !== false) {
       warmTimer = setTimeout(() => {
-        warmTimer = null
-        if (pendingId === it.id && !S.drag) warmId.value = it.id
+        if (!S.drag) warmId.value = it.id
       }, YT_WARM_MS)
     }
-    pendingTimer = setTimeout(() => {
-      const id = pendingId
-      clearPending()
-      if (id != null && !S.drag) {
-        warmId.value = null
-        hoverId.value = id
-      }
-    }, DWELL_MS)
+    rest(e)
+    window.addEventListener('pointermove', moved, { passive: true })
   }
   function leave(it) {
     if (!it) return
-    if (pendingId === it.id) clearPending()
+    if (waiting?.id === it.id) clearWaiting()
     if (warmId.value === it.id) warmId.value = null
     if (hoverId.value === it.id) hoverId.value = null
   }
@@ -88,5 +111,5 @@ export function useHoverPlay({ text = false } = {}) {
     }
     return c
   }
-  return { hoverId, playing, hoverPlayable, hoverMounted, enter, leave, stop, hoverItem }
+  return { hoverId, playing, hoverPlayable, hoverMounted, started, enter, leave, stop, hoverItem }
 }
