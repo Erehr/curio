@@ -142,10 +142,9 @@ function model() {
     list.push({ label: t('library.menu.items.openBrowser'), icon: 'world-share', command: async () => { const d = await call('asset_detail', { id: first() }); call('open_url', { url: d.asset.source_url }) } })
   }
   list.push({ separator: true })
-  // every plugin action for the menu, so the submenu is always where it is; those not for these items (kinds, how many) are greyed
-  const plugins = pluginActions('item-menu')
+  const plugins = pluginActions('item-menu').filter((a) => actionFits(a, ids()))
   if (plugins.length) {
-    list.push({ label: t('library.menu.items.plugins'), icon: 'puzzle', items: plugins.map((a) => ({ label: a.title, icon: a.icon || 'puzzle', shortcut: actionKey(a).split('+').join(' + '), disabled: !!a.disabled || !actionFits(a, ids()), command: () => runPluginAction(a, ids()).catch(() => {}) })) })
+    list.push({ label: t('library.menu.items.plugins'), icon: 'puzzle', items: plugins.map((a) => ({ label: a.title, icon: a.icon || 'puzzle', shortcut: actionKey(a).split('+').join(' + '), disabled: !!a.disabled, command: () => runPluginAction(a, ids()).catch(() => {}) })) })
     list.push({ separator: true })
   }
   list.push({ label: t('library.menu.items.toLastFolder'), icon: 'folder-up', shortcut: sc('item.toLastFolder'), disabled: !recentOf('folders').length, command: () => addToLastFolder(ids()) })
