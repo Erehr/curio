@@ -66,9 +66,9 @@ function handleDrop(target, payload, el, zone, mods) {
       const bring = movesTo(S.sidebar, loc, payload.root, mods?.how) ? moveLocationDir : copyLocationDir
       bring(payload.root, payload.path, loc.root, loc.path)
     } else if (kind === 'folders-root') {
-      locationDirToLibrary(payload.root, payload.path, null, dirMoves(S.sidebar, payload.root, mods?.how))
+      locationDirToLibrary(payload.root, payload.path, dirMoves(S.sidebar, payload.root, mods?.how) ? 'move' : 'link')
     } else if (kind === 'folder') {
-      locationDirToLibrary(payload.root, payload.path, id, dirMoves(S.sidebar, payload.root, mods?.how))
+      locationDirToLibrary(payload.root, payload.path, dirMoves(S.sidebar, payload.root, mods?.how) ? 'move' : 'link', id)
     }
   }
 }

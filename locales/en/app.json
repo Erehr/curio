@@ -3006,6 +3006,13 @@
       "movedToLibFolder": "Moved \"{name}\" into {to}",
       "linkedToLib": "Added \"{name}\" to library folders",
       "linkedToLibFolder": "Added \"{name}\" to {to}",
+      "copyToLibTitle": "Copy \"{name}\" into the library?",
+      "moveAllToLibBody": "Moves {count} file into the library with the same folders, then removes the location. | Moves {count} files into the library with the same folders, then removes the location.",
+      "copyAllToLibBody": "Copies {count} file into the library with the same folders, then removes the location. The original stays on disk. | Copies {count} files into the library with the same folders, then removes the location. The originals stay on disk.",
+      "copyOk": "Copy",
+      "copiedToLib": "Copied \"{name}\" into the library. The originals stay on disk.",
+      "copiedManyToLib": "Copied {count} folder into the library. The originals stay on disk. | Copied {count} folders into the library. The originals stay on disk.",
+      "stays": "The location \"{name}\" stays because some of its assets are in the trash or couldn't be brought in.",
       "moveToLibTitle": "Move \"{name}\" into the library?",
       "moveToLibBody": "Moves {count} file into the library's storage and mirrors the folder structure. Files on disk leave this location. | Moves {count} files into the library's storage and mirrors the folder structure. Files on disk leave this location.",
       "moveFromLibTitle": "Move \"{name}\" to {to}?",
@@ -4533,8 +4540,7 @@
       "copied": "{count} item copied into the library | {count} items copied into the library",
       "movedIn": "{count} item moved into the library | {count} items moved into the library",
       "moved": "{count} item moved | {count} items moved",
-      "copiedOut": "{count} item copied | {count} items copied",
-      "allThere": "Every item there is already in the library"
+      "copiedOut": "{count} item copied | {count} items copied"
     },
     "export": {
       "done": "Exported {count} item | Exported {count} items",

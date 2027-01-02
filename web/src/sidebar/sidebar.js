@@ -787,32 +787,38 @@ export async function copyLocationDir(fromRoot, fromPath, toRoot, toPath = '') {
   toast(t('sidebar.locations.copied', { name: dirBase(fromPath), to: toPath ? dirBase(toPath) : rootLabel(toRoot) }))
 }
 
-/** Mirror a location subfolder tree into Library Folders, moving files into managed storage when `moveFiles` is true. */
-export function locationDirToLibrary(fromRoot, fromPath, targetFolder = null, moveFiles = false) {
-  const name = dirBase(fromPath)
+/** Takes a folder of a location into the library's folders, under `targetFolder` when given; an empty `fromPath` takes the whole location, which then goes. `how` is link (the files stay the location's), copy or move. */
+export async function locationDirToLibrary(fromRoot, fromPath, how, targetFolder = null, quiet = false) {
+  const whole = !fromPath
+  const name = whole ? rootLabel(fromRoot) : dirBase(fromPath)
   const targetName = targetFolder != null ? S.sidebar.folders.find((f) => f.id === targetFolder)?.name : null
   const exec = async () => {
-    const r = await run('location_dir_op', { op: 'to_library', root: fromRoot, path: fromPath, folder: targetFolder, moveFiles })
-    if (moveFiles && S.scope.kind === 'rootdir' && S.scope.id === fromRoot && (S.scope.path === fromPath || S.scope.path?.startsWith(fromPath + '/'))) {
+    const here = sameLibrary()
+    const r = await run('location_dir_op', { op: 'to_library', root: fromRoot, path: fromPath, folder: targetFolder, moveFiles: how === 'move', copyFiles: how === 'copy' })
+    if (!here()) return
+    const gone = whole ? r?.removed : how === 'move'
+    if (gone && ['root', 'rootdir'].includes(S.scope.kind) && S.scope.id === fromRoot && (whole || S.scope.path === fromPath || S.scope.path?.startsWith(fromPath + '/'))) {
+      if (whole) S.sideSel = { kind: null, ids: [], anchor: null }
       if (r?.folder != null) setScope('folder', r.folder)
+      else if (whole) setScope('all')
       else setScope('root', fromRoot)
     }
-    await loadRootDirs(fromRoot, true)
+    if (!r?.removed) await loadRootDirs(fromRoot, true)
     await refreshSidebar()
-    if (moveFiles) toast(targetName ? t('sidebar.locations.movedToLibFolder', { name, to: targetName }) : t('sidebar.locations.movedToLib', { name }))
+    if (quiet) return
+    if (whole && !r?.removed) toast(t('sidebar.locations.stays', { name }))
+    else if (how === 'move') toast(targetName ? t('sidebar.locations.movedToLibFolder', { name, to: targetName }) : t('sidebar.locations.movedToLib', { name }))
+    else if (how === 'copy') toast(t('sidebar.locations.copiedToLib', { name }))
     else toast(targetName ? t('sidebar.locations.linkedToLibFolder', { name, to: targetName }) : t('sidebar.locations.linkedToLib', { name }))
   }
-  const dirCount = (rootDirsMap[fromRoot] || []).find(([p]) => p === fromPath)?.[1] ?? 0
-  if (moveFiles && dirCount > 0) {
-    S.dialogs.confirm = {
-      title: t('sidebar.locations.moveToLibTitle', { name }),
-      body: t('sidebar.locations.moveToLibBody', { count: dirCount }),
-      okLabel: t('library.moveIn.ok'),
-      okSeverity: 'primary',
-      ok: exec,
-    }
-  } else {
-    exec()
+  const count = whole ? S.sidebar.roots.find((r) => r.id === fromRoot)?.asset_count ?? 0 : (rootDirsMap[fromRoot] || []).find(([p]) => p === fromPath)?.[1] ?? 0
+  if (!whole && (how !== 'move' || !count)) return exec()
+  S.dialogs.confirm = {
+    title: how === 'move' ? t('sidebar.locations.moveToLibTitle', { name }) : t('sidebar.locations.copyToLibTitle', { name }),
+    body: whole ? t(`sidebar.locations.${how}AllToLibBody`, { count }) : t('sidebar.locations.moveToLibBody', { count }),
+    okLabel: how === 'move' ? t('library.moveIn.ok') : t('sidebar.locations.copyOk'),
+    okSeverity: 'primary',
+    ok: exec,
   }
 }
 

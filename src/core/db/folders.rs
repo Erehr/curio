@@ -415,25 +415,6 @@ impl Db {
         Ok(rows.filter_map(|r| r.ok()).collect())
     }
 
-    /// The items of a location, or of one of its folders (`dir`, relative to it), with their files there: not in the trash, missing or grouped into another.
-    pub fn items_under(&self, root: i64, dir: Option<&str>) -> DbResult<Vec<AssetId>> {
-        match dir {
-            None => {
-                let mut st = self.conn.prepare_cached("SELECT id FROM assets WHERE root_id = ?1 AND part_of IS NULL AND deleted = 0 AND status = 0 ORDER BY id").map_err(e)?;
-                let rows = st.query_map([root], |r| r.get(0)).map_err(e)?;
-                Ok(rows.filter_map(|r| r.ok()).collect())
-            }
-            Some(d) => {
-                let clean = d.trim_matches('/');
-                let lo = format!("{clean}/");
-                let hi = format!("{clean}0");
-                let mut st = self.conn.prepare_cached("SELECT id FROM assets WHERE root_id = ?1 AND part_of IS NULL AND deleted = 0 AND status = 0 AND rel_path >= ?2 AND rel_path < ?3 ORDER BY id").map_err(e)?;
-                let rows = st.query_map(params![root, lo, hi], |r| r.get(0)).map_err(e)?;
-                Ok(rows.filter_map(|r| r.ok()).collect())
-            }
-        }
-    }
-
     /// The automatic tags for what is added from now on.
     pub fn keep_folder_auto_tags(&self, id: i64, tags: &[String]) -> DbResult<()> {
         let json = if tags.is_empty() { None } else { serde_json::to_string(tags).ok() };

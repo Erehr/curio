@@ -585,11 +585,15 @@ fn whole_dir(db: &Db, root: &Root, rel: &str) -> Result<PathBuf, Said> {
     Ok(dir)
 }
 
+fn offline(r: &Root) -> String {
+    format!("{} is offline. Connect its drive and try again.", label_of(r))
+}
+
 /// A location to make folders in or empty, which must be there: folders made where its drive belongs would be hidden once it is back.
 fn require_present(db: &Db, root_id: i64) -> DbResult<Root> {
     let r = require_organize(db, root_id)?;
     if db.root_away(&r) {
-        return Err(format!("{} is offline. Connect its drive and try again.", label_of(&r)));
+        return Err(offline(&r));
     }
     Ok(r)
 }
@@ -960,28 +964,56 @@ pub fn copy_dir(db: &mut Db, paths: &LibraryPaths, from_root: i64, from_rel: &st
     Ok((to_rel, out.moved, out.problems))
 }
 
-/// Mirror a location directory (and its subfolders, including empty ones) into Library Folders, moving files into managed storage when `move_files` is true (requires Full access) or linking them otherwise.
-pub fn location_dir_to_library(db: &mut Db, paths: &LibraryPaths, from_root: i64, from_rel: &str, target_folder: Option<i64>, move_files: bool, style: SuffixStyle) -> Result<(i64, Outcome), Said> {
-    let root = if move_files { require_present(db, from_root)? } else { db.root(from_root).ok_or_else(|| format!("no location {from_root}"))? };
+/// What becomes of the files of a location's folder that is taken into the library's folders.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bring {
+    /// They stay the location's, and its items join the folders.
+    Link,
+    Copy,
+    Move,
+}
+
+/// Takes a location's folder with everything in it into the library as a folder of the same name, or a whole location (an empty `from_rel`) as one with its name. Returns that folder; an Eagle library's items go to the folders they have, as its directories hold one item each.
+pub fn location_dir_to_library(db: &mut Db, paths: &LibraryPaths, from_root: i64, from_rel: &str, target_folder: Option<i64>, bring: Bring, style: SuffixStyle) -> Result<(Option<i64>, Outcome), Said> {
+    let root = if bring == Bring::Move { require_present(db, from_root)? } else { db.root(from_root).ok_or_else(|| format!("no location {from_root}"))? };
     let from_rel = from_rel.trim_matches('/');
-    if from_rel.is_empty() {
+    let whole = from_rel.is_empty();
+    if whole && bring == Bring::Link {
         return Err("Choose a folder inside the location.".into());
     }
-    if move_files {
+    if bring == Bring::Copy && db.root_away(&root) {
+        return Err(offline(&root).into());
+    }
+    if bring == Bring::Move && !whole {
         whole_dir(db, &root, from_rel)?;
     }
-    let top_name = base_of(from_rel);
-    let subdirs: Vec<String> = db.root_dirs(from_root)?.into_iter().map(|(p, _)| p).filter(|p| p == from_rel || p.starts_with(&format!("{from_rel}/"))).collect();
-    let prefix = format!("{from_rel}/");
+    let prefix = if whole { String::new() } else { format!("{from_rel}/") };
+    let items: Vec<(AssetId, String)> = {
+        let under = if whole { "?2 IS NOT NULL".to_string() } else { BELOW.replace('?', "?2") };
+        let mut st = db.conn.prepare(&format!("SELECT id, rel_path FROM assets WHERE root_id = ?1 AND {under} AND part_of IS NULL AND deleted = 0")).map_err(|e| e.to_string())?;
+        let q = st.query_map(rusqlite::params![from_root, below(from_rel)], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
+        q.filter_map(|r| r.ok()).collect()
+    };
+    let mut out = Outcome::default();
+    if crate::core::import::eagle::eagle_images_path(&root.path) && bring != Bring::Link {
+        let ids: Vec<AssetId> = items.into_iter().map(|(id, _)| id).collect();
+        let out = into_library(db, paths, &ids, if bring == Bring::Move { Mode::Move } else { Mode::Copy }, target_folder, style)?;
+        return Ok((target_folder, out));
+    }
+    let top_name = match Path::new(&root.path).file_name() {
+        _ if !whole => base_of(from_rel).to_string(),
+        Some(dir) if root.label.is_empty() => dir.to_string_lossy().to_string(),
+        _ => label_of(&root).to_string(),
+    };
+    let subdirs: Vec<String> = db.root_dirs(from_root)?.into_iter().filter_map(|(p, _)| p.strip_prefix(&prefix).map(String::from)).collect();
     let mut folder_map: std::collections::HashMap<String, i64> = std::collections::HashMap::new();
     let top_id = db.tx(|db| {
-        let top = match db.child_folder(target_folder, top_name)? {
+        let top = match db.child_folder(target_folder, &top_name)? {
             Some(id) => id,
-            None => db.create_folder(top_name, target_folder)?,
+            None => db.create_folder(&top_name, target_folder)?,
         };
         folder_map.insert(String::new(), top);
-        for d in &subdirs {
-            let Some(rest) = d.strip_prefix(&prefix) else { continue };
+        for rest in &subdirs {
             let mut at = top;
             let mut built = String::new();
             for part in rest.split('/').filter(|s| !s.is_empty()) {
@@ -1000,13 +1032,6 @@ pub fn location_dir_to_library(db: &mut Db, paths: &LibraryPaths, from_root: i64
         }
         Ok(top)
     })?;
-    let below = below(from_rel);
-    let items: Vec<(AssetId, String)> = {
-        let mut st = db.conn.prepare(&format!("SELECT id, rel_path FROM assets WHERE root_id = ? AND {BELOW} AND part_of IS NULL AND deleted = 0")).map_err(|e| e.to_string())?;
-        let q = st.query_map(rusqlite::params![from_root, below], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
-        q.filter_map(|r| r.ok()).collect()
-    };
-    let mut out = Outcome::default();
     let mut by_folder: std::collections::BTreeMap<i64, Vec<AssetId>> = std::collections::BTreeMap::new();
     for (id, rel) in items {
         let sub = parent_of(&rel).strip_prefix(&prefix).unwrap_or("");
@@ -1014,17 +1039,17 @@ pub fn location_dir_to_library(db: &mut Db, paths: &LibraryPaths, from_root: i64
         by_folder.entry(fid).or_default().push(id);
     }
     for (fid, ids) in by_folder {
-        if move_files {
-            let r = into_library(db, paths, &ids, Mode::Move, Some(fid), style)?;
+        if bring == Bring::Link {
+            db.tx(|db| db.add_to_folder(&ids, fid))?;
+            out.moved.extend(ids);
+        } else {
+            let r = into_library(db, paths, &ids, if bring == Bring::Move { Mode::Move } else { Mode::Copy }, Some(fid), style)?;
             out.moved.extend(r.moved);
             out.problems.extend(r.problems);
             out.linked += r.linked;
-        } else {
-            db.tx(|db| db.add_to_folder(&ids, fid))?;
-            out.moved.extend(ids);
         }
     }
-    if move_files && out.problems.is_empty() {
+    if bring == Bring::Move && !whole && out.problems.is_empty() {
         let src = filesystem::db_to_abs(&root.path, from_rel);
         store::journal::remove_when_empty(db, from_root, from_rel)?;
         let gone = prune_empty_under(Path::new(&root.path), &src);
@@ -1035,7 +1060,29 @@ pub fn location_dir_to_library(db: &mut Db, paths: &LibraryPaths, from_root: i64
             Ok(())
         })?;
     }
-    Ok((top_id, out))
+    Ok((Some(top_id), out))
+}
+
+/// Removes a location whose files were all taken into the library: one without items left, in the trash either, and, where they moved, without originals still to go to the Recycle Bin. Its folders left empty on disk go too after a move, but not itself. Returns whether the location went.
+pub fn remove_taken(db: &mut Db, root_id: i64, moved: bool) -> DbResult<bool> {
+    let Some(root) = db.root(root_id) else { return Ok(false) };
+    if moved {
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        while store::journal::run_recycles(db, 500, &stop)?.2 {}
+    }
+    let left: bool = db.conn.query_row("SELECT EXISTS(SELECT 1 FROM assets WHERE root_id = ?1) OR EXISTS(SELECT 1 FROM file_ops WHERE root_id = ?1)", [root_id], |r| r.get(0)).map_err(|e| e.to_string())?;
+    if left {
+        return Ok(false);
+    }
+    let top = compared(Path::new(&root.path));
+    // the folder of another location inside may be one of the empty ones
+    if moved && !db.roots()?.iter().any(|r| r.id != root_id && compared(Path::new(&r.path)).starts_with(&top)) {
+        for dir in std::fs::read_dir(&root.path).into_iter().flatten().flatten().filter(|d| d.file_type().is_ok_and(|t| t.is_dir())) {
+            prune_empty_under(Path::new(&root.path), &dir.path());
+        }
+    }
+    db.remove_root(root_id, true)?;
+    Ok(true)
 }
 
 /// Copy a Library folder (and its subfolders) onto disk inside a Full-access location, or with `move_files` move it, keeping other library-folder links intact and removing source library folders once all their items moved.

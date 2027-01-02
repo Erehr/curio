@@ -9,10 +9,16 @@ Select one or more linked-in-place assets, right-click and open the **Storage** 
 - **Copy into the library**: Copies the file into `<library>.curio/files/` (in the asset's first folder, or at the top level if unfiled) and switches the asset to managed storage. The original stays untouched in its location, and Curio remembers it so future scans do not re-index it as a duplicate.
 - **Move into the library**: Moves the original file out of its location into `<library>.curio/files/` and switches the asset to managed storage. This option appears only when at least one selected linked asset belongs to a location set to **Full**. Curio asks for confirmation before moving.
 
-Bring in an entire location or any subdirectory inside it at once by right-clicking it in the **Locations** sidebar section and choosing **Copy into the library**.
+Bring in an entire location or any subdirectory inside it at once by right-clicking it in the **Locations** sidebar section and choosing **Copy into the library** or, for a location with **Full** access, **Move into the library**. Curio creates a library folder named after the location or subdirectory, with the same subfolders in it, or uses an existing folder with that name. Assets also stay in the library folders they are in already.
+
+An entire location is removed from the library once all of its assets are in managed storage:
+
+- **After a copy**, the originals stay on disk, where Curio no longer tracks them. The copies take up space of their own.
+- **After a move**, its empty subdirectories are deleted, while the location's own directory stays, along with any files Curio didn't show.
+- **The location stays** when some of its assets are in the Trash or couldn't be brought in, such as missing files.
 
 !!! note "Eagle locations use hard links on the same drive"
-    When **Copy into the library** is run on assets from an Eagle `.library` added as a location, Curio uses hard links whenever the Eagle library and the `.curio` library share a volume, taking no extra disk space.
+    When **Copy into the library** is run on assets from an Eagle `.library` added as a location, Curio uses hard links whenever the Eagle library and the `.curio` library share a volume, taking no extra disk space. The assets keep the library folders they are in, as an Eagle library's directories hold one asset each.
 
 ## To a folder on disk
 

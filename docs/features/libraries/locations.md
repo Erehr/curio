@@ -26,7 +26,7 @@ Every location with subdirectories — including empty folders — shows an expa
 - Expand the location to browse its nested disk directories with asset counts. Empty directories remain visible in both the sidebar and subfolder cards, including when a drive is offline.
 - Click any subdirectory to open that directory scope with clickable toolbar breadcrumbs and subfolder cards above the grid.
 - Use **Show subfolders** and **Show subfolder contents** in the **Display** popover (or grid context menu) to switch between direct files and recursive contents.
-- Right-click a location or any subdirectory inside it and choose **Copy into the library** to bring all assets under that path into managed storage.
+- Right-click a location or any subdirectory inside it and choose **Copy into the library** or, with **Full** access, **Move into the library** to bring all assets under that path into managed storage with the same folders. See [Move files and transfer assets](transfers.md#into-the-library).
 
 When a location has **Full** access, its directory tree can also be organized on disk from Curio:
 
@@ -97,7 +97,7 @@ Right-click a location in the sidebar and choose **Remove from library** (or sel
 !!! warning "Removing a location deletes its library metadata"
     Every asset belonging to that location leaves the library along with its tags, ratings, notes and custom field values. Any hard links or copies placed in `<library>.curio/files/` for library folders are queued for cleanup. Original files on disk in the location folder are never deleted or modified.
 
-To keep the assets and their Curio metadata before disconnecting a folder, run **Copy into the library** on the location first. See [Move files and transfer assets](transfers.md).
+To keep the assets and their Curio metadata, choose **Copy into the library** or **Move into the library** on the location instead. Both remove the location once everything in it is in the library. See [Move files and transfer assets](transfers.md#into-the-library).
 
 ## Related
 

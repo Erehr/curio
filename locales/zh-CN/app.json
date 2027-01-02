@@ -2839,6 +2839,13 @@
       "movedToLibFolder": "已将「{name}」移入 {to}",
       "linkedToLib": "已将「{name}」添加到资料库文件夹",
       "linkedToLibFolder": "已将「{name}」添加到 {to}",
+      "copyToLibTitle": "将「{name}」复制到资料库？",
+      "moveAllToLibBody": "将 {count} 个文件移入资料库并保留文件夹结构，然后移除该位置。",
+      "copyAllToLibBody": "将 {count} 个文件复制到资料库并保留文件夹结构，然后移除该位置。原文件保留在磁盘上。",
+      "copyOk": "复制",
+      "copiedToLib": "已将「{name}」复制到资料库。原文件保留在磁盘上。",
+      "copiedManyToLib": "已将 {count} 个文件夹复制到资料库。原文件保留在磁盘上。",
+      "stays": "位置「{name}」已保留，因为其中部分项目在回收站中或无法导入资料库。",
       "moveToLibTitle": "将「{name}」移入资料库？",
       "moveToLibBody": "将 {count} 个文件移入资料库存储空间，并保留原有子文件夹结构。磁盘上的原文件将从此位置移走。",
       "moveFromLibTitle": "将「{name}」移至 {to}？",
@@ -4360,8 +4367,7 @@
       "copied": "已将 {count} 个项目复制到资料库",
       "movedIn": "已将 {count} 个项目移入资料库",
       "moved": "已移动 {count} 个项目",
-      "copiedOut": "已复制 {count} 个项目",
-      "allThere": "其中的项目均已存在于资料库中"
+      "copiedOut": "已复制 {count} 个项目"
     },
     "export": {
       "done": "已导出 {count} 个项目",
