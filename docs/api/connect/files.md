@@ -90,6 +90,7 @@ When a plugin page creates binary output (from `<canvas>` or WebAssembly), call 
 - **`'member'`**: Writes the file where the item's file is and groups it into the item with the companion `role` given, such as `version`.
 - **Single-use scoping**: Each write URL works once and accepts writes only from the requesting plugin for that item.
 - **Failures**: A refused or failed upload answers `{ error: { code, message } }` with a matching HTTP status. From another device a file may be up to **512 MB** (`413 too_large`).
+- **Size**: Send files up to **256 MB**. In a Curio window on Windows, a single upload of about 500 MB or more ends the web view and with it every Curio window.
 
 ## URL downloads
 

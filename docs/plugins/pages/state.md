@@ -7,7 +7,7 @@ Curio provides six storage scopes for plugins, all isolated to the plugin's ID a
 | [`plugin.state`](../../api/operations/plugin.md#plugin-state-set) | Per library, per key (`1 MB` / key) | Private JSON; no `items.changed` event; stored in `library.db` (survives library move) |
 | [`plugin.itemState`](../../api/operations/plugin.md#plugin-itemstate-set) | Per library, per item (`64 KB` / item) | Private JSON; no `items.changed` event; stored in `library.db` (deleted with item) |
 | [`plugin.cache`](../../api/operations/plugin.md#plugin-cache-set) | Per library, files (`32 MB` / file) | Private files in the library's cache folder; not in `library.db` or its backups; deleted with the plugin |
-| [`plugin.data`](../../api/operations/plugin.md#plugin-data-set) | Per computer across all libraries, files (any size) | Private files in `plugin-data/<plugin id>/` in Curio's app data directory; not in backups; deleted with the plugin |
+| [`plugin.data`](../../api/operations/plugin.md#plugin-data-set) | Per computer across all libraries, files (`256 MB` / file) | Private files in `plugin-data/<plugin id>/` in Curio's app data directory; not in backups; deleted with the plugin |
 | [`plugin.settings`](../../api/operations/plugin.md#plugin-settings-set) | Per computer across all libraries (config JSON) | Shown via the `settings` page; fires `plugin.settingsChanged`; machine config (not in library) |
 | [`fields[]`](../contributions/fields.md) | Per library, per item (typed EAV) | **Visible and searchable** (Inspector, Search, Filter, Sort, Export); triggers `items.changed`; stored in `library.db` |
 
@@ -49,7 +49,7 @@ const blob = files.some((f) => f.name === 'index.bin') ? await curio.plugin.cach
 
 ## plugin.data
 
-Use `plugin.data.list()`, `plugin.data.get({ name })`, `plugin.data.set({ name, data })` and `plugin.data.clear()` for files that belong to the computer rather than to a library, such as a downloaded model or a program's working files. Send files over 32 MB with [`plugin.data.writeUrl`](../../api/operations/plugin.md#plugin-data-writeurl):
+Use `plugin.data.list()`, `plugin.data.get({ name })`, `plugin.data.set({ name, data })` and `plugin.data.clear()` for files that belong to the computer rather than to a library, such as a downloaded model or a program's working files. Send files from 32 MB to 256 MB with [`plugin.data.writeUrl`](../../api/operations/plugin.md#plugin-data-writeurl), and larger ones as several files:
 
 ```javascript
 const { url } = await curio.plugin.data.writeUrl({ name: 'v2/model.bin' })

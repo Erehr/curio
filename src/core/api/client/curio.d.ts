@@ -2432,7 +2432,7 @@ declare namespace Curio {
       previewUrl(params: ItemPreviewUrlParams): Promise<{ url: string }>;
       /** An address a plugin's page reads an item's file from, in parts as it needs (for `<video>`, pdf.js or a reader); for the formats the plugin declares, files beside it resolve too, as an OBJ's materials or a glTF's textures. Needs files.read. Plugin pages only. */
       fileUrl(params: ItemFileUrlParams): Promise<{ url: string }>;
-      /** An address a plugin's page sends a file to with PUT, once: `replace` puts it in the item's place (the old file goes to the Recycle Bin), `beside` makes it a new item next to the item, as item.add.beside, `member` a file grouped into it. The PUT answers as those calls do. Needs files.write. Plugin pages only. */
+      /** An address a plugin's page sends a file of up to 256 MB to with PUT, once: `replace` puts it in the item's place (the old file goes to the Recycle Bin), `beside` makes it a new item next to the item, as item.add.beside, `member` a file grouped into it. The PUT answers as those calls do. Needs files.write. Plugin pages only. */
       writeUrl(params: ItemWriteUrlParams): Promise<{ url: string }>;
       /** Pictures that look like an item, most alike first, from the fingerprint Curio keeps of every thumbnail. Needs metadata.read. Takes library. */
       similar(params: ItemSimilarParams): Promise<{ id: string; similarity: number }[]>;
@@ -2491,7 +2491,7 @@ declare namespace Curio {
         set(params: PluginDataSetParams): Promise<Done>;
         /** An address a plugin's page reads a file kept with plugin.data from, whole or in parts with a Range header, however large it is. Needs library.read. Plugin pages only. */
         fileUrl(params: PluginDataFileUrlParams): Promise<{ url: string }>;
-        /** An address a plugin's page sends a file of any size to with PUT, once, to be kept as plugin.data.set does. Needs library.read. Plugin pages only. */
+        /** An address a plugin's page sends a file of up to 256 MB to with PUT, once, to be kept as plugin.data.set does. Needs library.read. Plugin pages only. */
         writeUrl(params: PluginDataWriteUrlParams): Promise<{ url: string }>;
         /** Open the plugin's folder on this computer, or one in it, in the system's file manager, so that the person can put files there; made when there is none. Needs ui. Plugins only: their pages and programs. */
         reveal(params?: PluginDataRevealParams): Promise<Done>;

@@ -408,7 +408,7 @@ Read a file this plugin keeps on this computer. A page can read files up to 512 
   <span class="curio-badge curio-badge--muted">MCP: none</span>
 </div>
 
-Keep a file (up to **32 MB**) on this computer, replacing one of the same name. It is the same for every library, isn't part of backups and is deleted when the plugin is removed. A reader never sees a half-written file. For larger files use [`plugin.data.writeUrl`](#plugin-data-writeurl).
+Keep a file (up to **32 MB**) on this computer, replacing one of the same name. It is the same for every library, isn't part of backups and is deleted when the plugin is removed. A reader never sees a half-written file. For files up to 256 MB use [`plugin.data.writeUrl`](#plugin-data-writeurl).
 
 **Parameters**
 
@@ -447,7 +447,10 @@ Keep a file (up to **32 MB**) on this computer, replacing one of the same name. 
   <span class="curio-badge curio-badge--muted">MCP: none</span>
 </div>
 
-Create a single-use URL that a plugin page can `PUT` a file to, to be kept as [`plugin.data.set`](#plugin-data-set) does but without base64 and its size limit. The URL expires 10 minutes after it is made, so ask for it just before sending.
+Create a single-use URL that a plugin page can `PUT` a file to, to be kept as [`plugin.data.set`](#plugin-data-set) does but without base64 and for files up to **256 MB**. The URL expires 10 minutes after it is made, so ask for it just before sending.
+
+!!! warning "Send larger files in parts"
+    On Windows, a single `PUT` of about 500 MB or more ends the web view and with it every Curio window. Keep a larger file as several files, such as `v2/model.bin.000` and `v2/model.bin.001`, and join them after reading.
 
 **Parameters**
 

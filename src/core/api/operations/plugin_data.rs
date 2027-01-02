@@ -251,7 +251,7 @@ pub(super) fn plugin_data_set(c: &Ctx, p: DataSet) -> ApiResult {
     };
     let bytes = base64_bytes(&data)?;
     if bytes.len() > KEPT_FILE_LIMIT {
-        return Err(bad("A file is kept up to 32 MB this way; plugin.data.writeUrl takes larger ones"));
+        return Err(bad("A file is kept up to 32 MB this way; plugin.data.writeUrl takes up to 256 MB"));
     }
     let tmp = unfinished(&file).map_err(failed)?;
     std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, &file)).map_err(|e| {
