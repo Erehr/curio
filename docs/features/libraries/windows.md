@@ -43,7 +43,7 @@ Open one or more selected assets in a standalone viewer window to inspect or com
 - Middle-click an asset in the grid (default behavior; configurable under **Settings › Controls › Middle click**).
 - Right-click selected assets and choose **Open in a window** (or **Open these in a window** when multiple assets are selected).
 
-Inside an item window, step through every asset opened together and zoom, rotate or play media independently of the main window. Press ++escape++ or double-click to close it.
+Inside an item window, step through every asset opened together and zoom, rotate or play media independently of the main window. Press ++escape++ to close it.
 
 ## Tray & background
 

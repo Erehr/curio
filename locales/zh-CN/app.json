@@ -638,6 +638,11 @@
         "window": "新建窗口",
         "none": "无操作"
       },
+      "viewerDoubleClick": {
+        "title": "在查看器中双击",
+        "zoom": "缩放／全屏",
+        "close": "关闭查看器"
+      },
       "rightClick": {
         "dragZoom": "按住鼠标右键拖动以缩放"
       },

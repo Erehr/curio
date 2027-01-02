@@ -152,6 +152,15 @@ export function toggleFit() {
   if (isPicture.value && !atFit.value) fit()
   else oneToOne()
 }
+export const DOUBLE_ZOOM = 2.5
+/** What a double click does to a picture, `px`, `py` from the middle of the stage: its original size with that point staying where it is, or fitted again. Where both are the same size it zooms in. */
+export function zoomHere(px, py) {
+  const full = zoomFromPercent(100)
+  if (!atFit.value) fit()
+  else if (full > V.zoom * 1.01) zoomAround(full, px, py)
+  else if (full < V.zoom * 0.99) oneToOne()
+  else zoomAround(V.zoom * DOUBLE_ZOOM, px, py)
+}
 // text steps through the sizes a browser steps through
 const TEXT_STEPS = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400]
 export const zoomSteps = computed(() => customZoom.value?.zoom?.steps || (isText.value ? TEXT_STEPS : PICTURE_STEPS))

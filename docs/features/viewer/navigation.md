@@ -55,6 +55,7 @@ Configure viewer mouse and key actions in **Settings › Controls** and **Settin
 - **Mouse wheel**: Steps between assets by default over images (**Settings › Controls › Mouse wheel in the viewer** can switch it to **Zoom** or **Pan**) and always over video and audio, except over the player's [timeline and volume](media.md#playback). Over text, the wheel scrolls normally; ++ctrl++ + mouse wheel always zooms images and text.
 - **Right-drag**: Hold the right mouse button and drag up or down to zoom around the pointer (toggle in **Settings › Controls › Right-click drag to zoom**). Right-clicking without dragging opens the context menu.
 - **Left-drag and clicks**: Left-drag pans a zoomed image or selects text. Middle-click opens the shown file with the default app.
+- **Double-click**: Shows a picture at its original size at the spot clicked, or fits it again. Over a video it turns fullscreen on or off. **Settings › Controls › Double-click in the viewer** can switch it to **Close viewer** for pictures, videos and audio. Double taps always zoom or turn fullscreen on or off. Text, comics, books and 3D models keep their own double-click.
 - **Space and fullscreen**: ++space++ toggles the viewer (or plays and pauses media); configure its mode in **Settings › Controls › Space**. Press ++f11++ to toggle fullscreen mode.
 
 For the complete list of keyboard shortcuts, mouse actions and media controls, see [Keyboard and mouse reference](../customize/shortcuts.md).
@@ -65,5 +66,6 @@ Close the viewer and return to the grid at the current selection in any of these
 
 - Press ++escape++ (exits fullscreen first if active, otherwise closes the viewer or separate asset window).
 - Click the **Close** button in the viewer toolbar.
+- Double-click a picture, video or audio track when **Settings › Controls › Double-click in the viewer** is set to **Close viewer**.
 - Press ++alt+left++ or the mouse's **Back** side button (when set to **Back / forward**): **Back** closes an open viewer before stepping back through view history.
 - Press ++space++ (when **Space** is set to **Toggle viewer**) or release ++space++ (when set to **Hold to preview**).

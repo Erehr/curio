@@ -109,7 +109,8 @@ function pressed(e) {
     barShown.value = !barShown.value
     stir()
   } else toggle()
-  if (twice) S.fullscreen = !S.fullscreen
+  // a mouse's second click may close the viewer instead (ItemViewer.vue)
+  if (twice && (e.pointerType === 'touch' || S.ui.viewerDoubleClick !== 'close')) S.fullscreen = !S.fullscreen
 }
 function toggle() {
   const m = el.value

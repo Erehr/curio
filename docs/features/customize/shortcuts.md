@@ -94,6 +94,7 @@ Configure pointer and wheel behavior in **Settings › Controls** and **Settings
 |---|---|
 | **Mouse wheel in the viewer** | **Previous / next item** *(default)*, **Zoom** or **Pan**. ++ctrl+wheel++ always zooms; in Spectrum, the wheel zooms about the pointer without Ctrl. Over video and audio it always goes to the previous or next item, except over the timeline (skips up to 5 s) and the volume button (changes the volume). |
 | **Mouse side buttons** | **Back / forward** *(default)*, **Previous / next item** or **Nothing** (**Settings › Controls**). |
+| **Double-click in the viewer** | **Zoom / full screen** *(default)*: original size or fit for pictures, fullscreen for videos. **Close viewer** closes it over pictures, videos and audio. |
 | **Right-click drag to zoom** | Drag up or down in the viewer to zoom (toggle in **Settings › Controls**). |
 | **Click sides to navigate** | A click on the left or right quarter of a picture goes to the previous or next asset, and in a comic, PDF or paged book it turns the page (off by default). |
 | **Middle click** | **New window** *(default)*, **Open with default app** or **Nothing**. It acts when the button is released without moving: hold and drag in the grid or list to scroll, faster with more distance (in Spectrum, the drag pans). |

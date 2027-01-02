@@ -8,6 +8,7 @@ import { t } from '../shared/i18n.js'
 
 const WHEEL = computed(() => [{ v: 'navigate', l: t('settings.controls.wheel.navigate') }, { v: 'zoom', l: t('settings.controls.wheel.zoom') }, { v: 'scroll', l: t('settings.controls.wheel.pan') }])
 const SPACE = computed(() => [{ v: 'toggle', l: t('settings.controls.space.toggle') }, { v: 'hold', l: t('settings.controls.space.hold') }, { v: 'play', l: t('settings.controls.space.play') }, { v: 'scroll', l: t('settings.controls.space.scroll') }])
+const VIEWER_DOUBLE = computed(() => [{ v: 'zoom', l: t('settings.controls.viewerDoubleClick.zoom') }, { v: 'close', l: t('settings.controls.viewerDoubleClick.close') }])
 const DOUBLE_CLICK = computed(() => [{ v: 'here', l: t('settings.controls.doubleClick.here') }, { v: 'app', l: t('settings.controls.openApp') }])
 const MIDDLE_CLICK = computed(() => [{ v: 'window', l: t('settings.controls.middleClick.window') }, { v: 'app', l: t('settings.controls.openApp') }, { v: 'none', l: t('settings.controls.middleClick.none') }])
 const SIDE_BUTTONS = computed(() => [{ v: 'history', l: t('settings.controls.sideButtons.history') }, { v: 'navigate', l: t('settings.controls.sideButtons.navigate') }, { v: 'none', l: t('settings.controls.sideButtons.none') }])
@@ -30,6 +31,10 @@ const ANIMATED = computed(() => [{ v: false, l: t('settings.controls.animated.ho
       <div class="s-row">
         <div class="s-meta"><span class="s-label">{{ $t('settings.controls.space.title') }}</span></div>
         <div class="s-ctrl"><SelectButton v-model="S.ui.spaceAction" :options="SPACE" optionLabel="l" optionValue="v" :allowEmpty="false" @change="saveUi" /></div>
+      </div>
+      <div class="s-row">
+        <div class="s-meta"><span class="s-label">{{ $t('settings.controls.viewerDoubleClick.title') }}</span></div>
+        <div class="s-ctrl"><SelectButton v-model="S.ui.viewerDoubleClick" :options="VIEWER_DOUBLE" optionLabel="l" optionValue="v" :allowEmpty="false" @change="saveUi" /></div>
       </div>
       <div class="s-row">
         <div class="s-meta"><span class="s-label">{{ $t('settings.controls.rightClick.dragZoom') }}</span></div>

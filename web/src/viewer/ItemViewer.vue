@@ -7,7 +7,7 @@ import { L, activeZones } from '../layout/arrangement.js'
 import { isPlaced } from '../layout/widgets.js'
 import { ensureItems } from '../library/results.js'
 import { itemFiles, loadViewerFiles, viewerFile, viewerIdAt, viewerPosition, viewerResults } from './session.js'
-import { V, effectiveRawMode, panTo, shownId, closeViewer, fitShare, flip, gesturePercent, isPicture, isPlayer, isText, isVideo, liveClip, oneToOne, overflows, setTextZoom, setViewerMounted, step, stripSide, textPercentFrom, textView, viewerItem, wheelFactor, zoomAround, zoomFromPercent } from './viewerControls.js'
+import { V, closeViewer, effectiveRawMode, fitShare, flip, gesturePercent, isPicture, isPlayer, isText, isVideo, liveClip, oneToOne, overflows, panTo, setTextZoom, setViewerMounted, shownId, step, stripSide, textPercentFrom, textView, viewerItem, wheelFactor, zoomAround, zoomFromPercent, zoomHere } from './viewerControls.js'
 import { playUrl } from '../platform/fileUrls.js'
 import { call } from '../platform/ipc.js'
 import ItemPreview from '../formats/ItemPreview.vue'
@@ -17,6 +17,7 @@ import ViewerSearch from './ViewerSearch.vue'
 import { registerFallbackSearch } from './viewerSearch.js'
 import { autoscroll, stopAutoscroll } from './autoscroll.js'
 import { forSides, sideOf } from './sides.js'
+import { byTouch } from '../shared/touch.js'
 import { useFingers } from './useFingers.js'
 import ItemMenu from '../library/ItemMenu.vue'
 import { shortcutLabel } from '../app/shortcuts.js'
@@ -29,6 +30,7 @@ import { t } from '../shared/i18n.js'
 //   Ctrl + wheel     → zoom at the pointer
 //   right-drag up or down → zoom at where the button went down
 //   left-drag → pan;  click on a side of a picture shown whole → next or previous, if Settings say so;  middle-click → scroll over text
+//   double-click → original size there or fit, over a video full screen (VideoPlayer.vue), or what Settings say
 // Over text the wheel scrolls, Ctrl + wheel and the right-button gesture change its size, and left-drag and double-click select.
 // opening the viewer starts as new; stepping to another item keeps the zoom when Settings ask for it
 const startView = (opening) => {
@@ -245,6 +247,25 @@ function rightGesture(e) {
   window.addEventListener('pointerup', up)
   window.addEventListener('pointercancel', up)
 }
+// quick clicks that began with a step stay steps: the next one isn't a double click on whatever came up
+let stepped = false
+function firstPress(e) {
+  if (e.detail < 2) stepped = false
+}
+function clicked(e) {
+  fingers.clicked(e)
+  if (stepped && e.detail > 1 && !isPicture.value) e.stopPropagation()
+}
+// a finger's double tap is for useFingers.js, and some viewers have a double click of their own
+function doubleClick(e) {
+  if (byTouch() || stepped || e.target.closest?.('button, input, a[href]')) return
+  if (S.ui.viewerDoubleClick === 'close') {
+    if (isPicture.value || isPlayer.value) closeViewer()
+  } else if (isPicture.value) {
+    fingers.gliding.value = true
+    zoomHere(...fromMiddle(e))
+  }
+}
 function down(e) {
   if (fingers.down(e)) return
   if (e.button === 1) {
@@ -275,7 +296,9 @@ function down(e) {
     endGesture = null
     panning.value = false
     const side = still && ev?.type === 'pointerup' && sideOf(fromMiddle(ev)[0] + V.stageW / 2, V.stageW)
-    if (side) step(side)
+    if (!side) return
+    stepped = true
+    step(side)
   }
   endGesture?.()
   endGesture = up
@@ -287,7 +310,7 @@ function down(e) {
 
 <template>
   <div class="viewer" :class="['strip-' + stripSide(), { show: S.fullscreen, pixelated: S.ui.pixelated, gray: L().grayscale, checker: S.ui.transparency }]">
-    <div ref="stage" class="stage" :class="{ player: isPlayer, fingers: fingers.usable.value, pans: isPicture && overflows(), panning, glides: fingers.gliding.value }" @wheel="wheel" @touchmove="fingers.claim" @pointerdown="down" @click.capture="fingers.clicked" @transitionend="fingers.gliding.value = false" @contextmenu.prevent="context">
+    <div ref="stage" class="stage" :class="{ player: isPlayer, fingers: fingers.usable.value, pans: isPicture && overflows(), panning, glides: fingers.gliding.value }" @wheel="wheel" @touchmove="fingers.claim" @pointerdown="down" @dblclick="doubleClick" @mousedown.capture="firstPress" @click.capture="clicked" @transitionend="fingers.gliding.value = false" @contextmenu.prevent="context">
       <ItemPreview :id="shownId()" :zoom="V.zoom" :pan="V.pan" :rotation="V.rotation" :flip="V.flip" :raw-mode="effectiveRawMode" @loaded="onPreviewLoaded" @raw-source="(src) => (V.rawActual = src)" />
       <video v-if="V.live && liveClip" ref="liveEl" class="live-clip" :src="playUrl(liveClip)" autoplay :muted="S.ui.hoverMuted !== false" @ended="V.live = false" @pointerdown.stop @dblclick.stop="V.live = false" />
       <span ref="fallbackAnchor" class="search-fallback" aria-hidden="true" />

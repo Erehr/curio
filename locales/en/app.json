@@ -641,6 +641,11 @@
         "window": "New window",
         "none": "Nothing"
       },
+      "viewerDoubleClick": {
+        "title": "Double-click in the viewer",
+        "zoom": "Zoom / full screen",
+        "close": "Close viewer"
+      },
       "rightClick": {
         "dragZoom": "Right-click drag to zoom"
       },

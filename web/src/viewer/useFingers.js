@@ -4,10 +4,9 @@ import { S } from '../app/state.js'
 import { letGoInspector, pullInspector } from '../layout/arrangement.js'
 import { DOUBLE_TAP_MS, STILL_PX, swiped } from '../shared/touch.js'
 import { forSides, sideOf } from './sides.js'
-import { V, atFit, fit, isPicture, isPlayer, isVideo, overflows, panTo, step, zoomAround, zoomFromPercent } from './viewerControls.js'
+import { DOUBLE_ZOOM, V, atFit, fit, isPicture, isPlayer, isVideo, overflows, panTo, step, zoomAround, zoomFromPercent } from './viewerControls.js'
 
 const TAP_MS = 300
-const DOUBLE_ZOOM = 2.5
 // a click has the time its finger lifted, however late it comes
 const CLICK_MS = 100
 
