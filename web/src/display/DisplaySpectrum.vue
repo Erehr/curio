@@ -630,7 +630,7 @@ onBeforeUnmount(() => {
     <div v-if="band" class="band" :style="{ left: band.x + 'px', top: band.y + 'px', width: band.w + 'px', height: band.h + 'px' }" />
     <div v-if="loaded && !S.searchingAnew && !V.layout?.n && !hasSubs" class="empty muted">{{ $t('grid.spectrum.empty') }}</div>
     <ItemMenu ref="menu" />
-    <AppMenu ref="subMenu" :model="subMenuItems" />
+    <AppMenu ref="subMenu" :model="subMenuItems" searchable />
   </div>
 </template>
 

@@ -803,7 +803,7 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
   <div class="grid-wrap" :class="[bgClass, { gray: lay.grayscale, pixelated: S.ui.pixelated }]">
     <AppMenu ref="bgMenu" :model="bgItems" />
     <AppMenu ref="secMenu" :model="secMenuItems" />
-    <AppMenu ref="subMenu" :model="subMenuItems" />
+    <AppMenu ref="subMenu" :model="subMenuItems" searchable />
     <!-- asked again after a change in the library (thumbnails being made), the empty view stays rather than blinking -->
     <div v-if="!S.results.ids.length && !S.searchingAnew && !hasSubs" class="empty" @contextmenu="bgContext">
       <AppIcon :name="S.scope.kind === 'trash' ? 'trash' : S.search ? 'search-off' : 'photo-off'" :size="64" class="faint" />

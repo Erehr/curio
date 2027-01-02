@@ -5,12 +5,12 @@ import { call } from '../platform/ipc.js'
 import { thumbUrl } from '../platform/fileUrls.js'
 import { setScope } from '../library/navigation.js'
 import { clearSelection, stopPicking } from '../library/selection.js'
-import { directRootDirs, deleteSide, loadRootDirs, createLocationDir, moveFolders, moveFoldersTo, renameLocationDir, deleteLocationDir, deleteLocationDirs, locationDirToLibrary } from '../sidebar/sidebar.js'
-import { edit, pickFolderCover, resetFolderCover } from '../library/edits.js'
+import { directRootDirs, deleteSide, loadRootDirs, createLocationDir, renameLocationDir, deleteLocationDir, deleteLocationDirs, locationDirToLibrary } from '../sidebar/sidebar.js'
+import { edit } from '../library/edits.js'
+import { folderMenu } from '../sidebar/folderMenu.js'
 import { groupMenu, removeGroups, renameGroup } from '../tags/tagEditing.js'
 import { tagTree } from '../tags/tagGroups.js'
 import { run } from '../app/notify.js'
-import { shortcutLabel } from '../app/shortcuts.js'
 import { t } from '../shared/i18n.js'
 import { byTouch, DOUBLE_TAP_MS } from '../shared/touch.js'
 
@@ -187,13 +187,7 @@ function manySubfoldersMenuItems(subs) {
     return [{ label: t('sidebar.menu.copyIn'), icon: 'copy-plus', disabled: subs.every((s) => !s.count), command: copyIn }, { separator: true }, { ...remove, label: t('sidebar.menu.delete') }]
   }
   if (subs[0].kind === 'tagGroup') return [{ ...remove, danger: false, label: t('tags.view.menu.remove') }]
-  const ids = subs.map((s) => s.id)
-  return [
-    { label: t('sidebar.menu.moveTo'), icon: 'corner-up-right', command: () => moveFoldersTo(ids) },
-    { label: t('sidebar.menu.moveToTop'), icon: 'arrow-bar-to-up', command: () => moveFolders(ids, null) },
-    { separator: true },
-    { ...remove, danger: false, icon: 'folder-x', label: t('sidebar.menu.removeFolders', { count: ids.length }) },
-  ]
+  return folderMenu(subs.map((s) => s.id), { card: true })
 }
 
 export function subfolderMenuItems(subs) {
@@ -216,20 +210,7 @@ export function subfolderMenuItems(subs) {
   }
   if (sub.kind === 'tagGroup') return groupMenu(tagTree.value.byId.get(sub.id), { keys: true })
   if (sub.kind !== 'folder') return []
-  const f = S.sidebar.folders.find((x) => x.id === sub.id)
-  if (!f) return []
-  return [
-    { label: t('sidebar.menu.recreateFolder'), icon: 'folder-plus', visible: !!f.missing, command: () => edit.folder('make_dir', { id: f.id }) },
-    { separator: true, visible: !!f.missing },
-    { label: t('sidebar.menu.rename'), icon: 'cursor-text', shortcut: 'F2', command: () => renameSubfolder(sub) },
-    { label: t('sidebar.menu.autoTag'), icon: 'tag', shortcut: shortcutLabel(S.ui.keys, 'folder.defaultTags'), command: () => (S.dialogs.autoTag = { id: f.id, name: f.name, tags: [...(f.auto_tags || [])] }) },
-    { label: t('sidebar.menu.moveTo'), icon: 'corner-up-right', command: () => moveFoldersTo([f.id]) },
-    { separator: true },
-    { label: t('sidebar.menu.setCover'), icon: 'photo-edit', command: () => pickFolderCover(f.id) },
-    { label: t('sidebar.menu.resetCover'), icon: 'photo-off', visible: (f.cover_ver || 0) > 0, command: () => resetFolderCover(f.id) },
-    { separator: true },
-    { label: t('sidebar.menu.removeFolder'), icon: 'folder-x', shortcut: 'Delete', command: () => deleteSide('folder', [f.id]) },
-  ]
+  return folderMenu([sub.id], { card: true, rename: () => renameSubfolder(sub) })
 }
 
 const subStamp = (sub) => `${sub.count}:${sub.coverVer || 0}`

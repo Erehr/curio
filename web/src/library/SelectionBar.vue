@@ -76,7 +76,7 @@ onBeforeUnmount(() => from && letGoInspector(false))
     </template>
     <button class="icon-btn" :aria-label="$t('shared.menu.more')" @click="(S.pickedSubs.length ? subMenu : menu).show($event)"><AppIcon name="dots-vertical" :size="20" /></button>
     <ItemMenu ref="menu" :top="() => first(selectAll)" />
-    <AppMenu ref="subMenu" :model="() => [...first(pickAllSubs), ...subfolderMenuItems(subs)]" />
+    <AppMenu ref="subMenu" :model="() => [...first(pickAllSubs), ...subfolderMenuItems(subs)]" searchable />
     <Popover ref="rate" class="rate-pop">
       <div class="rate">
         <AppRating :model-value="rating" :size="22" @update:model-value="setRating" />

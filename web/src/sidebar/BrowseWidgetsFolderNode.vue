@@ -3,25 +3,15 @@ import { t } from '../shared/i18n.js'
 import { computed, ref, watch } from 'vue'
 import InputText from 'openvue/inputtext'
 import { S, folderOpen } from '../app/state.js'
-import { L } from '../layout/arrangement.js'
-import { edit, isFavorite, toggleFavorite } from '../library/edits.js'
-import { keepEntry } from '../library/offline.js'
-import { toast } from '../app/notify.js'
-import { saveUi } from '../app/preferences.js'
-import { exportFiles } from '../library/lifecycle.js'
-import { autoTransferEntry } from '../library/autoTransfer.js'
-import { toLibraries } from '../library/transfers.js'
-import { sideClick, sideSelected, sideCurrent, sideTargets, sideMenuClosed, deleteSide, visibleFolderOrder, startNewFolder, finishNewFolder, newFolderListed, setAllFoldersOpen, moveFolders, moveFoldersTo, folderInScope, sideScoped, hasSubfolders, LOOK_COLORS as COLORS, colorName, treeRowStyle, treeCaretLeft, treeGuides } from './sidebar.js'
-import { call } from '../platform/ipc.js'
+import { edit } from '../library/edits.js'
+import { sideClick, sideSelected, sideCurrent, sideTargets, sideMenuClosed, visibleFolderOrder, finishNewFolder, newFolderListed, folderInScope, sideScoped, treeRowStyle, treeCaretLeft, treeGuides } from './sidebar.js'
 import { beginDrag } from '../app/dragDrop.js'
 import { parseLocationTarget, isFullLocation, folderDropText } from '../app/drops.js'
 import { fuzzy } from '../shared/text.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppHighlight from '../shared/AppHighlight.vue'
 import AppMenu from '../shared/AppMenu.vue'
-import { shortcutLabel } from '../app/shortcuts.js'
-
-const sc = (id) => shortcutLabel(S.ui.keys, id)
+import { folderMenu } from './folderMenu.js'
 
 // tail: for each level above this row, whether its branch was the last one there
 const props = defineProps({ folder: Object, depth: Number, filter: String, tail: { type: Array, default: () => [] }, first: { type: Boolean, default: false } })
@@ -43,7 +33,6 @@ const isOpen = computed(() => !!props.filter || open[props.folder.id])
 const active = computed(() => sideSelected('folder', props.folder.id))
 const addingHere = computed(() => S.newFolder?.parent === props.folder.id && !newFolderListed())
 
-
 // F2 with this folder selected
 watch(() => S.renameSide, (r) => {
   if (r?.kind === 'folder' && r.id === props.folder.id) {
@@ -52,69 +41,9 @@ watch(() => S.renameSide, (r) => {
   }
 })
 
-async function allItems(ids) {
-  const lists = await Promise.all(ids.map((id) => call('folder_items', { id })))
-  return [...new Set(lists.flat())]
-}
-
-async function ctx(e) {
+function ctx(e) {
   const point = { type: 'contextmenu', clientX: e.clientX, clientY: e.clientY }
-  const ids = sideTargets('folder', props.folder.id)
-  const many = ids.length > 1
-  const f = props.folder
-  const [copyInto, moveInto] = [false, true].map((move) => toLibraries((l) => edit.sendFoldersTo(l, ids, move)))
-  const lay = L()
-  const fav = isFavorite('folder', f.id)
-  const parent = f.parent_id ?? null
-  menuItems.value = [
-    { label: t('sidebar.menu.recreateFolder'), icon: 'folder-plus', visible: !many && !!f.missing, command: () => edit.folder('make_dir', { id: f.id }) },
-    { separator: true, visible: !many && !!f.missing },
-    { label: t('sidebar.menu.newFolder'), icon: 'folder-plus', shortcut: sc('folder.new'), visible: !many, command: () => startNewFolder() },
-    { label: t('sidebar.menu.newSubfolder'), icon: 'folder-down', shortcut: sc('folder.newInside'), visible: !many, command: () => startNewFolder(f.id) },
-    { label: t('sidebar.menu.moveTo'), icon: 'corner-up-right', command: () => moveFoldersTo(ids) },
-    { label: t('sidebar.menu.moveToTop'), icon: 'arrow-bar-to-up', visible: many || parent != null, command: () => moveFolders(ids, null) },
-    { separator: true },
-    { label: fav ? t('sidebar.menu.unpin') : t('sidebar.menu.pin'), icon: fav ? 'pinned-off' : 'pin', visible: !many, command: () => toggleFavorite('folder', f.id) },
-    { separator: true },
-    { label: t('sidebar.menu.rename'), icon: 'cursor-text', shortcut: 'F2', visible: !many, command: () => (renaming.value = f.name) },
-    { label: t('sidebar.menu.autoTag'), icon: 'tag', shortcut: sc('folder.defaultTags'), visible: !many, command: () => (S.dialogs.autoTag = { id: f.id, name: f.name, tags: [...(f.auto_tags || [])] }) },
-    {
-      label: t('sidebar.menu.orderFolders'), icon: 'arrows-sort', visible: !many,
-      items: [
-        { label: t('sidebar.menu.sortLevelAz'), icon: 'sort-ascending-letters', command: () => edit.folder('sort', { parent, value: 'asc' }) },
-        { label: t('sidebar.menu.sortLevelZa'), icon: 'sort-descending-letters', command: () => edit.folder('sort', { parent, value: 'desc' }) },
-        { label: t('sidebar.menu.sortAllAz'), icon: 'sort-ascending-letters', command: () => edit.folder('sort', { value: 'asc-all' }) },
-        { label: t('sidebar.menu.sortAllZa'), icon: 'sort-descending-letters', command: () => edit.folder('sort', { value: 'desc-all' }) },
-        { separator: true },
-        { label: t('sidebar.menu.sortLevelCount'), icon: 'sort-descending-numbers', command: () => edit.folder('sort', { parent, value: 'count-desc' }) },
-        { label: t('sidebar.menu.sortLevelCountUp'), icon: 'sort-ascending-numbers', command: () => edit.folder('sort', { parent, value: 'count-asc' }) },
-        { label: t('sidebar.menu.sortAllCount'), icon: 'sort-descending-numbers', command: () => edit.folder('sort', { value: 'count-desc-all' }) },
-        { separator: true, visible: children.value.length > 0 },
-        { label: t('sidebar.menu.sortSubAz'), icon: 'sort-ascending-letters', visible: children.value.length > 0, command: () => edit.folder('sort', { parent: f.id, value: 'asc' }) },
-        { label: t('sidebar.menu.sortSubZa'), icon: 'sort-descending-letters', visible: children.value.length > 0, command: () => edit.folder('sort', { parent: f.id, value: 'desc' }) },
-        { label: t('sidebar.menu.sortSubCount'), icon: 'sort-descending-numbers', visible: children.value.length > 0, command: () => edit.folder('sort', { parent: f.id, value: 'count-desc' }) },
-      ],
-    },
-    { separator: true },
-    { label: t('sidebar.menu.expand'), icon: 'list-tree', visible: !many && children.value.length > 0, command: () => (open[f.id] = !open[f.id]) },
-    { label: t('sidebar.menu.expandLevel'), icon: 'list-details', visible: !many, command: () => setAllFoldersOpen(S.sidebar.folders.filter((x) => (x.parent_id ?? null) === parent).map((x) => x.id)) },
-    { label: t('sidebar.menu.expandAll'), icon: 'binary-tree', shortcut: '/', command: () => setAllFoldersOpen() },
-    { separator: true },
-    { label: t('sidebar.menu.duplicate'), icon: 'copy-plus', command: () => ids.forEach((id) => edit.folder('clone', { id })) },
-    { separator: true },
-    keepEntry(ids.map((id) => ({ kind: 'folder', uid: S.sidebar.folders.find((x) => x.id === id)?.uid })).filter((c) => c.uid), many ? null : f.name),
-    { label: t('sidebar.menu.exportFiles'), icon: 'upload', visible: S.can.files, command: async () => exportFiles(await allItems(ids)).catch(() => {}) },
-    { label: t('sidebar.menu.copyTo'), icon: 'copy', visible: copyInto.length > 0, items: copyInto },
-    { label: t('sidebar.menu.moveToLibrary'), icon: 'corner-up-right', visible: moveInto.length > 0, items: moveInto },
-    autoTransferEntry('folder', f, many),
-    { separator: true },
-    { label: t('sidebar.menu.subfolders'), icon: 'folders', visible: hasSubfolders(ids), checked: !!lay.subfolders, command: () => { lay.subfolders = !lay.subfolders; saveUi() } },
-    { separator: true },
-    { label: t('sidebar.menu.icon'), icon: 'mood-smile', visible: !many, command: () => (S.dialogs.icon = { kind: 'folder', id: f.id, current: f.icon }) },
-    { dots: COLORS.map(([n, c]) => ({ label: colorName(n), color: c, selected: !many && (f.color || null) === c, command: () => ids.forEach((id) => edit.folder('color', { id, value: c })) })) },
-    { separator: true },
-    { label: many ? t('sidebar.menu.removeFolders', { count: ids.length }) : t('sidebar.menu.removeFolder'), icon: 'folder-x', shortcut: 'Delete', command: () => deleteSide('folder', ids) },
-  ]
+  menuItems.value = folderMenu(sideTargets('folder', props.folder.id), { rename: () => (renaming.value = props.folder.name) })
   menu.value.show(point)
 }
 
