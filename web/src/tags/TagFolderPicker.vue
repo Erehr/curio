@@ -394,6 +394,8 @@ async function toggle(r) {
   if (r.type === 'create') {
     const name = r.name
     if (isTags.value) {
+      // made in the group open on the left
+      if (typeof group.value === 'number') await edit.tag('new_tag', { name, group: group.value })
       await edit.addTags(ids, [name])
       checked.add(name)
       remember('tags', name)
