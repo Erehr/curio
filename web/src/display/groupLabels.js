@@ -7,6 +7,7 @@ import { setScope } from '../library/navigation.js'
 import { clearSelection, stopPicking } from '../library/selection.js'
 import { directRootDirs, deleteSide, loadRootDirs, createLocationDir, renameLocationDir, deleteLocationDir, deleteLocationDirs, locationDirToLibrary } from '../sidebar/sidebar.js'
 import { edit } from '../library/edits.js'
+import { placePlugins } from '../plugins/pluginActions.js'
 import { folderMenu } from '../sidebar/folderMenu.js'
 import { groupMenu, removeGroups, renameGroup } from '../tags/tagEditing.js'
 import { tagTree } from '../tags/tagGroups.js'
@@ -178,6 +179,8 @@ export function deleteSubfolders(subs) {
   else deleteLocationDir(sub.rootId, sub.path, sub.count)
 }
 
+const dirPlugins = (subs) => placePlugins(subs.map((s) => ({ scope: 'rootdir', id: s.rootId, path: s.path })))
+
 function manySubfoldersMenuItems(subs) {
   const remove = { icon: 'trash', danger: true, shortcut: 'Delete', visible: canDeleteSubs(subs), command: () => deleteSubfolders(subs) }
   if (subs[0].kind === 'rootdir') {
@@ -186,7 +189,7 @@ function manySubfoldersMenuItems(subs) {
       for (const sub of full) await locationDirToLibrary(sub.rootId, sub.path, 'copy', null, true)
       toast(t('sidebar.locations.copiedManyToLib', { count: full.length }))
     }
-    return [{ label: t('sidebar.menu.copyIn'), icon: 'copy-plus', disabled: subs.every((s) => !s.count), command: copyIn }, { separator: true }, { ...remove, label: t('sidebar.menu.delete') }]
+    return [dirPlugins(subs), { separator: true }, { label: t('sidebar.menu.copyIn'), icon: 'copy-plus', disabled: subs.every((s) => !s.count), command: copyIn }, { separator: true }, { ...remove, label: t('sidebar.menu.delete') }]
   }
   if (subs[0].kind === 'tagGroup') return [{ ...remove, danger: false, label: t('tags.view.menu.remove') }]
   return folderMenu(subs.map((s) => s.id), { card: true })
@@ -203,6 +206,8 @@ export function subfolderMenuItems(subs) {
       { label: t('sidebar.menu.reveal'), icon: 'folder-open', visible: S.can.reveal, command: () => run('location_dir_op', { op: 'reveal', root: sub.rootId, path: sub.path }) },
       { label: t('sidebar.menu.newSubfolder'), icon: 'folder-plus', visible: full, command: () => createLocationDir(sub.rootId, sub.path) },
       { label: t('sidebar.menu.rename'), icon: 'cursor-text', shortcut: 'F2', visible: full, command: () => renameLocationDir(sub.rootId, sub.path) },
+      { separator: true },
+      dirPlugins(subs),
       { separator: true },
       { label: t('sidebar.menu.moveIn'), icon: 'folder-up', visible: full, command: () => locationDirToLibrary(sub.rootId, sub.path, 'move') },
       { label: t('sidebar.menu.copyIn'), icon: 'copy-plus', disabled: !sub.count, command: () => locationDirToLibrary(sub.rootId, sub.path, 'copy') },

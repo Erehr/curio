@@ -38,7 +38,7 @@ import BrowseWidgetsFolderNode from './BrowseWidgetsFolderNode.vue'
 import { shortcutLabel, withKey } from '../app/shortcuts.js'
 import { openTool } from '../tools/tools.js'
 import { openDownloads } from '../tools/downloads.js'
-import { pluginEntries } from '../plugins/pluginActions.js'
+import { placePlugins, pluginEntries } from '../plugins/pluginActions.js'
 
 // Everything for finding your way around a library: lists in a sidebar, or an icon with a menu
 // when the part sits in a toolbar or in the compact sidebar.
@@ -268,6 +268,9 @@ function smartRowItems(sf) {
   return [
     { label: t('sidebar.menu.editRules'), icon: 'adjustments', visible: !many, command: () => (S.dialogs.smart = { ...sf }) },
     { label: t('sidebar.menu.newSubfolder'), icon: 'folder-plus', visible: !many, command: () => { smartOpen[sf.id] = true; newSmart(sf.id) } },
+    { separator: true },
+    placePlugins(ids.map((id) => ({ scope: 'smart', id }))),
+    { separator: true },
     { label: isFavorite('smart', sf.id) ? t('sidebar.menu.unpin') : t('sidebar.menu.pin'), icon: isFavorite('smart', sf.id) ? 'pinned-off' : 'pin', visible: !many, command: () => toggleFavorite('smart', sf.id) },
     { label: t('sidebar.menu.rename'), icon: 'cursor-text', visible: !many, command: () => (renaming.value = { id: sf.id, name: sf.name }) },
     { label: t('sidebar.menu.autoTag'), icon: 'tag', shortcut: shortcutLabel(S.ui.keys, 'folder.defaultTags'), visible: !many, command: () => (S.dialogs.autoTag = { kind: 'smart', id: sf.id, name: sf.name, tags: [...(sf.auto_tags || [])] }) },
@@ -418,12 +421,15 @@ watch(() => [S.scope.kind, S.scope.id, S.scope.path], async () => {
   }
 }, { immediate: true })
 function dirItems(r, d) {
-  if (!S.can.manage) return []
+  const plugins = placePlugins([{ scope: 'rootdir', id: r.id, path: d.path }])
+  if (!S.can.manage) return [plugins]
   const full = r.access === 'organize'
   return [
     { label: t('sidebar.menu.reveal'), icon: 'folder-open', visible: S.can.reveal, command: () => run('location_dir_op', { op: 'reveal', root: r.id, path: d.path }) },
     { label: t('sidebar.menu.newSubfolder'), icon: 'folder-plus', visible: full, command: () => createLocationDir(r.id, d.path) },
     { label: t('sidebar.menu.rename'), icon: 'cursor-text', visible: full, command: () => renameLocationDir(r.id, d.path) },
+    { separator: true },
+    plugins,
     { separator: true },
     { label: t('sidebar.menu.moveIn'), icon: 'folder-up', visible: full, command: () => locationDirToLibrary(r.id, d.path, 'move') },
     { label: t('sidebar.menu.copyIn'), icon: 'copy-plus', disabled: !d.count, command: () => locationDirToLibrary(r.id, d.path, 'copy') },
@@ -464,12 +470,16 @@ function dragRoot(e, r) {
 const pinItem = (kind, id) => ({ label: isFavorite(kind, id) ? t('sidebar.menu.unpin') : t('sidebar.menu.pin'), icon: isFavorite(kind, id) ? 'pinned-off' : 'pin', command: () => toggleFavorite(kind, id) })
 function rootRowItems(r) {
   const ids = sideTargets('root', r.id)
-  if (!S.can.manage) return ids.length > 1 ? [] : [pinItem('root', r.id), autoTransferEntry('location', r)]
-  if (ids.length > 1) return [{ label: t('sidebar.menu.removeLocations', { count: ids.length }), icon: 'trash', danger: true, shortcut: 'Delete', command: () => deleteSide('root', ids) }]
+  const plugins = placePlugins([{ scope: 'roots', ids }])
+  if (!S.can.manage) return ids.length > 1 ? [plugins] : [plugins, { separator: true }, pinItem('root', r.id), autoTransferEntry('location', r)]
+  if (ids.length > 1) return [plugins, { separator: true }, { label: t('sidebar.menu.removeLocations', { count: ids.length }), icon: 'trash', danger: true, shortcut: 'Delete', command: () => deleteSide('root', ids) }]
   return [
     { label: t('sidebar.menu.rescan'), icon: 'refresh', command: () => run('location.rescan', { id: r.id }) },
     { label: t('sidebar.menu.reveal'), icon: 'folder-open', visible: S.can.reveal, command: () => run('root_op', { op: 'reveal', id: r.id, flag: null }) },
     { label: t('sidebar.menu.newFolder'), icon: 'folder-plus', visible: r.access === 'organize', command: () => createLocationDir(r.id, '') },
+    { separator: true },
+    plugins,
+    { separator: true },
     { label: t('sidebar.menu.relocate'), icon: 'route', command: () => relocateRoot(r.id) },
     { label: t('sidebar.menu.moveIn'), icon: 'folder-up', visible: r.access === 'organize', disabled: !r.asset_count, command: () => locationDirToLibrary(r.id, '', 'move') },
     { label: t('sidebar.menu.copyIn'), icon: 'copy-plus', disabled: !r.asset_count, command: () => locationDirToLibrary(r.id, '', 'copy') },

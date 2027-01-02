@@ -27,7 +27,7 @@ Each action declares an `id`, `title`, optional Tabler `icon` and optional defau
 
 ## Placement
 
-Set [`where`](../manifest/actions.md#actions-where) to choose where the action appears (defaults to `["item-menu"]`): `"item-menu"` for the right-click menu on matching items, `"toolbar"` for the **Plugins** menu and `"step"` for Curio's [Build reusable actions](../../features/organize/actions.md). Only program actions (`run`) can appear in `"step"`.
+Set [`where`](../manifest/actions.md#actions-where) to choose where the action appears (defaults to `["item-menu"]`): `"item-menu"` for the right-click menu of matching items and of folders, smart folders and locations holding some, `"toolbar"` for the **Plugins** menu and `"step"` for Curio's [Build reusable actions](../../features/organize/actions.md). Only program actions (`run`) can appear in `"step"`.
 
 ## Conditions
 

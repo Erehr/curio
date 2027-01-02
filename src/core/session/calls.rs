@@ -15,7 +15,7 @@ use crate::core::library::changes::{Changed, Parts};
 use crate::core::library::edits::{self, FolderArgs, SmartArgs, TagArgs};
 use crate::core::library::reading;
 use crate::core::session::{downloaders, media, reads, Session};
-use crate::core::session::reads::SearchReq;
+use crate::core::session::reads::{Place, SearchReq};
 
 type R<T> = Result<T, String>;
 
@@ -122,6 +122,9 @@ calls! {
     root_dirs(f, id: i64) Beside => json(reads::root_dirs(f, id)?);
     root_dir_covers(f, root: i64, paths: Vec<String>) Beside => json(reads::root_dir_covers(f, root, paths)?);
     folder_items(f, id: i64) Beside => json(reads::folder_items(f, id)?);
+    // what places of the sidebar hold, for the plugin actions on them
+    place_items(f, places: Vec<Place>, kinds: Vec<String>, exts: Vec<String>) Beside => json(reads::place_items(f, &places, &kinds, &exts)?);
+    place_types(f, places: Vec<Place>) Beside => json(reads::place_types(f, &places)?);
     folder_covers(f, ids: Vec<i64>) Beside => json(reads::folder_covers(f, ids)?);
     tag_group_covers(f, ids: Vec<i64>) Beside => json(reads::tag_group_covers(f, ids)?);
     tag_group_items(f, id: i64) Beside => json(reads::tag_group_items(f, id)?);

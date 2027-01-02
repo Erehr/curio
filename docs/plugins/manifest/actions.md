@@ -20,8 +20,8 @@ Places where the action appears:
 
 | Value | Where it appears |
 |---|---|
-| `"item-menu"` | Right-click context menu on selected items (default when omitted). |
-| `"toolbar"` | Main toolbar **Plugins** menu (under the plugin's menu). |
+| `"item-menu"` | Right-click context menu of selected items, and of folders, smart folders and locations for the items in them and their subfolders (default when omitted). An action that doesn't fit is left out. |
+| `"toolbar"` | Main toolbar **Plugins** menu (under the plugin's menu). An action that doesn't fit is disabled. |
 | `"step"` | Reusable step inside user-created [Actions](../../features/organize/actions.md). Supported only for program actions (`run`), not page actions (`opens`). |
 
 ## actions[].key {#actions-key}
@@ -30,22 +30,22 @@ Default keyboard shortcut string (for example `"Ctrl+Shift+R"`). If it collides 
 
 ## actions[].selection {#actions-selection}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge curio-badge--muted">Default: "some"</span></div>
-Selection count requirement before the action is enabled:
+Number of items the action needs. On folders, smart folders and locations, only items matching `kinds` and `exts` count.
 
-| Value | Enabled when |
+| Value | Fits when |
 |---|---|
 | `"one"` | Exactly 1 item is selected. |
 | `"many"` | 2 or more items are selected. |
 | `"some"` | 1 or more items are selected (default). |
-| `"any"` | Always enabled, including with zero items selected. |
+| `"any"` | Always, including with zero items selected. |
 
 ## actions[].kinds {#actions-kinds}
 <div class="curio-meta"><span class="curio-badge">string[]</span><span class="curio-badge curio-badge--muted">Default: [] (all kinds)</span></div>
-Item kinds every selected item must belong to (for example `["image"]` or `["video", "audio"]`). Empty allows all kinds.
+Item kinds every selected item must belong to (for example `["image"]` or `["video", "audio"]`). Empty allows all kinds. On folders, smart folders and locations, the action gets the items of these kinds and skips the others.
 
 ## actions[].exts {#actions-exts}
 <div class="curio-meta"><span class="curio-badge">string[]</span><span class="curio-badge curio-badge--muted">Default: [] (all extensions)</span></div>
-Lowercase file extensions (without leading dots) every selected item must have. Empty allows all extensions.
+Lowercase file extensions (without leading dots) every selected item must have. Empty allows all extensions. On folders, smart folders and locations, the action gets the items with these extensions and skips the others.
 
 ## actions[].opens {#actions-opens}
 <div class="curio-meta"><span class="curio-badge">string | null</span><span class="curio-badge curio-badge--muted">Default: null</span></div>

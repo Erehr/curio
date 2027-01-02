@@ -56,6 +56,24 @@ impl SearchReq {
     }
 }
 
+/// One or several places of the sidebar of one kind, with what is inside them.
+#[derive(Deserialize)]
+pub(crate) struct Place {
+    scope: String,
+    #[serde(default)]
+    id: i64,
+    #[serde(default)]
+    ids: Vec<i64>,
+    #[serde(default)]
+    path: String,
+}
+
+impl Place {
+    fn scope(&self) -> Scope {
+        parse_scope(&self.scope, self.id, &self.ids, &self.path)
+    }
+}
+
 fn parse_scope(s: &str, id: i64, ids: &[i64], path: &str) -> Scope {
     match s {
         "rootdir" => Scope::RootDir(id, path.to_string()),
@@ -632,6 +650,27 @@ pub(crate) fn folder_items(s: &Session, id: i64) -> R<Vec<i64>> {
         let cat = db.field_catalog();
         Ok(db.search(&Scope::Folder(id), "", &Sort::default(), true, &cat)?.into_iter().map(|(i, _)| i).collect())
     })
+}
+
+/// The items in these places, each once, or only those of some `kinds` and `exts`.
+pub(crate) fn place_items(s: &Session, places: &[Place], kinds: &[String], exts: &[String]) -> R<Vec<i64>> {
+    let any = |field: &str, of: &[String]| (!of.is_empty()).then(|| format!("({})", of.iter().map(|v| format!("{field} = {}", serde_json::json!(v))).collect::<Vec<_>>().join(" OR ")));
+    let query = [any("kind", kinds), any("ext", exts)].into_iter().flatten().collect::<Vec<_>>().join(" AND ");
+    s.read(|db| {
+        let cat = db.field_catalog();
+        let mut seen = std::collections::HashSet::new();
+        let mut out = Vec::new();
+        for p in places {
+            out.extend(db.search(&p.scope(), &query, &Sort::default(), true, &cat)?.into_iter().map(|(i, _)| i).filter(|i| seen.insert(*i)));
+        }
+        Ok(out)
+    })
+}
+
+/// How many items of each kind and extension are in these places.
+pub(crate) fn place_types(s: &Session, places: &[Place]) -> R<Vec<(String, String, i64)>> {
+    let scopes: Vec<Scope> = places.iter().map(Place::scope).collect();
+    s.read(|db| db.types_in(&scopes))
 }
 
 /// Viewer state kept per item under a plugin namespace (`curio.reader`, `curio.models`), as earlier plugin builds kept it.

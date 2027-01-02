@@ -1,6 +1,9 @@
 // Plugin actions: what plugins add to the item menu, the toolbar's Plugins menu and Curio's own actions (`actions` in plugin.json).
+import { reactive } from 'vue'
 import { showView } from '../library/navigation.js'
 import { S } from '../app/state.js'
+import { call } from '../platform/ipc.js'
+import { t } from '../shared/i18n.js'
 import { run } from '../app/notify.js'
 import { newRun, runAgain } from '../tools/tools.js'
 import { ACTIONS, DEFAULT_KEYS, actionName, comboOf, normalise } from '../app/shortcuts.js'
@@ -18,6 +21,22 @@ export function actionFits(a, rows) {
     const it = S.items.get(id)
     return !it || ((!a.kinds.length || a.kinds.includes(it.kind)) && (!a.exts.length || a.exts.includes(String(it.ext).toLowerCase())))
   })
+}
+
+/** The Plugins entry of a menu of places that hold items (`{ scope, id, ids, path }`, as a search takes them): the actions for items, each for those of its kinds in there, subfolders included. */
+export function placePlugins(places) {
+  const actions = pluginActions('item-menu')
+  const start = async (a) => runPluginAction(a, await call('place_items', { places, kinds: a.kinds, exts: a.exts }))
+  const entry = reactive({ label: t('library.menu.items.plugins'), icon: 'puzzle', visible: actions.length > 0, disabled: true, items: actions.map((a) => ({ label: a.title, icon: a.icon || 'puzzle', visible: false, disabled: !!a.disabled, command: () => start(a).catch(() => {}) })) })
+  // what they hold is known only once the menu is open
+  if (actions.length) call('place_types', { places }).then((types) => {
+    for (const [i, a] of actions.entries()) {
+      const count = types.reduce((sum, [kind, ext, n]) => sum + ((!a.kinds.length || a.kinds.includes(kind)) && (!a.exts.length || a.exts.includes(ext.toLowerCase())) ? n : 0), 0)
+      entry.items[i].visible = (COUNTS[a.selection] || COUNTS.some)(count)
+    }
+    entry.disabled = !entry.items.some((x) => x.visible)
+  }, () => {})
+  return entry
 }
 
 // pages are told items by their stable ids; one the window hasn't loaded goes by its number, which the API takes too

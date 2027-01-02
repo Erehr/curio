@@ -8,6 +8,7 @@ import { exportFiles } from '../library/lifecycle.js'
 import { autoTransferEntry } from '../library/autoTransfer.js'
 import { toLibraries } from '../library/transfers.js'
 import { call } from '../platform/ipc.js'
+import { placePlugins } from '../plugins/pluginActions.js'
 import { shortcutLabel } from '../app/shortcuts.js'
 import { t } from '../shared/i18n.js'
 import { LOOK_COLORS, colorName, deleteSide, hasSubfolders, moveFolders, moveFoldersTo, setAllFoldersOpen, startNewFolder } from './sidebar.js'
@@ -36,6 +37,8 @@ export function folderMenu(ids, { rename, card = false }) {
     { label: t('sidebar.menu.newSubfolder'), icon: 'folder-down', shortcut: sc('folder.newInside'), visible: !many, command: () => startNewFolder(f.id) },
     { label: t('sidebar.menu.moveTo'), icon: 'corner-up-right', command: () => moveFoldersTo(ids) },
     { label: t('sidebar.menu.moveToTop'), icon: 'arrow-bar-to-up', visible: many || parent != null, command: () => moveFolders(ids, null) },
+    { separator: true },
+    placePlugins([{ scope: 'folders', ids }]),
     { separator: true },
     { label: fav ? t('sidebar.menu.unpin') : t('sidebar.menu.pin'), icon: fav ? 'pinned-off' : 'pin', visible: !many, command: () => toggleFavorite('folder', f.id) },
     { separator: true },

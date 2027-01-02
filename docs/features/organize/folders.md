@@ -68,6 +68,7 @@ Select one folder (or multiple folders with ++ctrl++-click or ++shift++-click) t
 - **Move**: Drag folders in the tree, or right-click and choose **Move to** or **Move to top**. Moving a folder into itself or its descendants is blocked. If a sibling with the same name exists at the destination, choose **Merge** (combining assets, trashed entries and matching subfolders), **Keep both** (numbering the moved folder) or **Cancel**.
 - **Duplicate**: Right-click one or more folders and choose **Duplicate** to clone their folder structure.
 - **Export or transfer**: Right-click folders to **Export files**, **Copy to another library** or **Move to another library** for all assets inside them.
+- **Use plugins**: Right-click folders and choose an action under **Plugins** to run it on the assets in them and their subfolders. It gets only the kinds of assets it works with. Smart folders and locations have the same menu.
 - **Delete**: Right-click and choose **Remove folder**, or press ++delete++ with the sidebar focused. Empty folders with no subfolders delete immediately. Non-empty folders and folders with subfolders ask for confirmation first. Subfolders are deleted too. Assets in no other folder move to **Trash**, while assets in another folder stay in the library.
 
 !!! note "Restoring assets from a deleted folder"

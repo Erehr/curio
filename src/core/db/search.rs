@@ -474,6 +474,25 @@ impl Db {
         Ok(rows.filter_map(|r| r.ok()).collect())
     }
 
+    /// How many items of each kind and extension these scopes hold together, with what is inside them.
+    pub fn types_in(&self, scopes: &[Scope]) -> DbResult<Vec<(String, String, i64)>> {
+        if scopes.is_empty() {
+            return Ok(Vec::new());
+        }
+        let cat = self.field_catalog();
+        let mut params = Vec::new();
+        let mut parts = Vec::new();
+        for scope in scopes {
+            let plan = self.search_plan(scope, "", &Sort::default(), true, &cat)?;
+            parts.push(format!("SELECT a.id, a.kind, a.ext FROM assets a{} WHERE {}", plan.joins, plan.filter));
+            params.extend(plan.params);
+        }
+        let sql = format!("SELECT kind, ext, count(*) FROM ({}) GROUP BY 1, 2", parts.join(" UNION "));
+        let mut st = self.conn.prepare(&sql).map_err(e)?;
+        let rows = st.query_map(params_from_iter(params.iter()), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(e)?;
+        rows.collect::<Result<_, _>>().map_err(e)
+    }
+
     /// Run a scope + query + sort against the index, accumulating total size and per-kind counts in the same pass.
     pub fn search_with_summary(&self, scope: &Scope, query_text: &str, sort: &Sort, include_subfolders: bool, cat: &FieldCatalog) -> DbResult<(Vec<(AssetId, f32)>, SearchSummary)> {
         let plan = self.search_plan(scope, query_text, sort, include_subfolders, cat)?;
