@@ -22,7 +22,7 @@ export const isRaw = (item) => !!item && RAW_EXT.includes(String(item.ext).toLow
 // ebooks, PDFs and comics shown by the built-in reader (web/src/reader/ReaderView.vue)
 export const READER = ['cbz', 'cb7', 'pdf', 'epub', 'fb2', 'fbz', 'mobi', 'azw3', 'azw', 'prc']
 // 3D models shown by the built-in 3D viewer (web/src/models/ModelView.vue)
-export const MODELS = ['stl', '3mf', 'ply', 'glb', 'obj', 'gltf']
+export const MODELS = ['stl', '3mf', 'ply', 'glb', 'obj', 'gltf', 'fbx', 'dae', '3ds']
 
 export const KIND_ICON = { image: 'photo', video: 'movie', audio: 'music', document: 'file-text', code: 'code', link: 'link', archive: 'file-zip', font: 'typography', model: 'cube', other: 'file' }
 

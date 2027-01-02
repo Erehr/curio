@@ -3,12 +3,12 @@ use super::Family;
 use crate::core::model::AssetKind;
 
 /// Extensions shown in Curio's built-in 3D viewer and measured by its native reader.
-pub const VIEWER_EXTS: &[&str] = &["stl", "3mf", "ply", "glb", "obj", "gltf"];
+pub const VIEWER_EXTS: &[&str] = &["stl", "3mf", "ply", "glb", "obj", "gltf", "fbx", "dae", "3ds"];
 
 pub const FAMILY: Family = Family {
     id: "model",
     name: "3D models",
-    description: "Shows STL, 3MF, OBJ, glTF and PLY models with their textures, to turn and zoom, and reads their triangles and size for search and filters.",
+    description: "Shows STL, 3MF, OBJ, glTF, FBX, Collada, 3DS and PLY models with their textures, to turn and zoom, and reads their triangles and size for search and filters.",
     icon: "cube",
     kind: AssetKind::Model3d,
     exts: &[

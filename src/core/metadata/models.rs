@@ -1,4 +1,4 @@
-//! Pure-Rust metadata extraction for 3D models (`stl`, `3mf`, `obj`, `glb`, `gltf`, `ply`): triangles, vertices, objects, bounding box in millimetres, volume of closed ones, declared unit and whether materials use textures.
+//! Pure-Rust metadata extraction for 3D models (`stl`, `3mf`, `obj`, `glb`, `gltf`, `ply`, and those of `scene_models`): triangles, vertices, objects, bounding box in millimetres, volume of closed ones, declared unit and whether materials use textures.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read};
@@ -8,36 +8,39 @@ use base64::Engine;
 
 use crate::core::archive;
 use crate::core::metadata::readers::{PartFile, Values};
+use crate::core::metadata::scene_models;
 use crate::core::model::RawValue;
 
-const FILE_LIMIT: u64 = 512 << 20;
+pub(super) const FILE_LIMIT: u64 = 512 << 20;
 const UNZIPPED_LIMIT: u64 = 1024 << 20;
 const WELD_LIMIT: usize = 10_000_000;
 const BUFFER_READ_LIMIT: u64 = 64 << 20;
 
-struct ModelFacts {
-    triangles: u64,
-    vertices: Option<u64>,
-    objects: u64,
-    textured: bool,
-    unit: Option<&'static str>,
-    bbox: Option<BBox>,
+pub(super) struct ModelFacts {
+    pub triangles: u64,
+    pub vertices: Option<u64>,
+    pub objects: u64,
+    pub textured: bool,
+    pub unit: Option<&'static str>,
+    /// It stands along Z rather than Y.
+    pub z_up: bool,
+    pub bbox: Option<BBox>,
     /// In the file's unit, cubed.
-    volume: Option<f64>,
+    pub volume: Option<f64>,
 }
 
 #[derive(Clone, Copy)]
-struct BBox {
-    min: [f64; 3],
-    max: [f64; 3],
+pub(super) struct BBox {
+    pub min: [f64; 3],
+    pub max: [f64; 3],
 }
 
 impl BBox {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self { min: [f64::INFINITY; 3], max: [f64::NEG_INFINITY; 3] }
     }
 
-    fn include(&mut self, p: [f64; 3]) {
+    pub fn include(&mut self, p: [f64; 3]) {
         if !p[0].is_finite() || !p[1].is_finite() || !p[2].is_finite() {
             return;
         }
@@ -51,7 +54,7 @@ impl BBox {
         }
     }
 
-    fn is_valid(&self) -> bool {
+    pub fn is_valid(&self) -> bool {
         self.min[0].is_finite() && self.max[0].is_finite() && self.min[0] <= self.max[0]
     }
 
@@ -67,7 +70,7 @@ const FACE_CORNERS: usize = 100_000;
 
 /// The volume inside triangles, added up as they are read.
 #[derive(Default)]
-struct Solid {
+pub(super) struct Solid {
     origin: Option<[f32; 3]>,
     volume: f64,
     /// Every edge as a number, added one way round and taken away the other: nothing is left of a closed surface, whose triangles meet two to an edge.
@@ -92,7 +95,7 @@ impl Solid {
     }
 
     /// A face of any number of corners, as triangles around its first.
-    fn add_face(&mut self, points: &[[f32; 3]], corners: &[usize]) {
+    pub fn add_face(&mut self, points: &[[f32; 3]], corners: &[usize]) {
         let found: Option<Vec<[f32; 3]>> = corners.iter().map(|&i| points.get(i).copied()).collect();
         let Some(found) = found else { return self.broken = true };
         for i in 2..found.len() {
@@ -101,7 +104,7 @@ impl Solid {
     }
 
     /// None for a surface with holes, which holds nothing.
-    fn volume(&self) -> Option<f64> {
+    pub fn volume(&self) -> Option<f64> {
         (!self.broken && self.open == 0 && self.volume.is_finite() && self.volume != 0.0).then(|| self.volume.abs())
     }
 }
@@ -147,10 +150,13 @@ pub fn read_model(path: &Path, ext: &str, parts: &[PartFile]) -> Result<Values, 
         "3mf" => read_3mf(path)?,
         "glb" => read_glb(path)?,
         "gltf" => read_gltf(path, parts)?,
+        "fbx" => scene_models::read_fbx(path, FILE_LIMIT)?,
+        "dae" => scene_models::read_dae(path)?,
+        "3ds" => scene_models::read_3ds(path, FILE_LIMIT)?,
         _ => return Ok(Vec::new()),
     };
     let Some(f) = facts else { return Ok(Vec::new()) };
-    let z_up = matches!(ext.as_str(), "stl" | "3mf" | "ply");
+    let z_up = f.z_up || matches!(ext.as_str(), "stl" | "3mf" | "ply");
     let mut out: Values = vec![
         ("model_triangles".into(), RawValue::Num(f.triangles as f64)),
         ("model_objects".into(), RawValue::Num(f.objects.max(1) as f64)),
@@ -250,6 +256,7 @@ fn read_stl_binary(path: &Path, len: u64) -> Result<Option<ModelFacts>, String> 
         objects: 1,
         textured: false,
         unit: None,
+        z_up: false,
         bbox: bb.is_valid().then_some(bb),
         volume: solid.volume(),
     }))
@@ -298,6 +305,7 @@ fn read_stl_ascii(path: &Path) -> Result<Option<ModelFacts>, String> {
         objects: 1,
         textured: false,
         unit: None,
+        z_up: false,
         bbox: bb.is_valid().then_some(bb),
         volume: solid.volume(),
     }))
@@ -578,6 +586,7 @@ fn read_ply(path: &Path) -> Result<Option<ModelFacts>, String> {
         objects: 1,
         textured: false,
         unit: None,
+        z_up: false,
         bbox: bb.is_valid().then_some(bb),
         volume: solid.volume(),
     }))
@@ -646,6 +655,7 @@ fn read_obj(path: &Path, parts: &[PartFile]) -> Result<Option<ModelFacts>, Strin
         objects: objects.max(1),
         textured,
         unit: None,
+        z_up: false,
         bbox: bb.is_valid().then_some(bb),
         volume: solid.volume(),
     }))
@@ -680,6 +690,17 @@ fn beside(dir: &Path, rel: &str) -> Option<PathBuf> {
     inside.then(|| dir.join(rel)).filter(|p| p.is_file()).or_else(|| (!base.is_empty() && !base.contains(':')).then(|| dir.join(base)).filter(|p| p.is_file()))
 }
 
+/// A picture called `name` in one of the folders beside a model that programs put its pictures in, whatever path it was written with.
+pub fn in_picture_folder(model: &Path, name: &str) -> Option<PathBuf> {
+    let base = name.rsplit(['/', '\\']).next().filter(|n| !n.is_empty() && !n.contains(':') && !n.starts_with('.'))?;
+    let own = format!("{}.fbm", model.file_stem()?.to_string_lossy().to_lowercase());
+    let folders = std::fs::read_dir(model.parent()?).ok()?.flatten().filter(|e| {
+        let n = e.file_name().to_string_lossy().to_lowercase();
+        n == own || matches!(n.as_str(), "textures" | "texture" | "tex" | "maps" | "images" | "materials")
+    });
+    folders.map(|e| e.path().join(base)).find(|p| p.is_file())
+}
+
 /// The picture a line of a material file names, with its options before it.
 fn texture_of(line: &str) -> Option<&str> {
     let line = line.trim();
@@ -700,7 +721,7 @@ fn obj_has_textures(obj_path: &Path, mtllibs: &[String], parts: &[PartFile]) -> 
 /// How much of an OBJ is read for the material files it names, which programs write before its shapes.
 const OBJ_HEAD: u64 = 1 << 20;
 
-/// The files in its folder an OBJ or glTF model refers to: materials, buffers and pictures.
+/// The files in its folder a model refers to: materials, buffers and pictures.
 pub fn files_used(model: &Path) -> Vec<PathBuf> {
     let Some(dir) = model.parent() else { return vec![] };
     let ext = model.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
@@ -729,6 +750,7 @@ pub fn files_used(model: &Path) -> Vec<PathBuf> {
                 }
             }
         }
+        "fbx" | "dae" | "3ds" => out.extend(scene_models::pictures(model, &ext, FILE_LIMIT).iter().filter_map(|n| beside(dir, &n.replace('\\', "/")).or_else(|| in_picture_folder(model, n)))),
         _ => {}
     }
     out
@@ -775,7 +797,7 @@ fn mul_mat34(a: &Mat34, b: &Mat34) -> Mat34 {
 }
 
 /// How many times larger a shape gets, by the three rows or columns it is turned and stretched with.
-fn scale_of(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> f64 {
+pub(super) fn scale_of(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> f64 {
     (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])).abs()
 }
 
@@ -973,6 +995,7 @@ fn read_3mf(path: &Path) -> Result<Option<ModelFacts>, String> {
         objects: obj_count.max(1),
         textured,
         unit: Some(unit),
+        z_up: false,
         bbox: bb.is_valid().then_some(bb),
         volume,
     }))
@@ -980,11 +1003,11 @@ fn read_3mf(path: &Path) -> Result<Option<ModelFacts>, String> {
 
 // ------------------------------------------------------------------ glTF / GLB
 
-type Mat4 = [f64; 16];
+pub(super) type Mat4 = [f64; 16];
 
-const MAT4_ID: Mat4 = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+pub(super) const MAT4_ID: Mat4 = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
 
-fn mul_mat4(a: &Mat4, b: &Mat4) -> Mat4 {
+pub(super) fn mul_mat4(a: &Mat4, b: &Mat4) -> Mat4 {
     let mut out = [0.0; 16];
     for c in 0..4 {
         for r in 0..4 {
@@ -994,7 +1017,7 @@ fn mul_mat4(a: &Mat4, b: &Mat4) -> Mat4 {
     out
 }
 
-fn apply_mat4(m: &Mat4, p: [f64; 3]) -> [f64; 3] {
+pub(super) fn apply_mat4(m: &Mat4, p: [f64; 3]) -> [f64; 3] {
     [
         m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12],
         m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13],
@@ -1290,6 +1313,7 @@ fn parse_gltf_json(root: &serde_json::Value, path: &Path, glb_bin: Option<Vec<u8
         objects: objects.max(1),
         textured,
         unit: Some("m"),
+        z_up: false,
         bbox: bb.is_valid().then_some(bb),
         volume,
     }))

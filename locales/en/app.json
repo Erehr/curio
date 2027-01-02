@@ -3921,7 +3921,7 @@
       },
       "builtin-format-model": {
         "name": "3D models",
-        "description": "Shows STL, 3MF, OBJ, glTF and PLY models with their textures, to turn and zoom, and reads their triangles and size for search and filters.",
+        "description": "Shows STL, 3MF, OBJ, glTF, FBX, Collada, 3DS and PLY models with their textures, to turn and zoom, and reads their triangles and size for search and filters.",
         "fields": {
           "model_triangles": {
             "label": "Triangles",

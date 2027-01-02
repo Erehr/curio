@@ -147,6 +147,41 @@ async function readGltf(THREE, buffer, base, manager) {
   }
 }
 
+/** An FBX or Collada scene without its lights and cameras, and the axis the file says it stands on. */
+function sceneOf(object, own) {
+  const extra = []
+  object.traverse((o) => (o.isLight || o.isCamera) && extra.push(o))
+  for (const o of extra) o.removeFromParent()
+  return { object, own }
+}
+
+async function readFbx(buffer, base, manager) {
+  const { FBXLoader } = await loadAddon('addons/loaders/FBXLoader.js')
+  const object = new FBXLoader(manager).parse(buffer, base)
+  return sceneOf(object, object.userData.upAxis === 2 ? 'z' : 'y')
+}
+
+async function readCollada(buffer, base, manager) {
+  const { ColladaLoader } = await loadAddon('addons/loaders/ColladaLoader.js')
+  const scene = new ColladaLoader(manager).parse(new TextDecoder().decode(buffer), base)?.scene
+  if (!scene) throw new Error('COLLADA')
+  // the loader stands a Z-up scene upright itself
+  const own = scene.rotation.x ? 'z' : 'y'
+  scene.rotation.set(0, 0, 0)
+  return sceneOf(scene, own)
+}
+
+async function read3ds(buffer, base, manager) {
+  const { TDSLoader } = await loadAddon('addons/loaders/TDSLoader.js')
+  return new TDSLoader(manager).parse(buffer, base)
+}
+
+/** Lets a loader use TGA pictures, which browsers don't know. */
+async function withTga(manager) {
+  const { TGALoader } = await loadAddon('addons/loaders/TGALoader.js')
+  manager.addHandler(/\.tga$/i, new TGALoader(manager))
+}
+
 /** Takes out the textures whose picture didn't load: a material would draw them black. */
 function dropEmptyTextures(root) {
   root.traverse((o) => {
@@ -162,7 +197,7 @@ function dropEmptyTextures(root) {
   })
 }
 
-/** Loads the model at `url` as a three.js object standing with Y up, returning `{ THREE, object, triangles, textured }`. */
+/** Loads the model at `url` as a three.js object standing with Y up, returning `{ THREE, object, own, triangles, textured }`; `own` is the axis the file says it stands on. */
 export async function loadModel(url, ext, { limit = 0, up = 'auto', wait = true, signal = null } = {}) {
   ext = String(ext || '').toLowerCase()
   const [{ THREE }, buffer] = await Promise.all([loadThree(), bytesOf(url, limit, signal)])
@@ -180,6 +215,8 @@ export async function loadModel(url, ext, { limit = 0, up = 'auto', wait = true,
   }
   const settled = track(manager)
   let object
+  let own = null
+  if (['obj', 'fbx', '3ds', 'dae'].includes(ext)) await withTga(manager)
   if (ext === 'stl') {
     const { STLLoader } = await loadAddon('addons/loaders/STLLoader.js')
     // many programs write an STL's normals as zeros
@@ -196,6 +233,12 @@ export async function loadModel(url, ext, { limit = 0, up = 'auto', wait = true,
     object = await readObj(buffer, base, manager, signal)
   } else if (ext === 'glb' || ext === 'gltf') {
     object = await readGltf(THREE, buffer, base, manager)
+  } else if (ext === 'fbx') {
+    ;({ object, own } = await readFbx(buffer, base, manager))
+  } else if (ext === 'dae') {
+    ;({ object, own } = await readCollada(buffer, base, manager))
+  } else if (ext === '3ds') {
+    object = await read3ds(buffer, base, manager)
   } else {
     throw new Error(`.${ext}`)
   }
@@ -210,9 +253,9 @@ export async function loadModel(url, ext, { limit = 0, up = 'auto', wait = true,
   }
   const holder = new THREE.Group()
   holder.add(object)
-  if (upAxis(ext, up) === 'z') object.rotation.x = -Math.PI / 2
+  if (upAxis(ext, up, own) === 'z') object.rotation.x = -Math.PI / 2
   holder.updateMatrixWorld(true)
-  return { THREE, object: holder, ...facts(holder) }
+  return { THREE, object: holder, own, ...facts(holder) }
 }
 
 /** A material that only fills in for one the file doesn't have: drawn in the page's own colour. */

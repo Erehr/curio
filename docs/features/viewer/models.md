@@ -12,8 +12,11 @@ Curio opens 3D models in its built-in viewer, draws their thumbnails, keeps thei
 | `.glb` | Self-contained binary glTF 2.0 (materials and embedded textures) | - |
 | `.obj` | Wavefront OBJ geometry | `{stem}.mtl` (materials) |
 | `.gltf` | JSON glTF 2.0 scenes | `{stem}.bin` (buffers) |
+| `.fbx` | Autodesk FBX 7.0 and newer, binary or text | - |
+| `.dae` | Collada scenes | - |
+| `.3ds` | 3D Studio meshes | - |
 
-FBX, 3DS, DAE and IFC files are indexed under the same type and open in their default app.
+FBX, Collada and 3DS scenes are shown without their lights, cameras and animations. IFC files are indexed under the same type and open in their default app.
 
 Double-click any supported model to open it in the **3D models** viewer screen.
 
@@ -57,7 +60,7 @@ Curio reads each supported mesh in the background and populates the **Model** wi
 
 ## Companions
 
-When opening `.obj` or `.gltf` assets, Curio serves sibling files relative to the primary model. `.mtl` material files, `.bin` geometry buffers and referenced textures in the same folder load automatically in both the viewer and thumbnailer.
+When opening `.obj`, `.gltf`, `.fbx`, `.dae` or `.3ds` assets, Curio serves sibling files relative to the primary model. `.mtl` material files, `.bin` geometry buffers and referenced textures in the same folder load automatically in both the viewer and thumbnailer. Textures are also found in a folder beside the model named `textures`, `texture`, `tex`, `maps`, `images`, `materials` or `{stem}.fbm`, whatever path the model names.
 
 Because `.obj` + `.mtl` and `.gltf` + `.bin` are registered companion rules, Curio keeps them grouped as one asset during imports, folder moves, renames and exports. The model refers to these files by name, so renaming the asset renames the model file alone.
 

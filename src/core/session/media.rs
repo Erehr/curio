@@ -387,7 +387,10 @@ pub(crate) fn model_file(s: &Session, item: AssetId, rel: &str) -> Option<PathBu
         .flatten()
         .filter(|f| f.is_file())
     };
-    renamed(models::part_named).or_else(|| resolve_item_file(s, item, rel, &[], true, |ext| crate::core::formats::model3d::FAMILY.exts.contains(&ext))).or_else(|| renamed(models::only_part))
+    renamed(models::part_named).or_else(|| resolve_item_file(s, item, rel, &[], true, |ext| crate::core::formats::model3d::FAMILY.exts.contains(&ext))).or_else(|| renamed(models::only_part)).or_else(|| {
+        let abs = s.read(|db| Ok(db.abs_path(item))).ok().flatten()?;
+        models::in_picture_folder(&abs, wanted).filter(|f| f.extension().is_some_and(|e| kind_for_ext(&e.to_string_lossy().to_lowercase()) == AssetKind::Image))
+    })
 }
 
 /// One entry of an item's archive; a picture asked for at `size > 0` comes scaled, unless it is smaller already, animated, or unscalable.

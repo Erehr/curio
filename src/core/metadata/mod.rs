@@ -6,3 +6,4 @@ pub mod extract;
 pub mod fonts;
 pub mod models;
 pub mod readers;
+mod scene_models;

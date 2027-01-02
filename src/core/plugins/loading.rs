@@ -260,18 +260,18 @@ fn book_entry(m: &mut Manifest) {
     m.widgets = d.widgets;
 }
 
-/// The 3D models entry shows STL, 3MF, OBJ, glTF and PLY files in Curio's built-in 3D viewer (`web/src/models/ModelView.vue`) and draws their thumbnails in the window; FBX, 3DS, DAE and IFC stay indexed by the scanner.
+/// The 3D models entry shows STL, 3MF, OBJ, glTF, FBX, Collada, 3DS and PLY files in Curio's built-in 3D viewer (`web/src/models/ModelView.vue`) and draws their thumbnails in the window; IFC stays indexed by the scanner.
 fn model_entry(m: &mut Manifest) {
     let decl = serde_json::json!({
         "id": m.id, "name": m.name,
         "formats": [
-            { "exts": ["stl", "3mf", "ply", "glb"], "kind": "model", "viewer": "", "thumbnail_page": { "page": "", "size": 512 },
+            { "exts": ["stl", "3mf", "ply", "glb", "fbx", "dae", "3ds"], "kind": "model", "viewer": "", "thumbnail_page": { "page": "", "size": 512 },
               "screen": { "id": "models", "title": "3D models", "icon": "cube", "toolbar": ["v.back", "v.count", "v.group", "spacer", "grid", "edges", "textures", "look", "v.fit", "v.strip", "v.share", "v.open", "v.reveal", "nav"], "inspector": ["curio.models.info"] } },
             { "exts": ["obj"], "kind": "model", "viewer": "", "thumbnail_page": { "page": "", "size": 512 },
               "companions": [{ "role": "materials", "files": ["{stem}.mtl"], "keep_name": true }] },
             { "exts": ["gltf"], "kind": "model", "viewer": "", "thumbnail_page": { "page": "", "size": 512 },
               "companions": [{ "role": "buffers", "files": ["{stem}.bin"], "keep_name": true }] },
-            { "exts": ["fbx", "3ds", "dae", "ifc"], "kind": "model" }
+            { "exts": ["ifc"], "kind": "model" }
         ],
         "viewer_tools": [
             { "id": "grid", "title": "Floor grid", "icon": "grid-4x4", "kind": "button" },

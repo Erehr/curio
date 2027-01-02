@@ -1,10 +1,10 @@
 // Pure geometry and sizing helpers for 3D models, shared by the viewer and thumbnail renderer.
 
 // formats made by CAD programs and slicers, where Z points up as on a print bed
-const Z_UP = new Set(['stl', '3mf', 'ply'])
+const Z_UP = new Set(['stl', '3mf', 'ply', '3ds'])
 
-/** The axis the file stands on: `up` when chosen, else Z for CAD/slicer formats, Y for the rest. */
-export const upAxis = (ext, up = 'auto') => (up === 'y' || up === 'z' ? up : Z_UP.has(String(ext || '').toLowerCase()) ? 'z' : 'y')
+/** The axis the file stands on: `up` when chosen, else what the file says (`own`), else Z for CAD/slicer formats, Y for the rest. */
+export const upAxis = (ext, up = 'auto', own = null) => (up === 'y' || up === 'z' ? up : own || (Z_UP.has(String(ext || '').toLowerCase()) ? 'z' : 'y'))
 
 /** What a zip's entries unpack to, from its central directory; 0 when there is none to read. */
 export function unzippedSize(bytes) {

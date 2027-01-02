@@ -156,7 +156,7 @@ const RECORDED_VERSION: u32 = 1;
 const FONTS_VERSION: u32 = 2;
 const COMICS_VERSION: u32 = 2;
 const BOOKS_VERSION: u32 = 2;
-const MODELS_VERSION: u32 = 2;
+const MODELS_VERSION: u32 = 3;
 
 fn image_exif(path: &Path, _: &FileInfo, c: &mut Cache) -> Outcome {
     Outcome::Read(c.exif(path).clone())

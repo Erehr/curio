@@ -187,7 +187,7 @@ function applyLook() {
 function seat() {
   const { model, holder } = cur
   holder.position.set(0, 0, 0)
-  model.rotation.x = upAxis(cur.item.ext, cur.up) === 'z' ? -Math.PI / 2 : 0
+  model.rotation.x = upAxis(cur.item.ext, cur.up, cur.own) === 'z' ? -Math.PI / 2 : 0
   holder.updateMatrixWorld(true)
   const box = new THREE.Box3().setFromObject(holder)
   if (box.isEmpty()) {
@@ -325,7 +325,7 @@ async function show(item) {
     const holder = loaded.object
     const heavy = loaded.triangles > HEAVY
     const textured = hasPictures(holder)
-    cur = { item, holder, model: holder.children[0], up, textured, heavy }
+    cur = { item, holder, model: holder.children[0], own: loaded.own, up, textured, heavy }
     hasModel.value = true
     modelMeta.value = { heavy, textured, up }
     renderer.setPixelRatio(heavy ? 1 : Math.min(devicePixelRatio, 2))

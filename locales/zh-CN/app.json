@@ -3749,7 +3749,7 @@
       },
       "builtin-format-model": {
         "name": "3D 模型",
-        "description": "查看 STL、3MF、OBJ、glTF 和 PLY 模型及纹理，可旋转和缩放，并读取三角面数和尺寸用于搜索与筛选。",
+        "description": "查看 STL、3MF、OBJ、glTF、FBX、Collada、3DS 和 PLY 模型及纹理，可旋转和缩放，并读取三角面数和尺寸用于搜索与筛选。",
         "fields": {
           "model_triangles": {
             "label": "三角面数",
