@@ -6,7 +6,8 @@ import { toast } from '../app/notify.js'
 import { viewerFile } from '../viewer/session.js'
 import { call, errorText } from '../platform/ipc.js'
 import { frameOp } from './mediaEngine.js'
-import { t } from '../shared/i18n.js'
+import { language as currentLanguage, t } from '../shared/i18n.js'
+import { cueOf, languageName, readSubtitles, toVtt } from './subtitles.js'
 
 export const P = reactive({
   el: null,
@@ -52,31 +53,88 @@ const SKIP_MAX_SECONDS = 5
 /** How far one skip goes in a video or song this long. */
 export const skipSeconds = (total) => Math.min((total || 0) * SKIP_SHARE, SKIP_MAX_SECONDS)
 
-/** SubRip to WebVTT: a header, full stops in the times, and styling braces made into tags. */
-export function srtToVtt(text) {
-  const body = text.replace(/^\uFEFF/, '')
-  if (/^WEBVTT/.test(body)) return body
-  const cues = body
-    .replace(/\r\n?/g, '\n')
-    .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')
-    .replace(/\{\\([ibu])0?\}|\{\/([ibu])\}/g, (_, a, b) => `</${a || b}>`)
-    .replace(/\{\\?([ibu])1?\}/g, '<$1>')
-  return `WEBVTT\n\n${cues.trim()}\n`
-}
-
 function addTrack(name, text) {
-  const url = URL.createObjectURL(new Blob([srtToVtt(text)], { type: 'text/vtt' }))
-  P.subtitles.push({ name, url })
+  P.subtitles.push({ name, url: URL.createObjectURL(new Blob([toVtt(text)], { type: 'text/vtt' })) })
   P.subtitle = name
 }
 
-/** Whatever lies next to the video under its name shows by itself. */
-export async function loadSiblingSubtitles(id) {
+// a track that doesn't say its language
+const ANY = '*'
+
+/** A track inside the video: empty at first, filled as it plays. */
+function addInside(track, n) {
+  const language = track.language ? languageName(track.language, currentLanguage()) : ''
+  let name = [language, track.title !== language && track.title].filter(Boolean).join(' - ') || t('formats.player.subtitleTrack', { n })
+  if (track.forced && !/forced|sign/i.test(track.title || '')) name = t('formats.player.forced', { name })
+  if (P.subtitles.some((s) => s.name === name)) name = `${name} (${n})`
+  P.subtitles.push({ name, url: URL.createObjectURL(new Blob(['WEBVTT\n\n'], { type: 'text/vtt' })), stream: track.stream, codec: track.codec, language: track.language || ANY, forced: track.forced, parts: [], known: new Set(), busy: false })
+}
+/** What lies next to the video under its name shows by itself; a track inside it only once one in its language was chosen. */
+export async function loadSubtitleTracks(id) {
   const tracks = await call('subtitle_tracks', { id }).catch(() => [])
   if (viewerFile() !== id || P.subtitles.length) return
-  for (const t of tracks) addTrack(t.name, t.text)
+  const beside = tracks.filter((x) => x.text != null)
+  for (const x of beside) addTrack(x.name, x.text)
+  tracks.filter((x) => x.stream != null).forEach((x, i) => addInside(x, i + 1))
+  const wanted = P.subtitles.filter((s) => s.stream != null && s.language === S.ui.playerSubtitles)
   // the first one found is the one on show
-  if (tracks.length) P.subtitle = tracks[0].name
+  P.subtitle = beside[0]?.name || (wanted.find((s) => !s.forced) || wanted[0])?.name || null
+}
+
+/** Chosen in the menu; a track's language is remembered for the next video. */
+export function pickSubtitle(name) {
+  const s = P.subtitles.find((x) => x.name === name)
+  if (!s || s.stream != null) {
+    S.ui.playerSubtitles = s?.language || ''
+    saveUi()
+  }
+  showSubtitle(name)
+}
+
+// how long before the lines run out the next ones are read
+const AHEAD = 60
+const LOAD_MS = 2000
+
+/** The video's own track by that name, once it is ready for lines. */
+async function readyTrack(name) {
+  const el = [...(P.el?.querySelectorAll('track') || [])].find((x) => x.label === name)
+  if (el && el.readyState < 2) {
+    await new Promise((done) => {
+      el.addEventListener('load', done, { once: true })
+      setTimeout(done, LOAD_MS)
+    })
+  }
+  return el?.track
+}
+
+/** Reads the lines around the moment shown, for a track inside the video. */
+export async function fillSubtitle() {
+  const s = P.subtitles.find((x) => x.name === P.subtitle)
+  if (s?.stream == null || s.busy || !P.el) return
+  const now = P.el.currentTime
+  const part = s.parts.find((p) => now >= p.from && now < p.to)
+  if (part && part.to - now > AHEAD) return
+  s.busy = true
+  try {
+    const got = await call('subtitle_part', { id: viewerFile(), stream: s.stream, codec: s.codec, from: part?.to ?? now })
+    const track = await readyTrack(s.name)
+    if (!track || !P.subtitles.includes(s)) return
+    for (const line of readSubtitles(got.text)) {
+      const key = `${line.start} ${line.end} ${line.text}`
+      if (s.known.has(key)) continue
+      s.known.add(key)
+      track.addCue(cueOf(line))
+    }
+    const to = got.to ?? Infinity
+    if (part) part.to = Math.max(part.to, to)
+    else s.parts.push({ from: got.from, to })
+  } catch (e) {
+    // not asked for again, or each moment would bring another notice
+    s.parts.push({ from: 0, to: Infinity })
+    toast(errorText(e), 'error')
+  } finally {
+    s.busy = false
+  }
 }
 
 export async function loadSubtitles() {
@@ -105,6 +163,7 @@ export function showSubtitle(name) {
   const tracks = P.el?.textTracks
   if (!tracks) return
   for (const t of tracks) t.mode = t.label === name ? 'showing' : 'disabled'
+  fillSubtitle()
 }
 
 const COPIED_TOAST_MS = 1000

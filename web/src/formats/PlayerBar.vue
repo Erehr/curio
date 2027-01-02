@@ -8,7 +8,7 @@ import AppIcon from '../shared/AppIcon.vue'
 import AppMenu from '../shared/AppMenu.vue'
 import { fmtTime, kindOf, releaseMedia } from './index.js'
 import AudioWaveform from './AudioWaveform.vue'
-import { AUDIO_SPEEDS, VIDEO_SPEEDS, VOLUME_STEP, P, setVolume, showSubtitle, skipSeconds, stepVolume } from './playerState.js'
+import { AUDIO_SPEEDS, VIDEO_SPEEDS, VOLUME_STEP, P, pickSubtitle, setVolume, skipSeconds, stepVolume } from './playerState.js'
 import { t } from '../shared/i18n.js'
 
 // The controls under a video or a song: the same bar for both, with a waveform for the timeline of
@@ -23,7 +23,7 @@ const line = ref()
 const speedMenu = ref()
 const captionsMenu = ref()
 const speedItems = () => SPEEDS.value.map((s) => ({ label: `${s}x`, current: s === speed.value, command: () => setUi('playerSpeed', s) }))
-const captionItems = () => [{ label: t('formats.player.captionsOff'), current: !P.subtitle, command: () => showSubtitle(null) }, ...P.subtitles.map((c) => ({ label: c.name, current: P.subtitle === c.name, command: () => showSubtitle(c.name) }))]
+const captionItems = () => [{ label: t('formats.player.captionsOff'), current: !P.subtitle, command: () => pickSubtitle(null) }, ...P.subtitles.map((c) => ({ label: c.name, current: P.subtitle === c.name, command: () => pickSubtitle(c.name) }))]
 const SPEEDS = computed(() => (props.media?.tagName === 'AUDIO' ? AUDIO_SPEEDS : VIDEO_SPEEDS))
 // a song keeps within its own, shorter list
 const speed = computed(() => {

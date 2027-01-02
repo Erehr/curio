@@ -3505,6 +3505,8 @@
       "speed": "Playback speed",
       "captions": "Captions",
       "captionsOff": "Captions off",
+      "subtitleTrack": "Track {n}",
+      "forced": "{name} (forced)",
       "fullScreen": "Full screen",
       "end": {
         "repeat": "Repeat",

@@ -31,7 +31,7 @@ export const DEFAULT_UI = () => ({
   viewerWheel: 'navigate',
   // muted until the person turns sound on; the choice is remembered for the whole app
   hoverMuted: true, hoverPlay: true, hoverScrub: 'bar',
-  playerVolume: 1, playerMuted: false, playerSpeed: 1, playerEnd: 'repeat',
+  playerVolume: 1, playerMuted: false, playerSpeed: 1, playerEnd: 'repeat', playerSubtitles: '',
   viewerStrip: false,
   // bottom, left or right of the open item
   viewerStripSide: 'bottom',

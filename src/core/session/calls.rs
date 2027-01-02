@@ -146,7 +146,8 @@ calls! {
     // one face of a collection or a dfont as a font file of its own, which the web view can load
     font_face_bytes(f, id: i64, face: usize) Beside => bytes(reads::font_face_bytes(f, id, face)?);
     item_histogram(f, id: i64, raw_mode: Option<String>) Waiting => bytes(media::histogram(f, id, crate::core::thumbs::raw::RawPreviewMode::parse(raw_mode.as_deref()))?);
-    subtitle_tracks(f, id: i64) Beside => json(media::subtitle_tracks(f, id)?);
+    subtitle_tracks(f, id: i64) Waiting => json(media::subtitle_tracks(f, id)?);
+    subtitle_part(f, id: i64, stream: i64, codec: String, from: f64) Waiting => json(media::subtitle_part(f, id, stream, &codec, from)?);
     // what would become of files another device is about to send
     upload_plan(f, files: Vec<uploads::Coming>, folder: Option<i64>) Beside => {
         let (paths, policy) = f.with_lib(|l| Ok((l.paths().clone(), l.settings().import_clash)))?;

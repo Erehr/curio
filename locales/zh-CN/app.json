@@ -3333,6 +3333,8 @@
       "speed": "播放速度",
       "captions": "字幕",
       "captionsOff": "关闭字幕",
+      "subtitleTrack": "轨道 {n}",
+      "forced": "{name}（强制）",
       "fullScreen": "全屏",
       "end": {
         "repeat": "循环播放",

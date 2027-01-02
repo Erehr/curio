@@ -101,7 +101,7 @@ pub fn frame_file_name(stem: &str, time: f64) -> String {
     format!("{stem} frame {:.2}s.jpg", time.max(0.0))
 }
 
-const SUBTITLE_EXTS: [&str; 2] = ["vtt", "srt"];
+pub const SUBTITLE_EXTS: [&str; 4] = ["vtt", "srt", "ass", "ssa"];
 const SUBTITLE_MAX_BYTES: u64 = 2 * 1024 * 1024;
 
 fn read_subtitle(path: &Path) -> Result<String, String> {
@@ -117,15 +117,23 @@ fn file_name(path: &Path) -> String {
     path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-/// Subtitles lying next to a video under its name: .vtt first, then .srt.
+/// Whether what stands between a video's name and a subtitle file's ending says its language or kind, as in "Movie.en.forced.srt"; anything with a number is the name of another video.
+fn says_language(middle: &str) -> bool {
+    middle.len() <= 40 && middle.split(['.', '-', '_', ' ']).all(|w| !w.is_empty() && w.chars().all(char::is_alphabetic))
+}
+
+/// Subtitles lying next to a video under its name, .vtt first, then those with a language after the name.
 pub fn sibling_subtitles(video: &Path) -> Vec<(String, String)> {
-    SUBTITLE_EXTS
-        .iter()
-        .filter_map(|ext| {
-            let path = video.with_extension(ext);
-            read_subtitle(&path).ok().map(|text| (file_name(&path), text))
-        })
-        .collect()
+    let mut found: Vec<PathBuf> = SUBTITLE_EXTS.iter().map(|ext| video.with_extension(ext)).collect();
+    if let (Some(stem), Some(dir)) = (video.file_stem().map(|s| format!("{}.", s.to_string_lossy())), video.parent()) {
+        let names = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned());
+        let mut more: Vec<String> = names
+            .filter(|n| n.strip_prefix(stem.as_str()).and_then(|rest| rest.rsplit_once('.')).is_some_and(|(middle, ext)| SUBTITLE_EXTS.contains(&ext.to_lowercase().as_str()) && says_language(middle)))
+            .collect();
+        more.sort();
+        found.extend(more.iter().map(|n| dir.join(n)));
+    }
+    found.iter().filter_map(|path| read_subtitle(path).ok().map(|text| (file_name(path), text))).collect()
 }
 
 /// Puts a chosen subtitle file next to the video under the video's name, so it comes back next time.
@@ -134,7 +142,7 @@ pub fn sibling_subtitles(video: &Path) -> Vec<(String, String)> {
 pub fn adopt_subtitle(video: &Path, picked: &Path, save: bool) -> Result<(String, String, bool), String> {
     let ext = picked.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     if !SUBTITLE_EXTS.contains(&ext.as_str()) {
-        return Err("choose a .srt or .vtt file".into());
+        return Err("choose a .srt, .vtt or .ass file".into());
     }
     let text = read_subtitle(picked)?;
     let dest = video.with_extension(&ext);

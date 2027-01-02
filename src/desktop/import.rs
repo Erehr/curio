@@ -27,7 +27,7 @@ pub(super) async fn pick(state: tauri::State<'_, AppState>, kind: String, title:
             "files" => d.pick_files(),
             "file" => d.pick_file().map(|p| vec![p]),
             "image" => d.add_filter(crate::core::system::locale::text("dialog.pictures", &[]), &["png", "jpg", "jpeg", "webp", "bmp", "gif", "tif", "tiff", "avif"]).pick_file().map(|p| vec![p]),
-            "subtitles" => d.add_filter(crate::core::system::locale::text("dialog.subtitles", &[]), &["srt", "vtt"]).pick_file().map(|p| vec![p]),
+            "subtitles" => d.add_filter(crate::core::system::locale::text("dialog.subtitles", &[]), &crate::core::media::SUBTITLE_EXTS).pick_file().map(|p| vec![p]),
             _ => None,
         };
         r.map(|v| v.into_iter().map(|p| p.to_string_lossy().to_string()).collect())

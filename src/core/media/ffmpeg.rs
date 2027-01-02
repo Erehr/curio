@@ -144,6 +144,69 @@ pub fn probe(src: &Path) -> Result<Probe, String> {
     Ok(p)
 }
 
+/// A subtitle track inside a video.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct Inside {
+    pub stream: i64,
+    pub codec: String,
+    pub language: Option<String>,
+    pub title: Option<String>,
+    /// Only what has to be translated, such as signs.
+    pub forced: bool,
+}
+
+/// The format a track's lines are taken out in, and whether they are as they are in the file. None for pictures of text, as on discs.
+fn subtitle_format(codec: &str) -> Option<(&'static str, bool)> {
+    match codec {
+        "subrip" | "srt" | "text" => Some(("srt", true)),
+        "ass" | "ssa" => Some(("ass", true)),
+        "webvtt" => Some(("webvtt", true)),
+        "mov_text" => Some(("srt", false)),
+        _ => None,
+    }
+}
+
+pub fn subtitles(src: &Path) -> Result<Vec<Inside>, String> {
+    let fp = ffprobe().ok_or("ffprobe is not available")?;
+    let args: Vec<String> = ["-v", "error", "-print_format", "json", "-select_streams", "s", "-show_entries", "stream=index,codec_name:stream_tags=language,title:stream_disposition=forced"].iter().map(|s| s.to_string()).chain(input(src)).collect();
+    let out = process::run(&fp.to_string_lossy(), &args, None, Duration::from_secs(30))?;
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())?;
+    let text = |s: &serde_json::Value, tag: &str| s["tags"][tag].as_str().map(str::trim).filter(|t| !t.is_empty()).map(String::from);
+    Ok(v["streams"].as_array().into_iter().flatten().filter_map(|s| {
+        let codec = s["codec_name"].as_str().filter(|c| subtitle_format(c).is_some())?;
+        Some(Inside { stream: s["index"].as_i64()?, codec: codec.into(), language: text(s, "language").filter(|l| l != "und"), title: text(s, "title"), forced: s["disposition"]["forced"].as_i64() == Some(1) })
+    }).collect())
+}
+
+/// Read at once for a part of a track; its lines lie between the picture and sound.
+const SUBTITLE_PART: f64 = 200e6;
+/// A line showing at `from` began some time before.
+const SUBTITLE_BEFORE: f64 = 15.0;
+
+/// A track's lines, and from when until when they are all there; no end when they go on to the last. A large file is read in parts, as all of it would take as long as copying it.
+pub fn subtitle_part(src: &Path, stream: i64, codec: &str, from: f64, duration: f64) -> Result<(String, f64, Option<f64>), String> {
+    let ff = ffmpeg().ok_or("ffmpeg is not available")?;
+    let (format, as_is) = subtitle_format(codec).ok_or("these subtitles are pictures")?;
+    let len = std::fs::metadata(src).map_err(|e| e.to_string())?.len() as f64;
+    // an MP4 says where each line is, so all of them are read at no more than that
+    let seconds = (as_is && len > SUBTITLE_PART && duration > 0.0).then(|| (SUBTITLE_PART * duration / len).clamp(120.0, 1800.0)).filter(|s| from + s < duration);
+    let begin = if as_is && len > SUBTITLE_PART { (from - SUBTITLE_BEFORE).max(0.0) } else { 0.0 };
+    let mut args: Vec<String> = ["-v", "error", "-nostdin", "-copyts"].map(String::from).to_vec();
+    if begin > 0.0 {
+        args.extend(["-ss".into(), hhmmss(begin)]);
+    }
+    if let Some(s) = seconds {
+        args.extend(["-t".into(), format!("{:.3}", from - begin + s)]);
+    }
+    args.extend(input(src));
+    args.extend(["-map".into(), format!("0:{stream}"), "-c:s".into(), if as_is { "copy" } else { format }.into(), "-f".into(), format.into(), "pipe:1".into()]);
+    let r = process::run(&ff.to_string_lossy(), &args, None, Duration::from_secs(300))?;
+    if r.status != Some(0) {
+        return Err(format!("ffmpeg could not read the subtitles: {}", r.stderr.trim()));
+    }
+    Ok((String::from_utf8_lossy(&r.stdout).into_owned(), if begin > 0.0 { from } else { 0.0 }, seconds.map(|s| from + s)))
+}
+
 /// Matroska names its attachments and may hold other pictures than the cover, whose name begins with "cover"; "cover_land" is a second one.
 fn cover_stream(streams: &[serde_json::Value]) -> Option<i64> {
     let name = |s: &serde_json::Value| s["tags"]["filename"].as_str().map(str::to_lowercase);

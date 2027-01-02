@@ -633,10 +633,20 @@ pub(crate) fn page_thumb_done(s: &Session, id: i64, uid: &str, expected_ver: Opt
     })
 }
 
-/// Subtitle files beside a video, with their text.
+/// Subtitle files beside a video, with their text, then the tracks inside it.
 pub(crate) fn subtitle_tracks(s: &Session, id: i64) -> R<Vec<serde_json::Value>> {
     let a = s.read(|db| db.asset(id)?.ok_or_else(|| "not found".to_string()))?;
-    Ok(crate::core::media::sibling_subtitles(Path::new(&a.abs_path)).into_iter().map(|(name, text)| serde_json::json!({ "name": name, "text": text })).collect())
+    let path = Path::new(&a.abs_path);
+    let beside = crate::core::media::sibling_subtitles(path).into_iter().map(|(name, text)| serde_json::json!({ "name": name, "text": text }));
+    let inside = if crate::core::media::engine() == crate::core::media::Engine::Ffmpeg { crate::core::media::ffmpeg::subtitles(path).unwrap_or_default() } else { vec![] };
+    Ok(beside.chain(inside.into_iter().map(|t| serde_json::json!(t))).collect())
+}
+
+/// The lines of a track inside a video from a moment on, and until when.
+pub(crate) fn subtitle_part(s: &Session, id: i64, stream: i64, codec: &str, from: f64) -> R<serde_json::Value> {
+    let a = s.read(|db| db.asset(id)?.ok_or_else(|| "not found".to_string()))?;
+    let (text, from, to) = crate::core::media::ffmpeg::subtitle_part(Path::new(&a.abs_path), stream, codec, from.max(0.0), a.duration.unwrap_or(0.0))?;
+    Ok(serde_json::json!({ "text": text, "from": from, "to": to }))
 }
 
 /// A subtitle file the person picked, copied beside the video where its location allows.

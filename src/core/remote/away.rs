@@ -39,7 +39,7 @@ type R<T> = Result<T, String>;
 const READS: &[&str] = &[
     "search", "card_field_counts", "spectrum_colors", "filter_facets", "field_facets", "smart_buckets", "root_dirs", "root_dir_covers", "folder_items", "folder_covers", "tag_group_covers", "tag_group_items", "tags_together",
     "item_summaries", "item_summaries_by_uid", "asset_detail", "assets_brief", "list_cells", "selection_summary", "sidebar", "status",
-    "font_describe", "font_glyph_names", "font_face_bytes", "item_histogram", "subtitle_tracks", "model_state_get",
+    "font_describe", "font_glyph_names", "font_face_bytes", "item_histogram", "subtitle_tracks", "subtitle_part", "model_state_get",
 ];
 
 /// Those that are answered from here in another way, or that a window sends along without anyone asking for them.

@@ -30,11 +30,12 @@ Configure playback options under **Settings › Preview › Video & audio playba
 
 ## Subtitles
 
-The video player supports `.srt` (SubRip) and `.vtt` (WebVTT) subtitles:
+The video player supports `.srt` (SubRip), `.vtt` (WebVTT), `.ass` and `.ssa` subtitles beside a video, and the text tracks inside MKV, MP4 and other videos:
 
-- **Automatic sibling loading**: Any `.srt` or `.vtt` file beside the video with a matching filename loads when the video opens, with the first track active. SubRip files convert on the fly to WebVTT while preserving italic, bold and underline formatting.
+- **Automatic sibling loading**: Any subtitle file beside the video with a matching filename loads when the video opens, with the first track active. A language or kind may follow the name, as in `Movie.en.srt` or `Movie.pt-BR.forced.ass`. Italic, bold and underlined text is kept. Of `.ass` files, fonts, colors and effects are left out, and signs stand about where they belong.
+- **Tracks inside the video**: They are listed by language and title, and start off. Once one is chosen, the next videos start with a track in the same language until **Captions off** is chosen. This needs [FFmpeg](#ffmpeg-cache). Subtitles that are pictures, as on Blu-ray and DVD, aren't shown.
 - **Switch tracks**: When subtitle tracks are loaded, click **CC** on the transport bar to switch tracks or turn captions off.
-- **Load an external file**: Right-click the video and choose **Load subtitles** to pick a `.srt` or `.vtt` file. Curio loads it and copies it beside the video unless the location is read-only or a matching file already exists.
+- **Load an external file**: Right-click the video and choose **Load subtitles** to pick a subtitle file. Curio loads it and copies it beside the video unless the location is read-only or a matching file already exists.
 
 ## Audio
 

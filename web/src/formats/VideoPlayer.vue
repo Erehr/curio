@@ -7,7 +7,7 @@ import { cantPlay } from './mediaEngine.js'
 import { keyframesUrl, playUrl, playCompatUrl } from '../platform/fileUrls.js'
 import { openVideo } from './converting.js'
 import { remote } from '../platform/webBridge.js'
-import { P, loadSiblingSubtitles, resetPlayer, showSubtitle } from './playerState.js'
+import { P, fillSubtitle, loadSubtitleTracks, resetPlayer, showSubtitle } from './playerState.js'
 import PlayerBar from './PlayerBar.vue'
 import { DOUBLE_TAP_MS, FLOATING } from '../shared/touch.js'
 
@@ -225,14 +225,14 @@ watch(() => props.item?.id, (id) => {
   goingOn.value = P.goOn
   P.goOn = false
   resetPlayer()
-  if (id != null) loadSiblingSubtitles(id)
+  if (id != null) loadSubtitleTracks(id)
 })
 // a track added by Load Subtitles shows at once
 watch(() => P.subtitles.length, () => setTimeout(() => showSubtitle(P.subtitle), 50))
 let ro
 onMounted(() => {
   P.el = el.value
-  if (props.item?.id != null) loadSiblingSubtitles(props.item.id)
+  if (props.item?.id != null) loadSubtitleTracks(props.item.id)
   box.value = { w: area.value.clientWidth, h: area.value.clientHeight }
   ro = new ResizeObserver(() => (box.value = { w: area.value.clientWidth, h: area.value.clientHeight }))
   ro.observe(area.value)
@@ -253,7 +253,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="video-player" :class="{ full: S.fullscreen, resting }" @pointermove="pointer" @pointerleave="(e) => e.pointerType !== 'touch' && !barHeld && (barShown = false)">
     <div ref="area" class="video-area" @click="pressed">
-      <video ref="el" :key="item.id" :src="src || undefined" :poster="poster" :autoplay="autoplay && !still" class="video" :style="style" @loadedmetadata="metadata" @playing="playing" @pause="remember()" @error="failed">
+      <video ref="el" :key="item.id" :src="src || undefined" :poster="poster" :autoplay="autoplay && !still" class="video" :style="style" @loadedmetadata="metadata" @playing="playing" @pause="remember()" @timeupdate="fillSubtitle" @error="failed">
         <track v-for="s in P.subtitles" :key="s.url" kind="captions" srclang="en" :src="s.url" :label="s.name" />
       </video>
     </div>
