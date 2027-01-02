@@ -37,7 +37,7 @@ Number of items the action needs. On folders, smart folders and locations, only 
 | `"one"` | Exactly 1 item is selected. |
 | `"many"` | 2 or more items are selected. |
 | `"some"` | 1 or more items are selected (default). |
-| `"any"` | Always, including with zero items selected. |
+| `"any"` | Always, including with zero items selected. On folders, smart folders and locations, with 1 or more. |
 
 ## actions[].kinds {#actions-kinds}
 <div class="curio-meta"><span class="curio-badge">string[]</span><span class="curio-badge curio-badge--muted">Default: [] (all kinds)</span></div>

@@ -32,19 +32,23 @@ export function placePlugins(places) {
   if (actions.length) call('place_types', { places }).then((types) => {
     for (const [i, a] of actions.entries()) {
       const count = types.reduce((sum, [kind, ext, n]) => sum + ((!a.kinds.length || a.kinds.includes(kind)) && (!a.exts.length || a.exts.includes(ext.toLowerCase())) ? n : 0), 0)
-      entry.items[i].visible = (COUNTS[a.selection] || COUNTS.some)(count)
+      entry.items[i].visible = count > 0 && (COUNTS[a.selection] || COUNTS.some)(count)
     }
     entry.disabled = !entry.items.some((x) => x.visible)
   }, () => {})
   return entry
 }
 
-// pages are told items by their stable ids; one the window hasn't loaded goes by its number, which the API takes too
-const stableIds = (rows) => rows.map((id) => S.items.get(id)?.uid ?? id)
+/** The stable ids pages are told items by, asked for where the window hasn't loaded them. */
+async function stableIds(rows) {
+  const unknown = rows.filter((id) => !S.items.get(id)?.uid)
+  const found = new Map(unknown.length ? await call('item_uids', { ids: unknown }) : [])
+  return rows.map((id) => S.items.get(id)?.uid ?? found.get(id)).filter(Boolean)
+}
 
 /** Opens the action's page with the items, or runs its program on them and waits for it. */
 export async function runPluginAction(a, rows) {
-  if (a.opens) return openPluginPage(a.plugin, a.opens, { action: a.id, items: stableIds(rows) })
+  if (a.opens) return openPluginPage(a.plugin, a.opens, { action: a.id, items: await stableIds(rows) })
   return run('plugin_op', { op: 'run', id: `${a.plugin}::${a.id}`, enabled: null, granted: null, ids: rows })
 }
 
@@ -69,8 +73,8 @@ function openPopup(plugin, window, data) {
 }
 
 /** A Window plugin's window, for the selected items. */
-export function openPluginWindow(plugin, id) {
-  return openPluginPage(plugin, id, { items: stableIds(S.selected) })
+export async function openPluginWindow(plugin, id) {
+  return openPluginPage(plugin, id, { items: await stableIds([...S.selected]) })
 }
 
 /** What plugins open on their own, as a menu's entries: their windows, for the selected items, and their views. */
