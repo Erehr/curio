@@ -43,7 +43,23 @@ Two authorship fields are extracted from EXIF primary IFDs:
 - `artist` (**Artist**): Read from EXIF `Artist` on images and shared with the audio tag reader (`artist` on audio files).
 - `copyright` (**Copyright**): Read from EXIF `Copyright`.
 
-Curio's built-in EXIF reader does **not** convert embedded IPTC keywords, XMP subjects or Windows photo keywords into Curio tags. Plugins can read more EXIF tags than these 12 fields, into fields of their own or into tags.
+Plugins can read more EXIF tags than these 12 fields, into fields of their own or into tags.
+
+### Tags from other programs
+
+**Settings › General › Indexing & hashing › Read tags from pictures** also reads what programs such as Lightroom, digiKam, darktable or Windows saved in pictures and in the `.xmp` files beside pictures and videos. It is off by default and set for each library. Switched on, it starts with the files already in the library.
+
+| In the file | In Curio |
+|---|---|
+| XMP `dc:subject`, IPTC keywords, Windows tags | Tags, added to those the asset has |
+| XMP `xmp:Rating`, Windows rating | Rating, when the asset has none |
+| XMP `dc:title`, IPTC title, Windows title | **Title** field |
+| XMP `dc:description`, IPTC caption, Windows comments | Notes, when empty |
+
+- An `.xmp` file counts more than the picture itself. `photo.jpg.xmp` counts more than `photo.xmp`.
+- Hierarchical keywords become plain tags: `Animals|Dog` gives `Dog`.
+- A tag, rating or note removed in Curio stays removed when the file is read again. Tags removed from the file stay in Curio.
+- Curio never writes to the files. Switching the setting off keeps what was read.
 
 ## Audio & video
 

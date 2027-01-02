@@ -99,6 +99,13 @@ const languageOptions = computed(() => [{ v: SYSTEM, l: t('settings.general.lang
           <div class="s-ctrl"><ToggleSwitch v-model="libSettings.watch_folders" :aria-label="$t('settings.general.indexing.watch')" @change="saveLib" /></div>
         </div>
         <div class="s-row">
+          <div class="s-meta">
+            <span class="s-label">{{ $t('settings.general.indexing.readTags') }}</span>
+            <span class="s-desc">{{ $t('settings.general.indexing.readTagsDesc') }}</span>
+          </div>
+          <div class="s-ctrl"><ToggleSwitch v-model="libSettings.read_tags" :aria-label="$t('settings.general.indexing.readTags')" @change="saveLib" /></div>
+        </div>
+        <div class="s-row">
           <div class="s-meta"><span class="s-label">{{ $t('settings.general.hashing.title') }}</span></div>
           <div class="s-ctrl"><SelectButton v-model="libSettings.hash_policy" :options="HASH_OPTIONS" optionLabel="l" optionValue="v" :allowEmpty="false" @change="saveLib" /></div>
         </div>

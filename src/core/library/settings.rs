@@ -52,6 +52,9 @@ pub struct LibrarySettings {
     /// A camera RAW file and the JPEG or HEIC of the same name beside it: `off` keeps both as items, `jpeg` or `raw` makes that one the item.
     #[serde(default = "default_raw_pairs")]
     pub raw_pairs: String,
+    /// Tags, ratings, titles and descriptions that other programs wrote into pictures and `.xmp` files are read.
+    #[serde(default)]
+    pub read_tags: bool,
 }
 
 fn default_hash_policy() -> HashPolicy {
@@ -120,6 +123,7 @@ impl Default for LibrarySettings {
             name_suffix: Default::default(),
             import_clash: default_import_clash(),
             raw_pairs: default_raw_pairs(),
+            read_tags: false,
         }
     }
 }
@@ -148,6 +152,7 @@ impl LibrarySettings {
         read(map, "name_suffix", &mut s.name_suffix);
         read(map, "import_clash", &mut s.import_clash);
         read(map, "raw_pairs", &mut s.raw_pairs);
+        read(map, "read_tags", &mut s.read_tags);
         s
     }
 

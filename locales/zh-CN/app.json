@@ -189,7 +189,9 @@
       "noLibrary": "打开资料库后才能更改其设置。",
       "indexing": {
         "title": "索引和哈希",
-        "watch": "监视文件夹变化"
+        "watch": "监视文件夹变化",
+        "readTags": "读取图片中的标签",
+        "readTagsDesc": "读取其他程序保存在图片和 .xmp 文件中的标签、评分、标题和描述。"
       },
       "hashing": {
         "title": "内容哈希",

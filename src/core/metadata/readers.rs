@@ -157,6 +157,12 @@ const FONTS_VERSION: u32 = 2;
 const COMICS_VERSION: u32 = 2;
 const BOOKS_VERSION: u32 = 2;
 const MODELS_VERSION: u32 = 3;
+const LABELS_VERSION: u32 = 1;
+
+/// The reader of `labels.rs`, which a library has only while its `read_tags` setting is on. What it read last is kept under this name too, so a tag removed since doesn't come back with the next read.
+pub const LABELS: &str = "builtin.format.image/labels";
+/// The one key of that reader that isn't a field: its tags, rating and description, as JSON.
+pub const LABELS_KEY: &str = "__labels";
 
 fn image_exif(path: &Path, _: &FileInfo, c: &mut Cache) -> Outcome {
     Outcome::Read(c.exif(path).clone())
@@ -266,6 +272,16 @@ fn book(path: &Path, f: &FileInfo, _: &mut Cache) -> Outcome {
     }
 }
 
+/// The title is a field like any other; the rest goes into the item itself.
+fn labels(path: &Path, f: &FileInfo, _: &mut Cache) -> Outcome {
+    let l = crate::core::metadata::labels::read(path, f.ext, f.parts);
+    let mut out: Values = vec![(LABELS_KEY.to_string(), RawValue::text(serde_json::to_string(&l).unwrap_or_default()))];
+    if !l.title.is_empty() {
+        out.push(("title".to_string(), RawValue::text(l.title)));
+    }
+    Outcome::Read(out)
+}
+
 fn model(path: &Path, f: &FileInfo, _: &mut Cache) -> Outcome {
     match crate::core::metadata::models::read_model(path, f.ext, f.parts) {
         Ok(v) => Outcome::Read(v),
@@ -279,10 +295,11 @@ fn builtin_reader(id: &str, owner: &str, exts: &[&str], keys: &[&str], version: 
 
 /// Curio's own readers, in the order their values win when two fill the same key.
 pub fn builtin() -> Vec<Reader> {
-    use crate::core::formats::{audio, book as book_family, font as font_family, model3d, video as video_family};
+    use crate::core::formats::{audio, book as book_family, font as font_family, image, model3d, video as video_family};
     let mut v = vec![
         builtin_reader("address", "builtin.format.link", &["url", "webloc"], &[], ADDRESS_VERSION, address),
         builtin_reader("exif", EXIF_OWNER, PICTURE_EXTS, EXIF_KEYS, EXIF_VERSION, image_exif),
+        builtin_reader("labels", EXIF_OWNER, &[image::FAMILY.exts, video_family::FAMILY.exts].concat(), &[], LABELS_VERSION, labels),
         builtin_reader("fonts", FONT_OWNER, font_family::FAMILY.exts, FONT_KEYS, FONTS_VERSION, font),
         builtin_reader("comics", BOOK_OWNER, book_family::COMIC_EXTS, COMIC_KEYS, COMICS_VERSION, comic),
         builtin_reader("books", BOOK_OWNER, book_family::BOOK_EXTS, BOOK_KEYS, BOOKS_VERSION, book),

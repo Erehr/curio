@@ -189,7 +189,9 @@
       "noLibrary": "Open a library to change its settings.",
       "indexing": {
         "title": "Indexing & hashing",
-        "watch": "Watch folders"
+        "watch": "Watch folders",
+        "readTags": "Read tags from pictures",
+        "readTagsDesc": "Tags, rating, title and description saved in pictures and .xmp files by other programs."
       },
       "hashing": {
         "title": "Content hashing",

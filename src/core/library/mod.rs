@@ -507,6 +507,12 @@ impl Library {
         let mut dirs = plugin_dirs.to_vec();
         dirs.push(paths.plugins.clone());
         load_plugins(&db, &ctx, &dirs);
+        // the server's own command can switch it off while the library is closed
+        if !ctx.settings.read().read_tags {
+            if let Err(e) = db.forget_reader(crate::core::metadata::readers::LABELS) {
+                logging::warn(&format!("tags from pictures: {e}"));
+            }
+        }
         let loaded = ctx.contrib.read().readers.clone();
         match db.requeue_changed_readers(&loaded) {
             Ok(0) => {}
@@ -614,11 +620,39 @@ impl Library {
         if !raw.contains_key("thumb_workers") {
             new.thumb_workers = self.ctx.settings.read().thumb_workers;
         }
-        *self.ctx.settings.write() = new;
+        let reads = new.read_tags;
+        let switched = std::mem::replace(&mut *self.ctx.settings.write(), new).read_tags != reads;
         let json = serde_json::to_string(&*raw).unwrap_or_default();
         drop(raw);
         self.write(move |db, _| {
             db.meta_set("settings", &json)?;
+            Ok(Changed::default())
+        });
+        if switched {
+            self.switch_labels(reads);
+        }
+    }
+
+    /// Starts or stops reading tags and ratings from pictures, beginning with the files already here.
+    fn switch_labels(&self, on: bool) {
+        use crate::core::metadata::readers::{builtin, LABELS};
+        self.write(move |db, ctx| {
+            let (known, loaded) = {
+                let mut c = ctx.contrib.write();
+                c.readers.retain(|r| r.id != LABELS);
+                c.known_readers.retain(|r| r.id != LABELS);
+                if let Some(r) = builtin().into_iter().find(|r| on && r.id == LABELS) {
+                    c.known_readers.push(r.info(true));
+                    c.readers.insert(0, r);
+                }
+                (c.known_readers.clone(), c.readers.clone())
+            };
+            db.set_known_readers(&known)?;
+            if on {
+                db.requeue_changed_readers(&loaded)?;
+            } else {
+                db.forget_reader(LABELS)?;
+            }
             Ok(Changed::default())
         });
     }

@@ -62,7 +62,7 @@ pub struct TransferMember {
 }
 
 /// Where the built-in viewers keep bookmarks, reading positions and camera angles. What plugins keep can hold numbers of the library it came from, so it stays behind.
-const VIEWERS: [&str; 2] = ["curio.reader", "curio.models"];
+const VIEWERS: [&str; 3] = ["curio.reader", "curio.models", crate::core::metadata::readers::LABELS];
 
 /// An item or file that didn't arrive, by its place in the package.
 #[derive(Clone, Debug, Serialize, Deserialize)]

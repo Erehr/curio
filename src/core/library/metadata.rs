@@ -11,6 +11,7 @@ use crate::core::system::{logging, rest};
 use crate::core::model::*;
 use crate::core::plugins::{self};
 use crate::core::query::fields::FieldCatalog;
+use crate::core::metadata::labels::Labels;
 use crate::core::metadata::readers::{self, Mode, Outcome, Reader};
 use crate::core::library::plugin_host::record_failure;
 use crate::core::library::writer::guard;
@@ -20,21 +21,33 @@ use crate::core::library::WriterJob;
 use crate::core::library::file_in_motion;
 
 /// What `apply_extracted` changed on an item.
+#[derive(Default)]
 pub struct Applied {
     pub changed: bool,
     pub searchable: bool,
+    pub tagged: bool,
 }
 
 /// Writes what readers found: fields, and `__source_url` and `__annotation` into an item's source and notes when they are empty; answers whether anything changed and whether searchable text changed. Fields that aren't indexed and values set by hand are left alone.
 pub fn apply_extracted(db: &Db, cat: &crate::core::query::fields::FieldCatalog, id: AssetId, plan: &readers::Plan) -> Result<Applied, String> {
     // grouped while it was being read: its item's readers read it now
     if db.conn.query_row("SELECT part_of IS NOT NULL FROM assets WHERE id = ?", [id], |r| r.get::<_, bool>(0)).unwrap_or(false) {
-        return Ok(Applied { changed: false, searchable: false });
+        return Ok(Applied::default());
     }
     let mut changed = false;
     let mut searchable = false;
     let (held, by_hand) = (db.fields_with_values(id), db.overridden_ids(id));
+    let mut tagged = false;
     for (k, v) in &plan.values {
+        if k == readers::LABELS_KEY {
+            if let RawValue::Text(t) = v {
+                let did = apply_labels(db, id, &serde_json::from_str(t).unwrap_or_default())?;
+                changed |= did.changed;
+                searchable |= did.searchable;
+                tagged = did.tagged;
+            }
+            continue;
+        }
         let column = match k.as_str() {
             "__source_url" => Some("source_url"),
             "__annotation" => Some("annotation"),
@@ -69,7 +82,31 @@ pub fn apply_extracted(db: &Db, cat: &crate::core::query::fields::FieldCatalog, 
             searchable |= f.in_text_search();
         }
     }
-    Ok(Applied { changed, searchable })
+    Ok(Applied { changed, searchable, tagged })
+}
+
+/// Adds the tags other programs gave a file, and its rating and description where the item has none, but nothing it was given by the read before: that was changed here since.
+fn apply_labels(db: &Db, id: AssetId, new: &Labels) -> Result<Applied, String> {
+    let old: Labels = db.plugin_item_data(readers::LABELS, &[id])?.remove(&id).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+    if *new == old {
+        return Ok(Applied::default());
+    }
+    let mut out = Applied::default();
+    for name in new.tags.iter().filter(|t| !old.tags.contains(t)) {
+        let tag = db.get_or_create_tag(name)?;
+        out.tagged |= db.conn.execute("INSERT OR IGNORE INTO asset_tags(tag_id, asset_id) VALUES(?, ?)", [tag, id]).map_err(|e| e.to_string())? > 0;
+    }
+    out.searchable = out.tagged;
+    if new.rating > 0 && new.rating != old.rating {
+        out.changed |= db.conn.execute("UPDATE assets SET rating = ? WHERE id = ? AND rating = 0", [new.rating, id]).map_err(|e| e.to_string())? > 0;
+    }
+    if !new.description.is_empty() && new.description != old.description {
+        out.searchable |= db.conn.execute("UPDATE assets SET annotation = ? WHERE id = ? AND annotation = ''", rusqlite::params![new.description, id]).map_err(|e| e.to_string())? > 0;
+    }
+    out.changed |= out.searchable;
+    let empty = *new == Labels::default();
+    db.set_plugin_item_data(readers::LABELS, id, Some(&serde_json::json!(new)).filter(|_| !empty))?;
+    Ok(out)
 }
 
 /// What a plugin's page read from one file in the window.

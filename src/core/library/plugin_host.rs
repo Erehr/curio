@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use serde_json::json;
 use crate::core::db::{Db, DbResult};
+use crate::core::metadata::readers;
 use crate::core::system::logging;
 use crate::core::model::*;
 use crate::core::plugins::{self, manifest::Plugin};
@@ -51,6 +52,10 @@ pub(super) fn load_plugins(db: &Db, ctx: &Ctx, dirs: &[PathBuf]) {
     let mut contrib = plugins::contributions::contributions(&list);
     crate::core::formats::set_plugin_kinds(contrib.ext_kinds.clone());
     crate::core::formats::set_plugin_types(contrib.format_types.clone());
+    if !ctx.settings.read().read_tags {
+        contrib.readers.retain(|r| r.id != readers::LABELS);
+        contrib.known_readers.retain(|r| r.id != readers::LABELS);
+    }
     for h in contrib.thumb_handlers.iter_mut() {
         h.report = handler_report(ctx, &h.plugin_id);
     }

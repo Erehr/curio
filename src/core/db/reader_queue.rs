@@ -203,6 +203,19 @@ impl Db {
         Ok(n)
     }
 
+    /// Leaves a reader as if it had never run here: once it is back, it reads its files again.
+    pub fn forget_reader(&self, id: &str) -> DbResult<()> {
+        let mut seen: std::collections::BTreeMap<String, u32> = self.meta_get("reader_versions").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        if seen.remove(id).is_none() {
+            return Ok(());
+        }
+        self.meta_set("reader_versions", &serde_json::to_string(&seen).map_err(e)?)?;
+        self.unqueue(&[id.to_string()], None)?;
+        self.conn.execute("DELETE FROM meta_errors WHERE reader = ?", [id]).map_err(e)?;
+        self.conn.execute("DELETE FROM plugin_item_data WHERE plugin_id = ?", [id]).map_err(e)?;
+        Ok(())
+    }
+
     /// The items holding a value of each field, as each holder has exactly one first value: all of them, and by extension those `ext_counts` counts. Both tables are read in item order and counted here, as SQLite would sort every value to group them.
     pub fn value_counts(&self) -> DbResult<(HashMap<i64, i64>, HashMap<i64, HashMap<String, i64>>)> {
         let mut exts: Vec<String> = Vec::new();

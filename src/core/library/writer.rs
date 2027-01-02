@@ -150,6 +150,7 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
     let mut auto_check = Vec::new();
     let mut stale_thumbs = Vec::new();
     let mut reshaped = false;
+    let mut tagged = false;
     let r = db.tx(|db| {
         for j in jobs {
             match j {
@@ -204,6 +205,7 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
                     if applied.searchable {
                         searchable.push(id);
                     }
+                    tagged |= applied.tagged;
                     let mut changed = applied.changed;
                     if let Some(d) = duration {
                         changed |= db.set_duration(id, d)?;
@@ -246,7 +248,8 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
         ctx.send(LibEvent::Changed(Changed::reshaped(&[])));
     }
     if !fields_changed.is_empty() {
-        ctx.send(LibEvent::Changed(Changed::files(&fields_changed)));
+        let ch = Changed::files(&fields_changed);
+        ctx.send(LibEvent::Changed(if tagged { ch.with(Parts::TAGS) } else { ch }));
     }
     if !meta_changed.is_empty() {
         ctx.send(LibEvent::Changed(Changed::shown(&meta_changed, Aspect::File)));
