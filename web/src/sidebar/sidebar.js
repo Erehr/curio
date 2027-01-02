@@ -634,7 +634,7 @@ export function startNewFolder(parent = null) {
     l.library = true
     l.libraryCompact = false
   }
-  if (parent != null) folderOpen[parent] = true
+  for (let p = parent; p != null; p = S.sidebar.folders.find((f) => f.id === p)?.parent_id) folderOpen[p] = true
   S.newFolder = { parent, name: null }
 }
 
